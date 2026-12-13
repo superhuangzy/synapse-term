@@ -168,7 +168,7 @@ describe('App 特征基线', () => {
     const activeBefore = query('[data-testid="terminal-view"][data-active="true"]')?.getAttribute(
       'data-session-id',
     );
-    await click(first);
+    await click(first ?? null);
     expect(first?.getAttribute('aria-selected')).toBe('true');
     expect(second?.getAttribute('aria-selected')).toBe('false');
     const activeTerminals = queryAll('[data-testid="terminal-view"][data-active="true"]');
@@ -180,7 +180,8 @@ describe('App 特征基线', () => {
     await createSession();
     await createSession();
     const firstTab = tabs()[0];
-    const closeButton = firstTab?.closest('.session-tab')?.querySelector('.session-tab-close') ?? null;
+    const closeButton =
+      firstTab?.closest('.session-tab')?.querySelector('.session-tab-close') ?? null;
     await click(closeButton);
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog?.textContent).toContain('关闭终端会话');
