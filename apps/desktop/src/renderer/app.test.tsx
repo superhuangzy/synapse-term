@@ -146,6 +146,25 @@ function activeTerminal(): HTMLElement | null {
   return query('[data-testid="terminal-view"][data-active="true"]');
 }
 
+function paneElements(): HTMLElement[] {
+  return queryAll('[data-pane-id]');
+}
+
+function paneSessionIds(): string[] {
+  return paneElements().map((pane) => pane.dataset.sessionId ?? '');
+}
+
+function focusedPane(): HTMLElement | null {
+  return query('[data-pane-id][data-focused="true"]');
+}
+
+async function pointerDown(element: Element | null): Promise<void> {
+  if (element === null) throw new Error('目标元素不存在');
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+  });
+}
+
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -488,5 +507,197 @@ describe('App 特征基线', () => {
     await waitForDebounce();
     expect(updateSpy).toHaveBeenCalledTimes(1);
     expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(14);
+  });
+});
+
+describe('工作区分屏布局', () => {
+  function rect(left: number, top: number, width: number, height: number): DOMRect {
+    return {
+      bottom: top + height,
+      height,
+      left,
+      right: left + width,
+      top,
+      width,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  }
+
+  async function split(direction: 'row' | 'column'): Promise<void> {
+    await press(direction === 'row' ? 'd' : 'e', { ctrlKey: true, shiftKey: true });
+    await flush();
+  }
+
+  async function openPaneCloseDialog(): Promise<Element | null> {
+    await click(query('[aria-label="关闭窗格"]'));
+    return document.querySelector('[role="alertdialog"]');
+  }
+
+  async function chooseDialogButton(dialog: Element | null, label: string): Promise<void> {
+    const button = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (candidate) => candidate.textContent?.trim() === label,
+    );
+    await click(button ?? null);
+  }
+
+  it('Ctrl+Shift+D 拆分后保留原 Session 并为新窗格创建新 Session', async () => {
+    await createSession();
+    const originalSessionId = paneSessionIds()[0];
+    expect(originalSessionId).toBeTruthy();
+
+    await split('row');
+
+    const sessionIds = paneSessionIds();
+    expect(sessionIds).toHaveLength(2);
+    expect(sessionIds[0]).toBe(originalSessionId);
+    expect(sessionIds[1]).not.toBe(originalSessionId);
+    expect(tabs()).toHaveLength(2);
+    expect(query('.split-pane-split.is-row')).not.toBeNull();
+    expect(queryAll('[data-testid="terminal-view"]')).toHaveLength(2);
+    expect(queryAll('[data-testid="terminal-view"][data-active="true"]')).toHaveLength(1);
+    expect(focusedPane()?.dataset.paneId).toBe(paneElements()[1]?.dataset.paneId);
+  });
+
+  it('拆分创建失败时布局保持不变并显示错误', async () => {
+    await createSession();
+    const originalSessionId = paneSessionIds()[0];
+    const api = window.synapseTerm;
+    if (api === undefined) throw new Error('Mock API 未初始化');
+    vi.spyOn(api.sessions, 'create').mockRejectedValueOnce(new Error('spawn failed'));
+
+    await split('row');
+
+    expect(paneElements()).toHaveLength(1);
+    expect(paneSessionIds()).toEqual([originalSessionId]);
+    expect(tabs()).toHaveLength(1);
+    expect(query('[role="alertdialog"]')?.textContent).toContain('spawn failed');
+  });
+
+  it('点击非焦点窗格切换焦点并把终端输入焦点移到该窗格', async () => {
+    await createSession();
+    await split('row');
+    const panes = paneElements();
+    expect(focusedPane()?.dataset.paneId).toBe(panes[1]?.dataset.paneId);
+
+    await pointerDown(panes[0] ?? null);
+
+    expect(focusedPane()?.dataset.paneId).toBe(panes[0]?.dataset.paneId);
+    const terminals = queryAll('[data-testid="terminal-view"][data-active="true"]');
+    expect(terminals).toHaveLength(1);
+    expect(terminals[0]).toBe(panes[0]?.querySelector('[data-testid="terminal-view"]'));
+    expect(document.activeElement).toBe(terminals[0]);
+  });
+
+  it('Ctrl+Alt+方向键按窗格矩形移动焦点，没有目标方向时保持不变', async () => {
+    await createSession();
+    await split('row');
+    const [left, right] = paneElements();
+    if (left === undefined || right === undefined) throw new Error('窗格未渲染');
+    vi.spyOn(left, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 400, 300));
+    vi.spyOn(right, 'getBoundingClientRect').mockReturnValue(rect(406, 0, 400, 300));
+
+    await press('ArrowLeft', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);
+
+    await press('ArrowLeft', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);
+
+    await press('ArrowRight', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(right.dataset.paneId);
+  });
+
+  it('Ctrl+Shift+E 生成上下布局，垂直方向键移动焦点', async () => {
+    await createSession();
+    await split('column');
+    expect(query('.split-pane-split.is-column')).not.toBeNull();
+
+    const [top, bottom] = paneElements();
+    if (top === undefined || bottom === undefined) throw new Error('窗格未渲染');
+    vi.spyOn(top, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 400, 300));
+    vi.spyOn(bottom, 'getBoundingClientRect').mockReturnValue(rect(0, 306, 400, 300));
+    expect(focusedPane()?.dataset.paneId).toBe(bottom.dataset.paneId);
+
+    await press('ArrowUp', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(top.dataset.paneId);
+
+    await press('ArrowDown', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(bottom.dataset.paneId);
+
+    await press('ArrowDown', { ctrlKey: true, altKey: true });
+    expect(focusedPane()?.dataset.paneId).toBe(bottom.dataset.paneId);
+  });
+
+  it('关闭窗格先确认：取消保持布局，确认后关闭 Session 并折叠布局', async () => {
+    await createSession();
+    const originalSessionId = paneSessionIds()[0];
+    await split('row');
+    expect(paneElements()).toHaveLength(2);
+
+    let dialog = await openPaneCloseDialog();
+    expect(dialog?.textContent).toContain('关闭终端会话');
+    await chooseDialogButton(dialog, '取消');
+    expect(paneElements()).toHaveLength(2);
+    expect(tabs()).toHaveLength(2);
+
+    dialog = await openPaneCloseDialog();
+    await chooseDialogButton(dialog, '关闭终端');
+    await flush();
+
+    expect(paneElements()).toHaveLength(1);
+    expect(paneSessionIds()).toEqual([originalSessionId]);
+    expect(tabs()).toHaveLength(1);
+    expect(focusedPane()?.dataset.paneId).toBe(paneElements()[0]?.dataset.paneId);
+  });
+
+  it('关闭最后一个窗格回到单窗格空状态', async () => {
+    await createSession();
+    const dialog = await openPaneCloseDialog();
+    await chooseDialogButton(dialog, '关闭终端');
+    await flush();
+
+    expect(tabs()).toHaveLength(0);
+    expect(paneElements()).toHaveLength(1);
+    expect(paneSessionIds()).toEqual(['']);
+    expect(container.textContent).toContain('暂无终端会话');
+    expect(query('button[aria-label="快速新建终端会话"]')).not.toBeNull();
+  });
+
+  it('标签选择已绑定 Session 时聚焦对应窗格', async () => {
+    await createSession();
+    await split('row');
+    const panes = paneElements();
+    const [firstSessionId, secondSessionId] = paneSessionIds();
+    expect(focusedPane()?.dataset.paneId).toBe(panes[1]?.dataset.paneId);
+
+    await click(tabs()[0] ?? null);
+
+    expect(focusedPane()?.dataset.paneId).toBe(panes[0]?.dataset.paneId);
+    expect(activeTerminal()?.dataset.sessionId).toBe(firstSessionId);
+    expect(paneSessionIds()[1]).toBe(secondSessionId);
+  });
+
+  it('标签选择未绑定 Session 时绑定到焦点窗格且不关闭原 Session', async () => {
+    await createSession();
+    await split('row');
+    const [firstSessionId, secondSessionId] = paneSessionIds();
+
+    // 在焦点窗格（右侧）新建第三个 Session，替换该窗格的绑定。
+    await createSession();
+    expect(tabs()).toHaveLength(3);
+    expect(paneSessionIds()[1]).not.toBe(secondSessionId);
+    expect(paneSessionIds()[0]).toBe(firstSessionId);
+
+    // 选择已解除绑定的第二个 Session：绑定到焦点窗格，第三个 Session 保留运行。
+    await click(tabs()[1] ?? null);
+    expect(paneSessionIds()[1]).toBe(secondSessionId);
+    expect(tabs()).toHaveLength(3);
+    expect(focusedPane()?.dataset.paneId).toBe(paneElements()[1]?.dataset.paneId);
+
+    // 已绑定的第一个 Session：聚焦它所在的左侧窗格。
+    await click(tabs()[0] ?? null);
+    expect(focusedPane()?.dataset.paneId).toBe(paneElements()[0]?.dataset.paneId);
+    expect(activeTerminal()?.dataset.sessionId).toBe(firstSessionId);
   });
 });

@@ -5,7 +5,7 @@
 - Vitest 覆盖单元、集成、协议、并发和安全行为；Playwright 覆盖 Mock Renderer 与条件式 Electron 场景。
 - 新增行为应补充同目录回归测试（`*.test.ts` / `*.test.tsx`）；跨进程或用户流程变更应更新 `apps/desktop/e2e/`。
 - 仓库未设固定覆盖率百分比，但 PR 至少应通过 `pnpm verify`；涉及界面流程时同时运行 `pnpm test:e2e`。
-- 真实 Electron MCP 验证默认跳过，设置 `SYNAPSE_TERM_ELECTRON_E2E=1` 后运行对应场景。
+- 真实 Electron 验证默认跳过，设置 `SYNAPSE_TERM_ELECTRON_E2E=1` 后运行对应场景。
 
 ## 单元与集成测试
 
@@ -33,7 +33,7 @@ pnpm test
 pnpm test:e2e
 ```
 
-重点场景包括工作区、多 Session、设置和主题、Session 标签、Sharing、Share Text、审批卡片、外部执行状态、更新界面和窄窗口可读性。`terminal-clear-semantics.spec.ts` 通过 Mock Renderer 验证 `ESC[2J` 保留 scrollback、`ESC[3J` 清除历史，以及同一输出块内文本与清屏的顺序不倒置。
+重点场景包括工作区、多 Session、设置和主题、Session 标签、分屏布局、Sharing、Share Text、审批卡片、外部执行状态、更新界面和窄窗口可读性。`terminal-clear-semantics.spec.ts` 通过 Mock Renderer 验证 `ESC[2J` 保留 scrollback、`ESC[3J` 清除历史，以及同一输出块内文本与清屏的顺序不倒置。
 
 ## 真实 Electron MCP
 
@@ -47,6 +47,14 @@ SYNAPSE_TERM_ELECTRON_E2E=1 pnpm test:e2e apps/desktop/e2e/electron-mcp-access.s
 - 八个 `synapse_*` 工具、输出游标和执行上下文校验；
 - 结构化命令、交互事务、有限输入授权、审批超时/拒绝、Token 吊销和输出脱敏；
 - 外部执行期间本地终端保持可见和可交互。
+
+## 真实 Electron 分屏
+
+```bash
+SYNAPSE_TERM_ELECTRON_E2E=1 pnpm test:e2e apps/desktop/e2e/electron-split-pane.spec.ts
+```
+
+该场景在真实 Electron 与 PTY 中验证新建 Session、向右/向下拆分、点击与方向键焦点、关闭窗格确认，以及应用重启后回到单窗格空状态。
 
 ## 打包冒烟
 

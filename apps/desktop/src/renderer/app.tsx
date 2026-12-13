@@ -6,7 +6,7 @@ import type { SettingsCategoryId } from './settings/settings-workspace.js';
 import { useUpdateState } from './settings/use-update-state.js';
 import { CommandPalette } from './workspace/command-palette.js';
 import { executeCommandPaletteItem } from './workspace/command-palette-items.js';
-import { TerminalPane } from './workspace/terminal-pane.js';
+import { SplitPaneLayout } from './workspace/split-pane-layout.js';
 import type { ViewMode } from './workspace/types.js';
 import { useCommandPalette } from './workspace/use-command-palette.js';
 import { useMcpWorkspace } from './workspace/use-mcp-workspace.js';
@@ -120,6 +120,8 @@ export function App(): JSX.Element {
     isCommandPaletteOpen: palette.isOpen,
     isMac,
     isSearchOpen: search.isSearchOpen,
+    onMovePaneFocus: session.movePaneFocus,
+    onSplitPane: (direction) => void session.splitFocusedPane(direction),
     openCommandPalette: palette.open,
     openNewSessionModal: session.openNewSessionModal,
     openSearch: search.openSearch,
@@ -143,8 +145,6 @@ export function App(): JSX.Element {
     openSettings('mcp');
   }, [mcp.dismissShareDialog, openSettings]);
 
-  const activeExecution =
-    session.activeSession === undefined ? undefined : mcp.executions.get(session.activeSession.id);
   const hasUpdate = Boolean(updateState?.candidate);
 
   return (
@@ -168,7 +168,7 @@ export function App(): JSX.Element {
           onCloseAllRequest={session.openCloseAllConfirmation}
           onCloseCurrentFromContextMenu={session.closeCurrentFromContextMenu}
           onCloseRangeFromContextMenu={session.closeRangeFromContextMenu}
-          onCloseSession={session.setConfirmClose}
+          onCloseSession={session.requestCloseConfirmation}
           onDismissAllSessions={session.closeTransientOverlays}
           onDismissContextMenu={session.dismissContextMenu}
           onOpenNewSession={session.openNewSessionModal}
@@ -185,21 +185,26 @@ export function App(): JSX.Element {
           sessions={session.sessions}
           sharedSessionIds={mcp.sharedSessionIds}
         />
-        <TerminalPane
-          activeExecution={activeExecution}
-          activeSession={session.activeSession}
+        <SplitPaneLayout
           api={api}
           appearance={terminalAppearance.appearance}
           busy={session.busy}
+          executions={mcp.executions}
           focusSignal={focusSignal}
+          focusedPaneId={session.focusedPaneId}
           isSearchOpen={search.isSearchOpen}
-          onCloseSession={session.setConfirmClose}
+          layout={session.layout}
+          onClosePane={session.requestClosePane}
+          onCloseSession={session.requestCloseConfirmation}
+          onFocusPane={session.focusPane}
           onOpenNewSession={session.openNewSessionModal}
           onRestartSession={session.restartSession}
           onSearchClose={search.closeSearch}
           onSearchQueryChange={search.setTerminalSearch}
           onSearchResults={search.setSearchResults}
           onSearchStep={search.triggerSearchStep}
+          onSplitPane={(direction) => void session.splitFocusedPane(direction)}
+          onSplitRatioChange={session.changeSplitRatio}
           outputHistoryRef={outputHistoryRef}
           searchCommand={search.searchCommand}
           searchInputRef={terminalSearchInputRef}

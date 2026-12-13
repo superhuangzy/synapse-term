@@ -152,10 +152,16 @@ const api: TerminalViewApi = {
 let root: Root | undefined;
 let container: HTMLDivElement;
 
-async function render(appearance: TerminalAppearance): Promise<void> {
+async function render(appearance: TerminalAppearance, fitSignal = 0): Promise<void> {
   await act(async () => {
     root?.render(
-      <TerminalView api={api} appearance={appearance} session={session} themeState={themeState} />,
+      <TerminalView
+        api={api}
+        appearance={appearance}
+        fitSignal={fitSignal}
+        session={session}
+        themeState={themeState}
+      />,
     );
   });
 }
@@ -238,5 +244,21 @@ describe('TerminalView 外观', () => {
 
     expect(mocks.terminals).toHaveLength(2);
     expect(mocks.terminals[1]?.options.scrollback).toBe(5_000);
+  });
+
+  it('布局适配信号变化时重新 fit，不重建终端', async () => {
+    await render(DEFAULT_TERMINAL_APPEARANCE, 1);
+    const opened = mocks.terminals[0];
+    const host = container.querySelector<HTMLElement>('.terminal-surface');
+    if (host === null) throw new Error('终端宿主不存在');
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 800 });
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 600 });
+    const fitsBefore = mocks.fitCalls.count;
+
+    await render(DEFAULT_TERMINAL_APPEARANCE, 2);
+
+    expect(mocks.terminals).toHaveLength(1);
+    expect(opened?.disposed).toBe(false);
+    expect(mocks.fitCalls.count).toBeGreaterThan(fitsBefore);
   });
 });

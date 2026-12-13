@@ -8,6 +8,9 @@
 | --- | --- |
 | 新建会话 | `Ctrl/Cmd+T` |
 | 关闭当前会话 | `Ctrl/Cmd+W` |
+| 向右拆分焦点窗格 | `Ctrl/Cmd+Shift+D` |
+| 向下拆分焦点窗格 | `Ctrl/Cmd+Shift+E` |
+| 按方向移动窗格焦点 | `Ctrl/Cmd+Alt+Arrow` |
 | 切换到下一个会话 | `Ctrl+Tab` |
 | 切换到上一个会话 | `Ctrl+Shift+Tab` |
 | 切换到第 1 到第 9 个会话 | `Ctrl/Cmd+1…9` |

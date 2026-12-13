@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
+import type { PaneFocusDirection } from './layout/pane-focus.js';
+import type { PaneDirection } from './layout/pane-tree.js';
 import type { ViewMode } from './types.js';
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -15,7 +17,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 /**
- * 全局快捷键：设置往返、搜索、新建/关闭 Session、标签切换与字号。
+ * 全局快捷键：设置往返、搜索、新建/关闭 Session、标签切换、字号与窗格操作。
  * 键位、`hasBlockingModal` 判定与事件注册方式保持 app.tsx 原实现。
  */
 export function useWorkspaceShortcuts({
@@ -28,6 +30,8 @@ export function useWorkspaceShortcuts({
   isCommandPaletteOpen,
   isMac,
   isSearchOpen,
+  onMovePaneFocus,
+  onSplitPane,
   openCommandPalette,
   openNewSessionModal,
   openSearch,
@@ -49,6 +53,8 @@ export function useWorkspaceShortcuts({
   isCommandPaletteOpen: boolean;
   isMac: boolean;
   isSearchOpen: boolean;
+  onMovePaneFocus: (direction: PaneFocusDirection) => void;
+  onSplitPane: (direction: PaneDirection) => void;
   openCommandPalette: () => void;
   openNewSessionModal: () => void;
   openSearch: () => void;
@@ -122,6 +128,32 @@ export function useWorkspaceShortcuts({
 
       if (hasBlockingModal || isEditableElement(event.target)) return;
 
+      if (mod && event.altKey && !event.shiftKey) {
+        const direction =
+          event.key === 'ArrowLeft'
+            ? 'left'
+            : event.key === 'ArrowRight'
+              ? 'right'
+              : event.key === 'ArrowUp'
+                ? 'up'
+                : event.key === 'ArrowDown'
+                  ? 'down'
+                  : undefined;
+        if (direction !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+          onMovePaneFocus(direction);
+          return;
+        }
+      }
+
+      if (mod && event.shiftKey && !event.altKey && (key === 'd' || key === 'e')) {
+        event.preventDefault();
+        event.stopPropagation();
+        onSplitPane(key === 'd' ? 'row' : 'column');
+        return;
+      }
+
       if (mod && key === 't' && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         openNewSessionModal();
@@ -183,6 +215,8 @@ export function useWorkspaceShortcuts({
     isCommandPaletteOpen,
     isMac,
     isSearchOpen,
+    onMovePaneFocus,
+    onSplitPane,
     openCommandPalette,
     openNewSessionModal,
     openSearch,

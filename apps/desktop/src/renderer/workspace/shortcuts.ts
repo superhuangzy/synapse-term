@@ -31,6 +31,24 @@ export const WORKSPACE_SHORTCUTS = {
     display: { mac: '⌘W', other: 'Ctrl+W' },
     description: '关闭当前会话',
   },
+  splitRight: {
+    id: 'split-right',
+    keys: 'Ctrl/Cmd+Shift+D',
+    display: { mac: '⌘⇧D', other: 'Ctrl+Shift+D' },
+    description: '向右拆分焦点窗格',
+  },
+  splitDown: {
+    id: 'split-down',
+    keys: 'Ctrl/Cmd+Shift+E',
+    display: { mac: '⌘⇧E', other: 'Ctrl+Shift+E' },
+    description: '向下拆分焦点窗格',
+  },
+  movePaneFocus: {
+    id: 'move-pane-focus',
+    keys: 'Ctrl/Cmd+Alt+Arrow',
+    display: { mac: '⌘⌥+方向键', other: 'Ctrl+Alt+方向键' },
+    description: '按方向移动窗格焦点',
+  },
   nextSession: {
     id: 'next-session',
     keys: 'Ctrl+Tab',

@@ -4859,3 +4859,157 @@ button:not(:disabled) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* === add-split-pane-layout：窗格、分隔条与焦点指示 === */
+.split-pane-layout {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.split-pane-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.split-pane-split.is-row {
+  flex-direction: row;
+}
+
+.split-pane-split.is-column {
+  flex-direction: column;
+}
+
+.split-pane-slot {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-basis: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+.split-pane {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.split-pane .prototype-terminal {
+  height: 100%;
+  min-height: 0;
+  border-radius: 14px;
+  border-right-width: 1px;
+}
+
+.split-pane[data-focused='true'] .prototype-terminal {
+  border-color: color-mix(in srgb, var(--primary) 58%, var(--glass-border)) !important;
+  box-shadow:
+    inset 0 1px var(--glass-highlight),
+    0 0 0 1px color-mix(in srgb, var(--primary) 42%, transparent),
+    var(--glass-shadow-soft) !important;
+}
+
+.split-pane-divider {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 8px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  touch-action: none;
+}
+
+.split-pane-divider.is-row {
+  cursor: col-resize;
+}
+
+.split-pane-divider.is-column {
+  cursor: row-resize;
+}
+
+.split-pane-divider::after {
+  position: absolute;
+  border-radius: 999px;
+  background: var(--glass-border);
+  content: '';
+  transition: background 120ms ease;
+}
+
+.split-pane-divider.is-row::after {
+  top: 10px;
+  bottom: 10px;
+  left: 3px;
+  width: 2px;
+}
+
+.split-pane-divider.is-column::after {
+  top: 3px;
+  right: 10px;
+  left: 10px;
+  height: 2px;
+}
+
+.split-pane-divider:hover::after,
+.split-pane-divider:focus-visible::after {
+  background: var(--primary);
+}
+
+.pane-toolbar {
+  position: absolute;
+  z-index: 20;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--glass-border-strong);
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 24%);
+}
+
+.pane-toolbar-button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ui-text-muted);
+  background: transparent;
+  place-items: center;
+}
+
+.pane-toolbar-button:hover,
+.pane-toolbar-button:focus-visible {
+  color: var(--ui-text-primary);
+  background: var(--surface-hover);
+}
+
+.pane-toolbar-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* 焦点窗格右上角已有窗格工具栏，搜索栏下移避免重叠。 */
+.split-pane .terminal-search-bar {
+  top: 42px;
+}
+
+.pane-empty-state {
+  min-height: 0;
+}

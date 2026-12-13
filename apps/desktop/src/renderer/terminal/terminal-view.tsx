@@ -98,6 +98,7 @@ export function TerminalView({
   active = true,
   api,
   appearance = DEFAULT_TERMINAL_APPEARANCE,
+  fitSignal = 0,
   focusSignal = 0,
   initialEvents = [],
   onSearchResults,
@@ -109,6 +110,8 @@ export function TerminalView({
   active?: boolean;
   api: TerminalViewApi;
   appearance?: TerminalAppearance;
+  /** 布局比例变化后由父层递增；在下一帧触发 FitAddon 重新适配。 */
+  fitSignal?: number;
   focusSignal?: number;
   initialEvents?: readonly TerminalOutputEvent[];
   onSearchResults?: (results: TerminalSearchResults) => void;
@@ -293,6 +296,13 @@ export function TerminalView({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [active, focusSignal]);
+
+  // 窗格比例变化后重新适配行列数；只调度下一次 fit，不重建终端。
+  useEffect(() => {
+    if (fitSignal === 0) return;
+    const frame = window.requestAnimationFrame(() => scheduleFitRef.current());
+    return () => window.cancelAnimationFrame(frame);
+  }, [fitSignal]);
 
   useEffect(() => {
     const search = searchRef.current;
