@@ -10,6 +10,10 @@ export interface ApprovalInputLimits {
 
 export interface ApprovalRequest {
   sessionId: string;
+  /** 触发审批的 MCP 连接身份；连接关闭时据此取消其挂起审批。 */
+  callerId?: string | undefined;
+  /** 目标 Session 的可读别名；系统通知只允许使用该白名单字段。 */
+  sessionAlias?: string | undefined;
   command: string;
   risk: CommandRisk;
   /** 卡片按 code 查本地文案；英文散文只在对外证据边界渲染。 */
@@ -67,6 +71,8 @@ export class ApprovalQueue {
     return {
       id: current.id,
       sessionId: current.sessionId,
+      ...(current.callerId === undefined ? {} : { callerId: current.callerId }),
+      ...(current.sessionAlias === undefined ? {} : { sessionAlias: current.sessionAlias }),
       command: current.command,
       risk: current.risk,
       reasons: current.reasons,
@@ -118,6 +124,16 @@ export class ApprovalQueue {
       if (item.sessionId === sessionId) this.#finish(item, 'denied', 'cancelled');
     }
     if (this.#current?.sessionId === sessionId) {
+      this.#finish(this.#current, 'denied', 'cancelled');
+    }
+  }
+
+  /** 连接关闭时取消该调用方的挂起审批；结果无法回传给已关闭连接，只能拒绝。 */
+  cancelCaller(callerId: string): void {
+    for (const item of [...this.#pending]) {
+      if (item.callerId === callerId) this.#finish(item, 'denied', 'cancelled');
+    }
+    if (this.#current?.callerId === callerId) {
       this.#finish(this.#current, 'denied', 'cancelled');
     }
   }

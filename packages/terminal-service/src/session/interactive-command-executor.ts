@@ -87,6 +87,8 @@ export interface FinishInteractiveInput {
 export interface InteractiveWaitInput {
   transactionId: TransactionId;
   timeoutMs?: number | undefined;
+  /** 发起等待的调用方；提供时只能等待自己发起的事务。 */
+  caller?: ExternalCaller | undefined;
 }
 
 export interface InteractiveTransaction {
@@ -243,6 +245,8 @@ export class InteractiveCommandExecutor {
     Pick<InteractiveCommandExecutorOptions, 'outputCursor' | 'validateObservedCursor'>;
   readonly #listeners = new Set<(event: InteractiveCommandExecutorEvent) => void>();
   readonly #history = new Map<string, InteractiveExecutionResult>();
+  /** 事务句柄的归属方；键与 `#history` 一致，用于拒绝跨连接读取已完成事务。 */
+  readonly #owners = new Map<string, string>();
   readonly #ledger: ExternalTransactionLedger;
   readonly #inputLedger: InputRequestLedger;
   #active: ActiveRun | undefined;
@@ -365,6 +369,7 @@ export class InteractiveCommandExecutor {
   }
 
   async wait(input: InteractiveWaitInput): Promise<InteractiveExecutionResult> {
+    this.#assertOwner(input.transactionId, input.caller);
     const timeoutMs = normalizeWaitTimeout(input.timeoutMs);
     const active = this.#active;
     if (active?.transaction.id === input.transactionId) {
@@ -384,7 +389,11 @@ export class InteractiveCommandExecutor {
     return structuredClone(stored);
   }
 
-  get(transactionId: TransactionId): InteractiveExecutionResult | undefined {
+  get(
+    transactionId: TransactionId,
+    caller?: ExternalCaller,
+  ): InteractiveExecutionResult | undefined {
+    if (!this.#isOwner(transactionId, caller)) return undefined;
     if (this.#active?.transaction.id === transactionId) return this.#snapshotResult(this.#active);
     return structuredClone(this.#history.get(transactionId));
   }
@@ -547,6 +556,7 @@ export class InteractiveCommandExecutor {
       retryable: false,
       safeToResubmit: false,
     };
+    if (input.caller !== undefined) this.#owners.set(transaction.id, input.caller.id);
     const settled = createDeferred<void>();
     const run: ActiveRun = {
       transaction,
@@ -926,6 +936,7 @@ export class InteractiveCommandExecutor {
     if (this.#active === run) this.#active = undefined;
     // 启动写入失败不会登记账本，close 在这里是幂等的。
     this.#ledger.close(run.transaction.id);
+    this.#owners.delete(run.transaction.id);
     run.lease?.release();
     run.finishReject?.(error);
     run.resolveSettled();
@@ -947,6 +958,25 @@ export class InteractiveCommandExecutor {
         '请使用当前外部客户端和已共享 Session 的事务句柄。',
       );
     }
+  }
+
+  /** 连接关闭时丢弃该调用方的事务句柄与历史快照，避免后续连接复用。 */
+  clearCaller(callerId: string): void {
+    for (const [transactionId, owner] of [...this.#owners]) {
+      if (owner !== callerId) continue;
+      this.#owners.delete(transactionId);
+      this.#history.delete(transactionId);
+    }
+  }
+
+  #isOwner(transactionId: TransactionId, caller: ExternalCaller | undefined): boolean {
+    const owner = this.#owners.get(transactionId);
+    return owner === undefined || caller === undefined || owner === caller.id;
+  }
+
+  #assertOwner(transactionId: TransactionId, caller: ExternalCaller | undefined): void {
+    if (this.#isOwner(transactionId, caller)) return;
+    throw this.#transactionNotFound(transactionId);
   }
 
   #snapshotResult(

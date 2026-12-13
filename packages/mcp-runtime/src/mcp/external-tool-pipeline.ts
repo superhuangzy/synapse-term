@@ -50,6 +50,9 @@ export type InputGrantLimits = ExternalInputGrantLimits;
 
 export interface ApprovalRequest {
   sessionId: string;
+  /** 触发审批的 MCP 连接身份；审批归属与连接关闭取消都以它为准。 */
+  callerId: string;
+  sessionAlias?: string | undefined;
   command: string;
   risk: CommandRisk;
   /** 卡片按 code 查本地文案；英文散文只在对外证据边界渲染。 */
@@ -254,6 +257,31 @@ export class ExternalToolPipeline {
       this.#interactiveExecutor.clear(),
     ]).then(() => undefined);
     return this.#clearPromise;
+  }
+
+  /**
+   * 连接关闭时清理该调用方的事务句柄、租约、输入去重记录与挂起调用。
+   *
+   * 审批本身由 controller 的队列取消；这里负责让进行中的事务收敛并释放 Session，
+   * 使同一 Session 的其它连接可以继续工作。
+   */
+  async releaseCaller(callerId: string): Promise<void> {
+    const active = this.#ledger.active;
+    if (active?.caller?.id === callerId) {
+      const caller: ExternalCaller = { kind: 'mcp', id: callerId };
+      if (active.kind === 'interactive') {
+        await this.#interactiveExecutor
+          .interrupt(active.transactionId, caller)
+          .catch(() => undefined);
+      } else {
+        await this.#executor.interrupt(active.transactionId, caller).catch(() => undefined);
+      }
+    }
+    this.#leases.clearCaller(callerId);
+    this.#inputLedger.clearCaller({ kind: 'mcp', id: callerId });
+    this.#interactiveExecutor.inputRequestLedger.clearCaller({ kind: 'mcp', id: callerId });
+    this.#executor.clearCaller(callerId);
+    this.#interactiveExecutor.clearCaller(callerId);
   }
 
   status(): ExternalToolResult<{
@@ -663,7 +691,7 @@ export class ExternalToolPipeline {
         '请先调用 synapse_observe 并使用最近一次响应的 nextCursor。',
       );
     }
-    if (this.#executor.get(input.transactionId) !== undefined) {
+    if (this.#executor.get(input.transactionId, context.caller) !== undefined) {
       return denied(
         'POLICY_DENIED',
         '该 transactionId 属于结构化事务，不能使用交互终结工具。',
@@ -686,11 +714,10 @@ export class ExternalToolPipeline {
     input: WaitInput,
     context: McpToolContext,
   ): Promise<ExternalToolResult<Record<string, unknown>>> {
-    void context;
     if (this.#disposed)
       return denied('SESSION_EXPIRED', '该 Session 的 Sharing 已失效，请重新共享。');
     try {
-      const interactive = this.#interactiveExecutor.get(input.transactionId);
+      const interactive = this.#interactiveExecutor.get(input.transactionId, context.caller);
       if (interactive !== undefined) {
         return {
           ok: true,
@@ -698,6 +725,7 @@ export class ExternalToolPipeline {
             await this.#interactiveExecutor.wait({
               transactionId: input.transactionId,
               timeoutMs: input.timeoutMs,
+              caller: context.caller,
             }),
           ),
         };
@@ -708,6 +736,7 @@ export class ExternalToolPipeline {
           await this.#executor.wait({
             transactionId: input.transactionId,
             timeoutMs: input.timeoutMs,
+            caller: context.caller,
           }),
         ),
       };
@@ -729,7 +758,7 @@ export class ExternalToolPipeline {
     }>
   > {
     if (this.#disposed) return denied('SESSION_EXPIRED', '该 Session 的 Sharing 已失效。');
-    if (this.#interactiveExecutor.get(input.transactionId) !== undefined) {
+    if (this.#interactiveExecutor.get(input.transactionId, context.caller) !== undefined) {
       try {
         const interrupted = await this.#interactiveExecutor.interrupt(
           input.transactionId,
@@ -762,13 +791,20 @@ export class ExternalToolPipeline {
       }
     }
     if (this.#ledger.active?.kind === 'interactive') {
+      if (this.#ledger.active.caller?.id !== context.caller.id) {
+        return denied(
+          'TRANSACTION_NOT_FOUND',
+          '事务不存在、已结束或尚未写入 PTY。',
+          '请检查返回的 transactionId，并使用 wait/observe 查看当前状态。',
+        );
+      }
       return denied(
         'SESSION_BUSY',
         '当前 Session 有另一个交互事务正在进行。',
         '请使用当前交互事务的 transactionId，或先等待、终结或中断它。',
       );
     }
-    if (this.#executor.get(input.transactionId) === undefined) {
+    if (this.#executor.get(input.transactionId, context.caller) === undefined) {
       return denied(
         'TRANSACTION_NOT_FOUND',
         '事务不存在、已结束或尚未写入 PTY。',
@@ -776,7 +812,7 @@ export class ExternalToolPipeline {
       );
     }
     try {
-      const interrupted = await this.#executor.interrupt(input.transactionId);
+      const interrupted = await this.#executor.interrupt(input.transactionId, context.caller);
       if (!interrupted) {
         return denied(
           'TRANSACTION_NOT_FOUND',
@@ -811,7 +847,7 @@ export class ExternalToolPipeline {
     context: McpToolContext,
   ): Promise<ExternalToolResult<Record<string, unknown>>> {
     if (mode === 'transactional') {
-      if (this.#executor.get(input.transactionId!) !== undefined) {
+      if (this.#executor.get(input.transactionId!, context.caller) !== undefined) {
         return denied(
           'INPUT_GRANT_EXHAUSTED',
           '结构化 synapse_execute 事务不提供后续输入授权。',
@@ -925,13 +961,17 @@ export class ExternalToolPipeline {
     context: McpToolContext,
   ): Promise<AuthorizationResult> {
     if (context.mode === 'full') return { allowed: true, grantSession: false };
-    if (decision.level === 'read_only' || decision.level === 'mutating') {
+    if (
+      decision.level === 'read_only' ||
+      (decision.level === 'mutating' && !decision.requiresConfirmation)
+    ) {
       return { allowed: true, grantSession: false };
     }
     const key = commandGrantKey(command, 'structured', undefined);
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
     return this.#askApproval({
       sessionId: this.#actor.snapshot.id,
+      callerId: context.caller.id,
       command,
       risk: decision.level,
       reasons: decision.reasons,
@@ -950,6 +990,7 @@ export class ExternalToolPipeline {
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
     return this.#askApproval({
       sessionId: this.#actor.snapshot.id,
+      callerId: context.caller.id,
       command,
       risk: decision.level,
       reasons: decision.reasons,
@@ -968,6 +1009,7 @@ export class ExternalToolPipeline {
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
     return this.#askApproval({
       sessionId: this.#actor.snapshot.id,
+      callerId: context.caller.id,
       command: '[free_input]',
       risk: 'mutating',
       reasons: [{ code: 'free-input-writes-to-pty' }],

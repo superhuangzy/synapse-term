@@ -4,6 +4,7 @@ import { useEffect, useState, type JSX } from 'react';
 import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
 import { GeneralSettingsView, McpSettingsView } from '../mcp/mcp-settings-section.js';
 import { ThemeSettingsView } from '../theme/theme-settings-view.js';
+import { TerminalAppearanceSettingsView } from './terminal-appearance-settings-view.js';
 import { UpdateSettings } from './update-settings.js';
 import type {
   GeneralSettings,
@@ -31,6 +32,7 @@ export function SettingsWorkspace({
   activeCategory,
   hasUpdate = false,
   onBack,
+  onGeneralSettingsChanged,
   onSelectCategory,
   onSharedChanged,
   themeScheme,
@@ -39,6 +41,7 @@ export function SettingsWorkspace({
   activeCategory: SettingsCategoryId;
   hasUpdate?: boolean;
   onBack: () => void;
+  onGeneralSettingsChanged?: (settings: GeneralSettings) => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged?: (shared: SharedMcpSession[]) => void;
   themeScheme?: 'light' | 'dark' | undefined;
@@ -104,14 +107,19 @@ export function SettingsWorkspace({
     }
   };
 
-  const applyGeneral = async (action: Promise<GeneralSettings>): Promise<void> => {
+  const applyGeneral = async (
+    action: Promise<GeneralSettings>,
+    failureMessage = '未能保存设置，请重试。',
+  ): Promise<void> => {
     if (api === undefined) return;
     setBusy(true);
     setError(undefined);
     try {
-      setGeneralSettings(await action);
+      const nextSettings = await action;
+      setGeneralSettings(nextSettings);
+      onGeneralSettingsChanged?.(nextSettings);
     } catch {
-      setError('未能保存设置，请重试。');
+      setError(failureMessage);
     } finally {
       setBusy(false);
     }
@@ -212,17 +220,30 @@ export function SettingsWorkspace({
                   </>
                 )}
                 {activeCategory === 'appearance' && (
-                  <ThemeSettingsView
-                    busy={busy}
-                    onSetCustomTheme={(customTheme) =>
-                      api && void applyGeneral(api.general.updateSettings({ customTheme }))
-                    }
-                    onSetMode={(themeMode) =>
-                      api && void applyGeneral(api.general.updateSettings({ themeMode }))
-                    }
-                    scheme={themeScheme ?? 'dark'}
-                    settings={generalSettings}
-                  />
+                  <>
+                    <ThemeSettingsView
+                      busy={busy}
+                      onSetCustomTheme={(customTheme) =>
+                        api && void applyGeneral(api.general.updateSettings({ customTheme }))
+                      }
+                      onSetMode={(themeMode) =>
+                        api && void applyGeneral(api.general.updateSettings({ themeMode }))
+                      }
+                      scheme={themeScheme ?? 'dark'}
+                      settings={generalSettings}
+                    />
+                    <TerminalAppearanceSettingsView
+                      busy={busy}
+                      onChange={(terminalAppearance) =>
+                        api &&
+                        void applyGeneral(
+                          api.general.updateSettings({ terminalAppearance }),
+                          '未能保存终端外观设置，请重试。',
+                        )
+                      }
+                      settings={generalSettings}
+                    />
+                  </>
                 )}
                 {activeCategory === 'mcp' && (
                   <McpSettingsView

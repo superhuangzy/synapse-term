@@ -970,4 +970,70 @@ describe('SessionActor', () => {
     expect(backend.writes).toEqual([]);
     expect(backend.interrupted).toBe(0);
   });
+
+  it('keeps dispatching to other listeners and delivers pty_exit when one listener throws', async () => {
+    const backend = createFakeTerminalBackend();
+    const actor = new SessionActor('session-throwing', backend, {
+      title: '终端 1',
+      terminalType: 'Zsh',
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const received: string[] = [];
+    actor.onEvent(() => {
+      throw new Error('listener failed');
+    });
+    actor.onEvent((event) => {
+      received.push(event.type);
+    });
+    const exit = actor.waitForExit(1_000);
+    try {
+      await actor.markPtyRunning();
+      backend.emitData('hello');
+      await vi.waitFor(() => expect(received).toContain('pty_output'));
+
+      backend.emitExit(7);
+      await expect(exit).resolves.toBeUndefined();
+      await vi.waitFor(() => expect(received).toContain('pty_exit'));
+
+      expect(actor.snapshot.pty).toBe('failed');
+      expect(errorSpy).toHaveBeenCalled();
+      const logged = errorSpy.mock.calls.flat().map(String).join(' ');
+      expect(logged).toContain('session-throwing');
+    } finally {
+      actor.dispose();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('leaves no unhandled rejection and keeps later queue tasks running after a listener throws', async () => {
+    const backend = createFakeTerminalBackend();
+    const actor = new SessionActor('session-queue', backend, {
+      title: '终端 1',
+      terminalType: 'Zsh',
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      actor.onEvent(() => {
+        throw new Error('listener failed');
+      });
+      await actor.markPtyRunning();
+
+      backend.emitData('boom');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await actor.rename('after failure');
+
+      expect(actor.snapshot.title).toBe('after failure');
+      expect(actor.snapshot.pty).toBe('running');
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      actor.dispose();
+      errorSpy.mockRestore();
+    }
+  });
 });

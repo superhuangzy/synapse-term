@@ -126,7 +126,7 @@ export class SessionActor {
               );
             }
           }
-        });
+        }).catch((error: unknown) => this.#reportTaskFailure(error));
       }),
       backend.onExit((event: TerminalExitEvent) => {
         void this.#enqueue(() => {
@@ -137,7 +137,7 @@ export class SessionActor {
           const transition = transitionSessionPty(this.#state, next);
           if (transition.ok) this.#state = transition.value;
           this.#emit({ type: 'pty_exit', ...event });
-        });
+        }).catch((error: unknown) => this.#reportTaskFailure(error));
       }),
     );
   }
@@ -387,7 +387,7 @@ export class SessionActor {
           if (current?.releaseTimer === timer) {
             this.#completeInputEcho(pattern.start, current);
           }
-        });
+        }).catch((error: unknown) => this.#reportTaskFailure(error));
       }, graceMs);
       state.releaseTimer = timer;
     });
@@ -563,7 +563,21 @@ export class SessionActor {
   }
 
   #emit(event: SessionActorEvent): void {
-    for (const listener of this.#eventListeners) listener(event);
+    for (const listener of this.#eventListeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        this.#reportListenerFailure(error);
+      }
+    }
+  }
+
+  #reportListenerFailure(error: unknown): void {
+    console.error(`[session-actor] Session ${this.#state.id} 的事件监听器抛出异常`, error);
+  }
+
+  #reportTaskFailure(error: unknown): void {
+    console.error(`[session-actor] Session ${this.#state.id} 的入队任务失败`, error);
   }
 
   #invalidateEnvironment(): void {

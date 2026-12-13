@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_APPEARANCE } from '../shared/contracts.js';
 import type {
   AppStatus,
   DesktopApi,
@@ -62,6 +63,7 @@ export function createMockDesktopApi(): DesktopApi {
       foreground: '#fafafa',
       accent: '#fafafa',
     },
+    terminalAppearance: { ...DEFAULT_TERMINAL_APPEARANCE },
   };
   const themeListeners = new Set<(state: ThemeState) => void>();
   const themeState = (): ThemeState => ({
@@ -174,6 +176,10 @@ export function createMockDesktopApi(): DesktopApi {
         for (const listener of approvalClosedListeners) listener(closure);
         return true;
       },
+      // 浏览器 E2E 专用：向指定 Session 注入一段终端输出，用于验证清屏序列语义。
+      __synapseMockTerminalOutput: (sessionId: string, data: string) => {
+        emitOutput({ sessionId, sequence: outputSequence++, data });
+      },
     });
   }
 
@@ -262,6 +268,7 @@ export function createMockDesktopApi(): DesktopApi {
               : generalSettings.hideCompletionProbeEcho,
           themeMode: patch.themeMode ?? generalSettings.themeMode,
           customTheme: patch.customTheme ?? generalSettings.customTheme,
+          terminalAppearance: patch.terminalAppearance ?? generalSettings.terminalAppearance,
         };
         emitTheme();
         return structuredClone(generalSettings);

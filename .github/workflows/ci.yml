@@ -94,6 +94,9 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: pnpm package:win
 
+      - name: 校验打包后的应用生命周期
+        run: pnpm smoke:packaged-desktop 'release/win-unpacked/Synapse Term.exe'
+
       - name: 上传 Windows 构建产物
         uses: actions/upload-artifact@v4
         with:

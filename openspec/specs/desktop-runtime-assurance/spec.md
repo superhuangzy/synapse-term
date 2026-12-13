@@ -64,3 +64,41 @@ Electron Preload MUST 仅暴露声明的 `DesktopApi`：可选平台标识、Ses
 #### Scenario: Browser regression environment
 - **WHEN** Renderer 在没有 Electron preload 的浏览器测试环境加载
 - **THEN** 系统 MAY 使用同接口的测试替身，并且测试 MUST 能验证对该接口的实际调用
+
+### Requirement: Single Running Instance
+
+应用 MUST 在创建窗口、启动 MCP 端点或加载设置之前申请单实例锁。未获得锁的第二个实例 MUST 立即退出，不得启动第二套 Session 运行时、MCP 端点或设置写入者。已运行实例收到第二实例启动请求时 MUST 恢复并聚焦现有窗口；没有可用窗口时 MUST 创建窗口。
+
+#### Scenario: Second launch focuses the running window
+
+- **WHEN** 应用已在运行且用户再次启动同一个可执行文件
+- **THEN** 第二个进程 MUST 退出，已运行实例的窗口 MUST 被恢复、显示并获得焦点
+
+#### Scenario: Second launch while no window is open
+
+- **WHEN** 应用进程仍在运行但所有窗口已关闭，用户再次启动应用
+- **THEN** 第二个进程 MUST 退出，已运行实例 MUST 创建并显示新窗口
+
+#### Scenario: Second launch does not duplicate shared resources
+
+- **WHEN** 第二个实例尝试启动
+- **THEN** 它 MUST NOT 绑定 MCP 端口、写入设置文件或创建 PTY，相关资源仍只由第一个实例持有
+
+### Requirement: Bounded Application Exit
+
+应用退出 MUST 在有限时间内完成。Main MUST 等待更新清理、Session/PTY 关闭与 MCP 端点停止，但等待 MUST 有固定上限；达到上限后 MUST 记录未完成的清理项并继续退出，不得无限挂起。退出流程 MUST NOT 因单个清理环节抛错或永不 settle 而阻止进程结束。
+
+#### Scenario: Cleanup completes normally
+
+- **WHEN** 用户退出应用且所有清理环节在时限内完成
+- **THEN** 应用 MUST 正常退出，Session 与 MCP 端点 MUST 被停止
+
+#### Scenario: Cleanup hangs
+
+- **WHEN** 某个清理环节在固定时限内没有完成
+- **THEN** 应用 MUST 记录未完成项并在时限到达后退出，不得让进程或安装程序永久等待
+
+#### Scenario: Cleanup rejects
+
+- **WHEN** 某个清理环节抛错
+- **THEN** 其余清理 MUST 继续执行，错误 MUST 被记录，应用 MUST 仍能退出

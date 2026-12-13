@@ -1,29 +1,22 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { createSettingsFileStore } from '../settings/settings-file-store.js';
+
 export function updatePreferences(directory: string) {
-  const path = join(directory, 'updates.json');
-  return {
-    async load(): Promise<boolean> {
-      try {
-        const value: unknown = JSON.parse(await readFile(path, 'utf8'));
-        if (
-          value &&
-          typeof value === 'object' &&
-          'automaticChecks' in value &&
-          typeof value.automaticChecks === 'boolean'
-        ) {
-          return value.automaticChecks;
-        }
-      } catch {
-        /* Missing or damaged preferences use the default. */
+  return createSettingsFileStore<boolean>({
+    path: join(directory, 'updates.json'),
+    defaults: () => true,
+    read: (value) => {
+      if (
+        value !== null &&
+        typeof value === 'object' &&
+        'automaticChecks' in value &&
+        typeof value.automaticChecks === 'boolean'
+      ) {
+        return value.automaticChecks;
       }
-      return true;
+      throw new Error('更新偏好缺少 automaticChecks 布尔值');
     },
-    async save(enabled: boolean): Promise<void> {
-      await mkdir(directory, { recursive: true });
-      await writeFile(`${path}.tmp`, `${JSON.stringify({ automaticChecks: enabled })}\n`, 'utf8');
-      await rename(`${path}.tmp`, path);
-    },
-  };
+    write: (enabled) => ({ automaticChecks: enabled }),
+  });
 }

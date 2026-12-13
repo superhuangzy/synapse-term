@@ -1,13 +1,30 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { CustomThemePalette, TerminalTextPalette, ThemeMode } from '../../shared/contracts.js';
-import { HEX_COLOR_PATTERN } from '../../shared/contracts.js';
+import type {
+  CustomThemePalette,
+  TerminalAppearance,
+  TerminalCursorStyle,
+  TerminalFontFamily,
+  TerminalTextPalette,
+  ThemeMode,
+} from '../../shared/contracts.js';
+import {
+  DEFAULT_TERMINAL_APPEARANCE,
+  HEX_COLOR_PATTERN,
+  TERMINAL_CURSOR_STYLES,
+  TERMINAL_FONT_FAMILIES,
+  TERMINAL_FONT_SIZE_MAX,
+  TERMINAL_FONT_SIZE_MIN,
+  TERMINAL_SCROLLBACK_MAX,
+  TERMINAL_SCROLLBACK_MIN,
+} from '../../shared/contracts.js';
+import { createSettingsFileStore } from './settings-file-store.js';
 
 export interface GeneralSettings {
   hideCompletionProbeEcho: boolean;
   themeMode: ThemeMode;
   customTheme: CustomThemePalette;
+  terminalAppearance: TerminalAppearance;
 }
 
 export const DEFAULT_CUSTOM_THEME: CustomThemePalette = Object.freeze({
@@ -21,6 +38,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = Object.freeze({
   hideCompletionProbeEcho: true,
   themeMode: 'system',
   customTheme: DEFAULT_CUSTOM_THEME,
+  terminalAppearance: DEFAULT_TERMINAL_APPEARANCE,
 });
 
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
@@ -94,6 +112,45 @@ function sanitizeCustomTheme(value: unknown): CustomThemePalette {
   };
 }
 
+/** 非整数或越界数值回退默认值；合法字段不受其他字段影响。 */
+function sanitizeIntegerInRange(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : fallback;
+}
+
+function sanitizeTerminalAppearance(value: unknown): TerminalAppearance {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return structuredClone(DEFAULT_TERMINAL_APPEARANCE);
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    fontSize: sanitizeIntegerInRange(
+      record.fontSize,
+      TERMINAL_FONT_SIZE_MIN,
+      TERMINAL_FONT_SIZE_MAX,
+      DEFAULT_TERMINAL_APPEARANCE.fontSize,
+    ),
+    fontFamily: TERMINAL_FONT_FAMILIES.includes(record.fontFamily as TerminalFontFamily)
+      ? (record.fontFamily as TerminalFontFamily)
+      : DEFAULT_TERMINAL_APPEARANCE.fontFamily,
+    cursorStyle: TERMINAL_CURSOR_STYLES.includes(record.cursorStyle as TerminalCursorStyle)
+      ? (record.cursorStyle as TerminalCursorStyle)
+      : DEFAULT_TERMINAL_APPEARANCE.cursorStyle,
+    scrollback: sanitizeIntegerInRange(
+      record.scrollback,
+      TERMINAL_SCROLLBACK_MIN,
+      TERMINAL_SCROLLBACK_MAX,
+      DEFAULT_TERMINAL_APPEARANCE.scrollback,
+    ),
+  };
+}
+
 export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return structuredClone(DEFAULT_GENERAL_SETTINGS);
@@ -108,7 +165,16 @@ export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
       ? (record.themeMode as ThemeMode)
       : DEFAULT_GENERAL_SETTINGS.themeMode,
     customTheme: sanitizeCustomTheme(record.customTheme),
+    terminalAppearance: sanitizeTerminalAppearance(record.terminalAppearance),
   };
+}
+
+/** 磁盘上的设置必须是对象；其余值视为损坏，由存储层先保留备份再回退默认值。 */
+function parseGeneralSettings(value: unknown): GeneralSettings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('通用设置文件内容不是对象');
+  }
+  return sanitizeGeneralSettings(value);
 }
 
 export interface GeneralSettingsStore {
@@ -118,25 +184,10 @@ export interface GeneralSettingsStore {
 }
 
 export function createGeneralSettingsStore(directory: string): GeneralSettingsStore {
-  const path = join(directory, 'general.json');
-  return {
-    path,
-    async load() {
-      try {
-        return sanitizeGeneralSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
-      } catch {
-        return structuredClone(DEFAULT_GENERAL_SETTINGS);
-      }
-    },
-    async save(settings) {
-      await mkdir(directory, { recursive: true });
-      const temporaryPath = `${path}.tmp`;
-      await writeFile(
-        temporaryPath,
-        `${JSON.stringify(sanitizeGeneralSettings(settings), null, 2)}\n`,
-        'utf8',
-      );
-      await rename(temporaryPath, path);
-    },
-  };
+  return createSettingsFileStore<GeneralSettings>({
+    path: join(directory, 'general.json'),
+    defaults: () => structuredClone(DEFAULT_GENERAL_SETTINGS),
+    read: parseGeneralSettings,
+    write: (settings) => sanitizeGeneralSettings(settings),
+  });
 }

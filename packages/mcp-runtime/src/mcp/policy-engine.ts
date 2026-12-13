@@ -14,6 +14,12 @@ export interface PolicyHints {
   terminalType?: string | undefined;
 }
 
+interface ClassificationContext {
+  reasons: RiskReason[];
+  /** 参数级写操作即使归为 `mutating`，也不能被 `managed` 当作低危写自动放行。 */
+  requiresConfirmation: boolean;
+}
+
 const POSIX_READ_ONLY = new Set([
   '[',
   'cat',
@@ -23,9 +29,7 @@ const POSIX_READ_ONLY = new Set([
   'diff',
   'du',
   'echo',
-  'env',
   'false',
-  'find',
   'free',
   'grep',
   'head',
@@ -36,7 +40,6 @@ const POSIX_READ_ONLY = new Set([
   'ps',
   'pwd',
   'rg',
-  'sed',
   'sort',
   'stat',
   'tail',
@@ -47,19 +50,23 @@ const POSIX_READ_ONLY = new Set([
   'whoami',
 ]);
 
-const POSIX_MUTATING = new Set([
-  'chmod',
-  'chown',
-  'cp',
-  'kill',
-  'mkdir',
-  'mv',
-  'npm',
-  'pnpm',
-  'touch',
-  'truncate',
-  'yarn',
+const POSIX_MUTATING = new Set(['chmod', 'chown', 'cp', 'mkdir', 'mv', 'touch']);
+
+/** 包管理器的查询类子命令不写盘、不执行项目脚本，可保持只读结论。 */
+const PACKAGE_QUERY_SUBCOMMANDS = new Set([
+  'info',
+  'list',
+  'ls',
+  'outdated',
+  'show',
+  'view',
+  'why',
 ]);
+
+/** `env` 自身中需要消费后续参数的选项；`-S` 无法静态展开，交给保守降级。 */
+const ENV_OPTIONS_WITH_VALUE = new Set(['-C', '--chdir', '-u', '--unset']);
+
+const MAX_ENV_WRAPPER_DEPTH = 8;
 
 const POWERSHELL_READ_ONLY = new Set([
   'convertfrom-json',
@@ -109,12 +116,13 @@ export class PolicyEngine {
       );
     }
 
-    const reasons: RiskReason[] = [];
+    const context: ClassificationContext = { reasons: [], requiresConfirmation: false };
+    const reasons = context.reasons;
     let level: CommandRisk = 'read_only';
     let confidence: PolicyDecision['confidence'] = 'high';
     let hasUnknownSegment = false;
     for (const segment of splitCommandSegments(command)) {
-      const classified = this.#classifySegment(segment, hints.terminalType, reasons);
+      const classified = this.#classifySegment(segment, hints.terminalType, context);
       level = higherRisk(level, classified);
       if (classified === 'unknown') {
         hasUnknownSegment = true;
@@ -141,21 +149,42 @@ export class PolicyEngine {
       level = higherRisk(level, 'unknown');
     }
     if (hasUnknownSegment && level !== 'destructive') level = 'unknown';
-    return Promise.resolve(decision(level, confidence, unique(reasons)));
+    return Promise.resolve(
+      decision(level, confidence, unique(reasons), context.requiresConfirmation),
+    );
   }
 
   #classifySegment(
     segment: string,
     terminalType: string | undefined,
-    reasons: RiskReason[],
+    context: ClassificationContext,
   ): CommandRisk {
-    const tokens = tokenize(segment);
+    return this.#classifyTokens(tokenize(segment), terminalType, context, 0);
+  }
+
+  /**
+   * 按“基础命令 + 参数/子命令”判定一段命令。
+   *
+   * 只读结论仅适用于不产生写入、删除、进程控制或外部程序执行的组合；无法解析时落到
+   * `unknown`，让 `managed` 档进入审批卡片而不是自动放行。
+   */
+  #classifyTokens(
+    tokens: string[],
+    terminalType: string | undefined,
+    context: ClassificationContext,
+    depth: number,
+  ): CommandRisk {
+    const reasons = context.reasons;
     const commandToken = tokens.find((token) => !POSIX_CONTROL_KEYWORDS.has(token.toLowerCase()));
     const name = commandToken?.toLowerCase();
     if (name === undefined && POSIX_CONTROL_KEYWORDS.has(tokens[0]?.toLowerCase() ?? '')) {
       return 'read_only';
     }
     if (name === undefined) return 'unknown';
+    if (depth > MAX_ENV_WRAPPER_DEPTH) {
+      reasons.push({ code: 'unknown-executable', subject: 'env' });
+      return 'unknown';
+    }
     if (/powershell|pwsh/i.test(terminalType ?? '')) {
       if (name.startsWith('remove-')) {
         reasons.push({ code: 'destructive-command', subject: name });
@@ -187,10 +216,59 @@ export class PolicyEngine {
       reasons.push({ code: 'sort-output-file' });
       return 'mutating';
     }
-    if (
-      name === 'rm' &&
-      tokens.slice(1).some((argument) => argument.startsWith('-') && /r/i.test(argument))
-    ) {
+    if (name === 'find') {
+      const options = tokens.slice(1).map((token) => stripSimpleShellQuotes(token).toLowerCase());
+      if (
+        options.some(
+          (option) =>
+            option === '-delete' ||
+            option.startsWith('-exec') ||
+            option === '-ok' ||
+            option === '-okdir',
+        )
+      ) {
+        reasons.push({ code: 'destructive-command', subject: 'find' });
+        return 'destructive';
+      }
+      if (options.some((option) => option.startsWith('-fprint'))) {
+        reasons.push({ code: 'state-changing-command', subject: 'find' });
+        return 'mutating';
+      }
+      return 'read_only';
+    }
+    if (name === 'sed') {
+      if (tokens.slice(1).some(hasSedInPlaceOption)) {
+        reasons.push({ code: 'state-changing-command', subject: 'sed' });
+        // 原地改写文件不是低危写：`managed` 必须弹卡而不是自动放行。
+        context.requiresConfirmation = true;
+        return 'mutating';
+      }
+      return 'read_only';
+    }
+    if (name === 'env') {
+      const programIndex = findEnvProgramIndex(tokens);
+      if (programIndex === undefined) {
+        reasons.push({ code: 'unknown-executable', subject: 'env' });
+        return 'unknown';
+      }
+      return this.#classifyTokens(tokens.slice(programIndex), terminalType, context, depth + 1);
+    }
+    if (name === 'npm' || name === 'pnpm' || name === 'yarn') {
+      const subcommand = firstSubcommand(tokens);
+      if (subcommand !== undefined && PACKAGE_QUERY_SUBCOMMANDS.has(subcommand)) {
+        return 'read_only';
+      }
+      reasons.push({
+        code: 'unknown-executable',
+        subject: subcommand === undefined ? name : `${name} ${subcommand}`,
+      });
+      return 'unknown';
+    }
+    if (name === 'kill' || name === 'pkill' || name === 'killall' || name === 'truncate') {
+      reasons.push({ code: 'destructive-command', subject: name });
+      return 'destructive';
+    }
+    if (name === 'rm') {
       reasons.push({ code: 'irreversible-destructive-command', subject: 'rm' });
       return 'destructive';
     }
@@ -198,7 +276,7 @@ export class PolicyEngine {
       reasons.push({ code: 'destructive-system-command', subject: name });
       return 'destructive';
     }
-    if (POSIX_MUTATING.has(name) || name === 'rm') {
+    if (POSIX_MUTATING.has(name)) {
       reasons.push({ code: 'state-changing-command', subject: name });
       return 'mutating';
     }
@@ -218,6 +296,61 @@ function hasSortOutputOption(tokens: string[]): boolean {
       normalized.startsWith('--output=')
     );
   });
+}
+
+function hasSedInPlaceOption(token: string): boolean {
+  const normalized = stripSimpleShellQuotes(token).toLowerCase();
+  return (
+    normalized === '--in-place' ||
+    normalized.startsWith('--in-place=') ||
+    normalized.startsWith('-i') ||
+    /^-[a-z]*i[a-z]*$/i.test(normalized)
+  );
+}
+
+/**
+ * 跳过 `env` 自身选项与 `NAME=value` 赋值，返回被包裹程序在 tokens 中的下标。
+ * 无法静态解析（`-S`、没有剩余 token）时返回 undefined，由调用方降级为 `unknown`。
+ */
+function findEnvProgramIndex(tokens: string[]): number | undefined {
+  let index = 1;
+  while (index < tokens.length) {
+    const token = stripSimpleShellQuotes(tokens[index]!);
+    if (token === '--') {
+      index += 1;
+      break;
+    }
+    if (token === '-S' || token.startsWith('-S') || token.startsWith('--split-string')) {
+      return undefined;
+    }
+    if (ENV_OPTIONS_WITH_VALUE.has(token)) {
+      index += 2;
+      continue;
+    }
+    if (token.startsWith('--unset=') || token.startsWith('--chdir=')) {
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      index += 1;
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) {
+      index += 1;
+      continue;
+    }
+    return index;
+  }
+  return index < tokens.length ? index : undefined;
+}
+
+function firstSubcommand(tokens: string[]): string | undefined {
+  for (const token of tokens.slice(1)) {
+    const normalized = stripSimpleShellQuotes(token).toLowerCase();
+    if (normalized.length === 0 || normalized.startsWith('-')) continue;
+    return normalized;
+  }
+  return undefined;
 }
 
 function hasSysctlWriteOption(tokens: string[]): boolean {
@@ -252,13 +385,15 @@ function decision(
   level: CommandRisk,
   confidence: PolicyDecision['confidence'],
   reasons: readonly RiskReason[],
+  requiresConfirmationOverride = false,
 ): PolicyDecision {
   return {
     level,
     risk: level,
     confidence,
     reasons,
-    requiresConfirmation: !['read_only', 'mutating'].includes(level),
+    requiresConfirmation:
+      requiresConfirmationOverride || !['read_only', 'mutating'].includes(level),
   };
 }
 
@@ -330,7 +465,7 @@ function unique(reasons: readonly RiskReason[]): RiskReason[] {
 function hasUnresolvedShellStructure(command: string): boolean {
   return (
     /(^|[\s;&|])(alias|source|\.)\b/.test(command) ||
-    /\b(?:eval|exec)\b/.test(command) ||
+    /(^|[\s;&|])(?:eval|exec)\b/.test(command) ||
     /\b(?:function|for|while|until|case)\b/.test(command) ||
     /\$\{?\w+|\$\(/.test(command)
   );

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { EmbeddedMcpServer } from './embedded-mcp-server.js';
 import { generateMcpToken, type McpSettings } from './mcp-settings.js';
@@ -87,6 +87,40 @@ describe('EmbeddedMcpServer', () => {
       expect(finishTool?.description).toContain('observedCursor');
     } finally {
       await client.close();
+      await server.stop();
+    }
+  });
+
+  it('derives a per-connection caller identity and reports connection close', async () => {
+    const token = generateMcpToken();
+    const callerIds: Array<string | undefined> = [];
+    let closedId: string | undefined;
+    const server = new EmbeddedMcpServer({
+      getSettings: () => ({ enabled: true, approvalMode: 'full', port: 0, token }),
+      callTool: async (_name, _input, _authorizedToken, callerId) => {
+        callerIds.push(callerId);
+        return { ok: true };
+      },
+      onCallerClosed: (callerId) => {
+        closedId = callerId;
+      },
+    });
+    await server.start();
+    const transport = new StreamableHTTPClientTransport(new URL(server.status.connectionString!), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+    });
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    try {
+      await client.connect(transport as never);
+      await client.callTool({ name: 'synapse_status', arguments: { sessionId: 'session-1' } });
+      expect(callerIds).toEqual([transport.sessionId]);
+      expect(transport.sessionId).toEqual(expect.any(String));
+
+      const sessionId = transport.sessionId;
+      await transport.terminateSession();
+      await client.close();
+      await vi.waitFor(() => expect(closedId).toBe(sessionId));
+    } finally {
       await server.stop();
     }
   });

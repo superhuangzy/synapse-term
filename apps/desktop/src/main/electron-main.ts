@@ -26,6 +26,8 @@ import {
   resolveTitleBarOverlay,
   resolveWindowBackgroundColor,
 } from './electron-window.js';
+import { buildApprovalNotification } from './approval-notification.js';
+import { runBoundedShutdown } from './bounded-shutdown.js';
 import { GeneralSettingsController } from './settings/general-settings-controller.js';
 import { sanitizeGeneralSettings } from './settings/general-settings.js';
 import { SessionIpcAdapter } from './session-ipc-adapter.js';
@@ -39,10 +41,17 @@ import { SparkleProcess } from './updates/sparkle-process.js';
 
 const windows = new DesktopWindowRegistry<BrowserWindow>();
 
+// 退出清理的硬上限：任一清理环节挂起都不能让进程或安装程序无限等待。
+const SHUTDOWN_TIMEOUT_MS = 5_000;
+
 const userDataOverride = process.env.SYNAPSE_TERM_USER_DATA_DIR?.trim();
 if (userDataOverride !== undefined && userDataOverride.length > 0) {
   app.setPath('userData', resolve(userDataOverride));
 }
+
+// 单实例锁必须在 ready 之前申请：MCP 端点、设置加载与 PTY 都发生在 ready 阶段，
+// 晚申请会让第二个实例短暂绑定端口或写入同一设置文件。
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 // The most recently applied general settings; used to rebuild ThemeState when the
 // operating system appearance changes while the theme is set to follow the system.
@@ -181,15 +190,8 @@ function isTrustedRendererEvent(event: Electron.IpcMainInvokeEvent): boolean {
 
 function notifyBackgroundApproval(payload: unknown): void {
   if (!Notification.isSupported()) return;
-  const approval = payload as { command?: string } | undefined;
-  const summary =
-    typeof approval?.command === 'string' && approval.command.trim().length > 0
-      ? `命令：${approval.command.trim().slice(0, 120)}`
-      : '外部客户端请求执行高危命令，请在 60 秒内裁决。';
-  const notification = new Notification({
-    title: 'Synapse Term 需要人工审批',
-    body: summary,
-  });
+  const { title, body } = buildApprovalNotification(payload);
+  const notification = new Notification({ title, body });
   notification.on('click', () => {
     const existing = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
     if (existing !== undefined) {
@@ -286,9 +288,12 @@ async function startDesktopMain(): Promise<void> {
   });
   const mcpEndpoint = new EmbeddedMcpServer({
     getSettings: () => mcpController.getSettingsSnapshot(),
-    callTool: (name, input) => {
+    callTool: (name, input, callerId) => {
       if (lifecycle.closing) throw new Error('SESSION_EXPIRED: 应用正在退出');
-      return mcpController.callTool(name, input);
+      return mcpController.callTool(name, input, callerId);
+    },
+    onCallerClosed: (callerId) => {
+      void mcpController.releaseCaller(callerId);
     },
   });
   mcpController.setEndpoint(mcpEndpoint);
@@ -369,10 +374,18 @@ async function startDesktopMain(): Promise<void> {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
-    void Promise.allSettled([updates.dispose(), lifecycle.shutdown()]).then((results) => {
-      for (const result of results) {
-        if (result.status === 'rejected')
-          console.error('[desktop-main] shutdown failed', result.reason);
+    void runBoundedShutdown(
+      [
+        { name: 'updates', run: () => updates.dispose() },
+        { name: 'sessions', run: () => lifecycle.shutdown() },
+      ],
+      SHUTDOWN_TIMEOUT_MS,
+    ).then((report) => {
+      for (const failure of report.failures) {
+        console.error('[desktop-main] shutdown failed', failure.name, failure.reason);
+      }
+      if (!report.completed) {
+        console.error('[desktop-main] shutdown timed out', report.unfinished);
       }
       nativeTheme.removeListener('updated', handleThemeUpdated);
       removeSessionListener();
@@ -381,7 +394,8 @@ async function startDesktopMain(): Promise<void> {
       removeApprovalClosedListener();
       removeExecutionListener();
       cleanupComplete = true;
-      app.quit();
+      if (report.completed) app.quit();
+      else app.exit(0);
     });
   });
   app.on('window-all-closed', () => {
@@ -389,7 +403,26 @@ async function startDesktopMain(): Promise<void> {
   });
 }
 
-void startDesktopMain().catch((error: unknown) => {
-  console.error('[desktop-main] startup failed', error);
-  app.exit(1);
-});
+function handleSecondInstance(): void {
+  // 启动中的首实例会自行创建窗口，这里等待 ready 完成后再聚焦。
+  if (!app.isReady()) return;
+  const existing = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
+  if (existing === undefined) {
+    createWindow();
+    return;
+  }
+  if (existing.isMinimized()) existing.restore();
+  existing.show();
+  existing.focus();
+}
+
+if (!hasSingleInstanceLock) {
+  // 第二个实例只退出；其 launch 由首实例的 second-instance 事件转成窗口聚焦。
+  app.quit();
+} else {
+  app.on('second-instance', handleSecondInstance);
+  void startDesktopMain().catch((error: unknown) => {
+    console.error('[desktop-main] startup failed', error);
+    app.exit(1);
+  });
+}

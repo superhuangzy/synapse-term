@@ -4,10 +4,19 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Terminal, type ILink, type ILinkProvider } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 
-import type { SessionSummary, TerminalOutputEvent, ThemeState } from '../../shared/contracts.js';
+import type {
+  SessionSummary,
+  TerminalAppearance,
+  TerminalOutputEvent,
+  ThemeState,
+} from '../../shared/contracts.js';
+import { DEFAULT_TERMINAL_APPEARANCE } from '../../shared/contracts.js';
 import { buildXtermTheme } from '../theme/theme-palette.js';
-import { prototypeTerminalMetrics, prototypeTerminalOptions } from './prototype-terminal.js';
-import { containsTerminalClearSequence } from './terminal-output-state.js';
+import {
+  buildPrototypeTerminalOptions,
+  prototypeTerminalMetrics,
+  TERMINAL_FONT_STACKS,
+} from './prototype-terminal.js';
 
 export interface TerminalViewApi {
   terminal: {
@@ -88,8 +97,9 @@ function createWebLinkProvider(terminal: Terminal): ILinkProvider {
 export function TerminalView({
   active = true,
   api,
+  appearance = DEFAULT_TERMINAL_APPEARANCE,
+  fitSignal = 0,
   focusSignal = 0,
-  fontSize = prototypeTerminalMetrics.fontSize,
   initialEvents = [],
   onSearchResults,
   searchCommand,
@@ -99,8 +109,10 @@ export function TerminalView({
 }: {
   active?: boolean;
   api: TerminalViewApi;
+  appearance?: TerminalAppearance;
+  /** 布局比例变化后由父层递增；在下一帧触发 FitAddon 重新适配。 */
+  fitSignal?: number;
   focusSignal?: number;
-  fontSize?: number;
   initialEvents?: readonly TerminalOutputEvent[];
   onSearchResults?: (results: TerminalSearchResults) => void;
   searchCommand?: TerminalSearchCommand | undefined;
@@ -112,12 +124,13 @@ export function TerminalView({
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
+  const scheduleFitRef = useRef<() => void>(() => undefined);
   const activeRef = useRef(active);
   activeRef.current = active;
   const themeStateRef = useRef(themeState);
   themeStateRef.current = themeState;
-  const fontSizeRef = useRef(fontSize);
-  fontSizeRef.current = fontSize;
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
   const initialEventsRef = useRef(initialEvents);
   const onSearchResultsRef = useRef(onSearchResults);
   onSearchResultsRef.current = onSearchResults;
@@ -127,8 +140,7 @@ export function TerminalView({
     if (host === null) return undefined;
     const terminal = new Terminal({
       allowProposedApi: true,
-      ...prototypeTerminalOptions,
-      fontSize: fontSizeRef.current,
+      ...buildPrototypeTerminalOptions(appearanceRef.current),
       theme: buildXtermTheme(themeStateRef.current),
     });
     terminalRef.current = terminal;
@@ -142,6 +154,7 @@ export function TerminalView({
     terminal.attachCustomKeyEventHandler((event) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (mod && event.shiftKey && key === 'p') return false;
       if (mod && (key === 'f' || key === 't' || key === 'w' || key === ',')) return false;
       if (event.ctrlKey && event.key === 'Tab') return false;
       if (mod && !event.shiftKey && !event.altKey && key >= '1' && key <= '9') return false;
@@ -156,10 +169,8 @@ export function TerminalView({
     const linkProvider = terminal.registerLinkProvider(createWebLinkProvider(terminal));
 
     const writeTerminalData = (data: string): void => {
-      if (containsTerminalClearSequence(data)) {
-        terminal.clear();
-        terminal.scrollToTop();
-      }
+      // 清屏语义交给 xterm 解析器按到达顺序处理：ESC[2J 保留 scrollback，
+      // ESC[3J 才清除滚动历史；这里不得预先清屏或改动用户滚动位置。
       terminal.write(data);
     };
     let disposed = false;
@@ -180,6 +191,7 @@ export function TerminalView({
         fit.fit();
       });
     };
+    scheduleFitRef.current = scheduleFit;
     scheduleFit();
     if (activeRef.current) {
       window.requestAnimationFrame(() => {
@@ -221,6 +233,7 @@ export function TerminalView({
 
     return () => {
       disposed = true;
+      scheduleFitRef.current = () => undefined;
       if (fitFrame !== undefined) window.cancelAnimationFrame(fitFrame);
       observer.disconnect();
       disposeOutput();
@@ -245,15 +258,24 @@ export function TerminalView({
     terminal.refresh(0, terminal.rows - 1);
   }, [themeState]);
 
+  // 外观变化只更新现有终端选项：不重建实例、不清空 scrollback，也不动输出订阅。
+  // scrollback 在创建时固定，后续变化只对新建终端生效。
   useEffect(() => {
     const terminal = terminalRef.current;
-    const fit = fitRef.current;
-    const host = hostRef.current;
-    if (terminal === null || fit === null || host === null) return;
-    if (terminal.options.fontSize === fontSize) return;
-    terminal.options.fontSize = fontSize;
-    if (host.clientWidth >= 80 && host.clientHeight >= 40) fit.fit();
-  }, [fontSize]);
+    if (terminal === null) return;
+    const fontFamily = TERMINAL_FONT_STACKS[appearance.fontFamily];
+    if (
+      terminal.options.fontSize === appearance.fontSize &&
+      terminal.options.fontFamily === fontFamily &&
+      terminal.options.cursorStyle === appearance.cursorStyle
+    ) {
+      return;
+    }
+    terminal.options.fontSize = appearance.fontSize;
+    terminal.options.fontFamily = fontFamily;
+    terminal.options.cursorStyle = appearance.cursorStyle;
+    scheduleFitRef.current();
+  }, [appearance]);
 
   useEffect(() => {
     if (!active) return;
@@ -274,6 +296,13 @@ export function TerminalView({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [active, focusSignal]);
+
+  // 窗格比例变化后重新适配行列数；只调度下一次 fit，不重建终端。
+  useEffect(() => {
+    if (fitSignal === 0) return;
+    const frame = window.requestAnimationFrame(() => scheduleFitRef.current());
+    return () => window.cancelAnimationFrame(frame);
+  }, [fitSignal]);
 
   useEffect(() => {
     const search = searchRef.current;

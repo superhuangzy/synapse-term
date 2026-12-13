@@ -62,25 +62,56 @@ export function sanitizeMcpSettings(value: unknown): McpSettings {
   };
 }
 
+/** 磁盘上的设置必须是带有效审批模式的对象；否则视为损坏，先保留备份再回退默认值。 */
+function parsePersistedMcpSettings(value: unknown): McpSettings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('MCP 设置文件内容不是对象');
+  }
+  const approvalMode = (value as Record<string, unknown>).approvalMode;
+  if (approvalMode !== 'read_only' && approvalMode !== 'managed' && approvalMode !== 'full') {
+    throw new Error('MCP 设置文件的审批模式无效');
+  }
+  return sanitizeMcpSettings(value);
+}
+
 export function createMcpSettingsStore(directory: string): McpSettingsStore {
   const path = join(directory, 'settings.json');
+  let writeQueue: Promise<void> = Promise.resolve();
   return {
     path,
     async load() {
       try {
-        return sanitizeMcpSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
+        return parsePersistedMcpSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
           return structuredClone(DEFAULT_SETTINGS);
         }
+        await preserveCorruptFile(path);
         return structuredClone(DEFAULT_SETTINGS);
       }
     },
-    async save(settings) {
-      await mkdir(directory, { recursive: true });
-      const temporaryPath = `${path}.tmp`;
-      await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
-      await rename(temporaryPath, path);
+    save(settings) {
+      const task = async (): Promise<void> => {
+        await mkdir(directory, { recursive: true });
+        const temporaryPath = `${path}.${process.pid}.tmp`;
+        await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
+        await rename(temporaryPath, path);
+      };
+      const result = writeQueue.then(task, task);
+      writeQueue = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
     },
   };
+}
+
+async function preserveCorruptFile(path: string): Promise<void> {
+  const timestamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+  try {
+    await rename(path, `${path}.corrupt-${timestamp}`);
+  } catch (error) {
+    console.error('[mcp-settings] 无法保留损坏的设置文件', path, error);
+  }
 }

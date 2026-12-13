@@ -31,6 +31,8 @@ Sharing 是一次明确的本机能力授予，不是远程端点、自动发布
 
 Sharing 输出从建立时刻开始记录，不回放之前的内容。对外输出经过协议帧清理、敏感字段脱敏和有界游标分页；不提供原始 PTY 字节流、屏幕快照或跨重启历史。
 
+脱敏在进入共享输出历史与外部响应之前完成，覆盖 PEM 私钥块（`OPENSSH`/`RSA`/`EC`/`PGP`，含未闭合块）、`Authorization`/`Proxy-Authorization: Basic`、`sk-`/`sk-ant-`/`xoxb-`/`xoxp-`/`ghp_`/`github_pat_` 令牌、`-p`/`--password` 参数，以及既有的 AWS/Bearer/JWT/`key=value` 规则。跨输出块或分页边界的同一凭据保持同一脱敏结果，流式未闭合凭据最多保留 16 KiB 后按 `[REDACTED]` 收敛，不会因切分泄露片段。
+
 完成 Probe 仍会写入当前 PTY。隐藏 Probe 回显的设置只控制本地终端 UI，不保证目标 Shell、SSH、终端或远程服务器不会记录输入。外部输入工具也不回显文本原文，但密码可能出现在 PTY 回显、终端 UI、Sharing 输出历史或审批卡片中。
 
 ## 应用更新信任

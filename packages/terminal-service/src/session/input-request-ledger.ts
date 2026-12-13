@@ -67,6 +67,14 @@ export class InputRequestLedger {
   clear(): void {
     this.#records.clear();
   }
+
+  /** 连接关闭时丢弃该调用方的全部输入去重记录，避免被后续连接复用。 */
+  clearCaller(caller: ExternalCaller | undefined): void {
+    const prefix = recordKey(caller, '');
+    for (const key of [...this.#records.keys()]) {
+      if (key.startsWith(prefix)) this.#records.delete(key);
+    }
+  }
 }
 
 /** 键含 caller 身份的两个维度与 requestId，用 NUL 分隔以避免拼接歧义。 */
