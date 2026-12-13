@@ -152,4 +152,16 @@ describe('MCP settings', () => {
     expect(await store.load()).toEqual(DEFAULT_SETTINGS);
     expect(await readdir(directory)).toEqual([]);
   });
+
+  it('backs up a settings file whose approval mode fails validation', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-mcp-'));
+    const path = join(directory, 'settings.json');
+    await writeFile(path, JSON.stringify({ enabled: true, approvalMode: 'root' }), 'utf8');
+    const store = createMcpSettingsStore(directory);
+
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS);
+    expect(
+      (await readdir(directory)).filter((name) => name.startsWith('settings.json.corrupt-')),
+    ).toHaveLength(1);
+  });
 });

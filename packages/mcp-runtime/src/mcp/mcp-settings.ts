@@ -62,6 +62,18 @@ export function sanitizeMcpSettings(value: unknown): McpSettings {
   };
 }
 
+/** 磁盘上的设置必须是带有效审批模式的对象；否则视为损坏，先保留备份再回退默认值。 */
+function parsePersistedMcpSettings(value: unknown): McpSettings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('MCP 设置文件内容不是对象');
+  }
+  const approvalMode = (value as Record<string, unknown>).approvalMode;
+  if (approvalMode !== 'read_only' && approvalMode !== 'managed' && approvalMode !== 'full') {
+    throw new Error('MCP 设置文件的审批模式无效');
+  }
+  return sanitizeMcpSettings(value);
+}
+
 export function createMcpSettingsStore(directory: string): McpSettingsStore {
   const path = join(directory, 'settings.json');
   let writeQueue: Promise<void> = Promise.resolve();
@@ -69,7 +81,7 @@ export function createMcpSettingsStore(directory: string): McpSettingsStore {
     path,
     async load() {
       try {
-        return sanitizeMcpSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
+        return parsePersistedMcpSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
           return structuredClone(DEFAULT_SETTINGS);

@@ -224,4 +224,15 @@ describe('General settings', () => {
     expect(await store.load()).toEqual(DEFAULT_GENERAL_SETTINGS);
     expect(await readdir(directory)).toEqual([]);
   });
+
+  it('backs up a settings file whose JSON value is not a settings object', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
+    await writeFile(join(directory, 'general.json'), JSON.stringify('legacy-value'), 'utf8');
+    const store = createGeneralSettingsStore(directory);
+
+    expect(await store.load()).toEqual(DEFAULT_GENERAL_SETTINGS);
+    expect(
+      (await readdir(directory)).filter((name) => name.startsWith('general.json.corrupt-')),
+    ).toHaveLength(1);
+  });
 });

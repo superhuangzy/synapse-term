@@ -111,6 +111,14 @@ export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
   };
 }
 
+/** 磁盘上的设置必须是对象；其余值视为损坏，由存储层先保留备份再回退默认值。 */
+function parseGeneralSettings(value: unknown): GeneralSettings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('通用设置文件内容不是对象');
+  }
+  return sanitizeGeneralSettings(value);
+}
+
 export interface GeneralSettingsStore {
   load(): Promise<GeneralSettings>;
   save(settings: GeneralSettings): Promise<void>;
@@ -121,7 +129,7 @@ export function createGeneralSettingsStore(directory: string): GeneralSettingsSt
   return createSettingsFileStore<GeneralSettings>({
     path: join(directory, 'general.json'),
     defaults: () => structuredClone(DEFAULT_GENERAL_SETTINGS),
-    read: (value) => sanitizeGeneralSettings(value),
+    read: parseGeneralSettings,
     write: (settings) => sanitizeGeneralSettings(settings),
   });
 }
