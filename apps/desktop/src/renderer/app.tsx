@@ -39,6 +39,7 @@ import { ConfirmDialog } from './feedback/index.js';
 import { errorMessageZh } from './i18n/zh-cn.js';
 import { createMockDesktopApi } from './mock-api.js';
 import { ApprovalCard } from './mcp/approval-card.js';
+import { clearApprovalIfCurrent } from './mcp/approval-handoff.js';
 import { ExternalExecutionStatus } from './mcp/external-execution-status.js';
 import { ShareDialog } from './mcp/share-dialog.js';
 import { buildSessionLaunch } from './session-launch.js';
@@ -223,7 +224,7 @@ export function App(): JSX.Element {
   useEffect(
     () =>
       api.mcp.onApprovalClosed(({ id }) => {
-        setApprovalRequest((current) => (current?.id === id ? undefined : current));
+        setApprovalRequest((current) => clearApprovalIfCurrent(current, id));
       }),
     [api],
   );
@@ -621,11 +622,12 @@ export function App(): JSX.Element {
   };
 
   const decideApproval = async (decision: McpApprovalDecision): Promise<void> => {
-    if (approvalRequest === undefined) return;
+    const request = approvalRequest;
+    if (request === undefined) return;
     try {
-      await api.mcp.decideApproval(approvalRequest.id, decision);
+      await api.mcp.decideApproval(request.id, decision);
     } finally {
-      setApprovalRequest(undefined);
+      setApprovalRequest((current) => clearApprovalIfCurrent(current, request.id));
       requestTerminalFocus();
     }
   };
