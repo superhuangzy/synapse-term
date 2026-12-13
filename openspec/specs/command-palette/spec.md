@@ -1,0 +1,82 @@
+# command-palette Specification
+
+## Purpose
+
+规定桌面工作区命令面板的打开方式、命令目录与可用性、搜索与键盘导航、快捷键提示，以及在复用既有能力前提下的执行边界。
+
+## Requirements
+
+### Requirement: Palette Open and Close
+
+工作区 MUST 支持 `Ctrl/Cmd+Shift+P` 打开命令面板；面板打开时同一快捷键 MUST 关闭面板。`Escape` MUST 关闭面板并把焦点归还活动终端。面板 MUST 以模态层显示在顶栏与终端之上，打开时自动聚焦搜索输入框。
+
+#### Scenario: Open with the keyboard
+
+- **WHEN** 用户在工作区按下 `Ctrl/Cmd+Shift+P`
+- **THEN** 命令面板 MUST 显示并聚焦搜索输入框
+
+#### Scenario: Close returns focus
+
+- **WHEN** 命令面板打开时用户按下 `Escape`
+- **THEN** 面板 MUST 关闭，焦点 MUST 回到活动终端
+
+#### Scenario: Toggle with the same shortcut
+
+- **WHEN** 命令面板已打开且用户再次按下 `Ctrl/Cmd+Shift+P`
+- **THEN** 面板 MUST 关闭
+
+### Requirement: Command Catalog and Availability
+
+命令面板 MUST 至少提供：新建会话、关闭当前会话、下一个会话、上一个会话、重命名当前会话、搜索终端、打开设置、返回工作区、共享当前会话、取消共享当前会话、放大字号、缩小字号、重置字号与关闭全部会话。命令 MUST 根据当前状态启用或禁用；禁用命令 MUST 可见但不可执行，并说明原因。
+
+#### Scenario: Session commands are disabled without a session
+
+- **WHEN** 当前没有活动 Session 且用户打开命令面板
+- **THEN** 关闭、重命名、共享与取消共享等命令 MUST 显示为禁用，新建会话与打开设置 MUST 保持可用
+
+#### Scenario: Shared state selects the right command
+
+- **WHEN** 活动 Session 已共享
+- **THEN** 命令面板 MUST 提供取消共享命令，而不是共享命令
+
+### Requirement: Search and Keyboard Navigation
+
+命令面板 MUST 支持按命令标题与关键词过滤；`ArrowUp`/`ArrowDown` MUST 在可见命令间移动选择，`Enter` MUST 执行当前选择。过滤无结果时 MUST 显示空状态且 `Enter` MUST 不执行任何命令。键盘事件 MUST NOT 写入 PTY。
+
+#### Scenario: Filter commands by keyword
+
+- **WHEN** 用户输入“共享”
+- **THEN** 列表 MUST 只保留与共享相关的命令，并保持键盘选择有效
+
+#### Scenario: Execute the selected command
+
+- **WHEN** 用户用方向键选中“新建会话”并按下 `Enter`
+- **THEN** 命令面板 MUST 关闭并打开新建会话弹窗
+
+#### Scenario: Empty result is inert
+
+- **WHEN** 搜索词没有匹配任何命令且用户按下 `Enter`
+- **THEN** 系统 MUST NOT 执行命令，也不得向 PTY 写入内容
+
+### Requirement: Shortcut Hints
+
+每条存在既有快捷键的命令 MUST 在面板中显示该快捷键提示；快捷键文案 MUST 与 `docs/reference/shortcuts.md` 保持一致。
+
+#### Scenario: Palette shows existing shortcut
+
+- **WHEN** 用户在命令面板查看“搜索终端”
+- **THEN** 该项 MUST 显示 `Ctrl/Cmd+F` 提示
+
+### Requirement: Execution Boundary
+
+命令执行 MUST 复用现有 preload API 与工作区回调；MUST NOT 新增 Session、Sharing 或 MCP 语义，MUST NOT 直接访问 PTY、Node API 或设置文件。命令面板本身 MUST NOT 成为绕过审批或共享边界的入口。
+
+#### Scenario: Palette cannot bypass MCP approval
+
+- **WHEN** 用户通过命令面板执行共享或外部执行相关动作
+- **THEN** 系统 MUST 继续遵循既有 Sharing 与审批规则，不得因命令来源而跳过审批
+
+#### Scenario: Palette does not write to PTY directly
+
+- **WHEN** 用户执行任何命令面板动作
+- **THEN** Renderer MUST NOT 直接向 PTY 写入字节，只能调用声明的 preload API
