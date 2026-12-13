@@ -4800,3 +4800,62 @@ button:not(:disabled) {
   font-size: 10px;
   background: var(--surface-raised-2);
 }
+
+/* Terminal appearance settings section */
+.terminal-appearance-card {
+  width: min(880px, 100%);
+  margin: 24px auto 0;
+}
+
+.terminal-appearance-note {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.terminal-appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  margin-top: 16px;
+}
+
+.terminal-appearance-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ui-text-primary);
+  font-size: 12px;
+}
+
+.terminal-appearance-field > span:first-child {
+  font-weight: 600;
+}
+
+.terminal-appearance-field input,
+.terminal-appearance-field select {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--surface-active-border);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.terminal-appearance-field input:disabled,
+.terminal-appearance-field select:disabled {
+  opacity: 0.6;
+}
+
+.terminal-appearance-hint {
+  color: var(--ui-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .terminal-appearance-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

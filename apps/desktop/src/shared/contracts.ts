@@ -38,6 +38,37 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
+export type TerminalCursorStyle = 'block' | 'underline' | 'bar';
+
+export type TerminalFontFamily = 'jetbrains-mono' | 'system-mono';
+
+export const TERMINAL_FONT_FAMILIES: readonly TerminalFontFamily[] = [
+  'jetbrains-mono',
+  'system-mono',
+];
+
+export const TERMINAL_CURSOR_STYLES: readonly TerminalCursorStyle[] = ['block', 'underline', 'bar'];
+
+export const TERMINAL_FONT_SIZE_MIN = 10;
+export const TERMINAL_FONT_SIZE_MAX = 26;
+export const TERMINAL_SCROLLBACK_MIN = 1_000;
+export const TERMINAL_SCROLLBACK_MAX = 50_000;
+
+/** 终端外观只影响本地渲染偏好，不改变 Session、PTY 或外部访问语义。 */
+export interface TerminalAppearance {
+  fontSize: number;
+  fontFamily: TerminalFontFamily;
+  cursorStyle: TerminalCursorStyle;
+  scrollback: number;
+}
+
+export const DEFAULT_TERMINAL_APPEARANCE: TerminalAppearance = Object.freeze({
+  fontSize: 14,
+  fontFamily: 'jetbrains-mono',
+  cursorStyle: 'block',
+  scrollback: 10_000,
+});
+
 export interface CustomThemePalette {
   enabled: boolean;
   background: string;
@@ -70,6 +101,7 @@ export interface GeneralSettings {
   hideCompletionProbeEcho: boolean;
   themeMode: ThemeMode;
   customTheme: CustomThemePalette;
+  terminalAppearance: TerminalAppearance;
 }
 
 export interface ThemeState {

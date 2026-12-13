@@ -1,10 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
+import { TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN } from '../../shared/contracts.js';
 import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import { getShortcutLabel, type WorkspaceShortcutKey } from './shortcuts.js';
 import type { ViewMode } from './types.js';
-import { MAX_FONT_SIZE, MIN_FONT_SIZE } from './use-workspace-shortcuts.js';
 
 /** 命令面板中的单条命令：纯数据描述，执行时才调用工作区回调。 */
 export interface CommandPaletteItem {
@@ -241,7 +241,7 @@ export function buildCommandPaletteItems({
       keywords: ['放大', '字号', '字体', 'zoom', 'font', 'increase'],
       label: '放大字号',
       run: () => {
-        actions.setFontSize((current) => Math.min(MAX_FONT_SIZE, current + 1));
+        actions.setFontSize((current) => Math.min(TERMINAL_FONT_SIZE_MAX, current + 1));
         actions.requestTerminalFocus();
       },
       shortcut: shortcut('zoomIn'),
@@ -252,7 +252,7 @@ export function buildCommandPaletteItems({
       keywords: ['缩小', '字号', '字体', 'zoom', 'font', 'decrease'],
       label: '缩小字号',
       run: () => {
-        actions.setFontSize((current) => Math.max(MIN_FONT_SIZE, current - 1));
+        actions.setFontSize((current) => Math.max(TERMINAL_FONT_SIZE_MIN, current - 1));
         actions.requestTerminalFocus();
       },
       shortcut: shortcut('zoomOut'),

@@ -5,6 +5,7 @@ import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { DEFAULT_TERMINAL_APPEARANCE } from '../../shared/contracts.js';
 import {
   createGeneralSettingsStore,
   DEFAULT_CUSTOM_THEME,
@@ -51,6 +52,7 @@ describe('General settings', () => {
         foreground: '#eeeeee',
         accent: '#3366ff',
       },
+      terminalAppearance: DEFAULT_TERMINAL_APPEARANCE,
     });
   });
 
@@ -68,6 +70,78 @@ describe('General settings', () => {
     expect(sanitized.customTheme).toEqual(DEFAULT_CUSTOM_THEME);
   });
 
+  it('defaults terminal appearance when the field is missing or not an object', () => {
+    expect(sanitizeGeneralSettings({}).terminalAppearance).toEqual(DEFAULT_TERMINAL_APPEARANCE);
+    expect(sanitizeGeneralSettings(undefined).terminalAppearance).toEqual(
+      DEFAULT_TERMINAL_APPEARANCE,
+    );
+    expect(sanitizeGeneralSettings({ terminalAppearance: 'large' }).terminalAppearance).toEqual(
+      DEFAULT_TERMINAL_APPEARANCE,
+    );
+  });
+
+  it('falls back each invalid terminal appearance field independently', () => {
+    const sanitized = sanitizeGeneralSettings({
+      terminalAppearance: {
+        fontSize: 99,
+        fontFamily: 'comic-sans',
+        cursorStyle: 'bogus',
+        scrollback: 20_000,
+      },
+    });
+
+    expect(sanitized.terminalAppearance).toEqual({
+      ...DEFAULT_TERMINAL_APPEARANCE,
+      scrollback: 20_000,
+    });
+  });
+
+  it('accepts terminal appearance bounds and rejects out-of-range values', () => {
+    expect(
+      sanitizeGeneralSettings({
+        terminalAppearance: {
+          fontSize: 10,
+          fontFamily: 'system-mono',
+          cursorStyle: 'underline',
+          scrollback: 1_000,
+        },
+      }).terminalAppearance,
+    ).toEqual({
+      fontSize: 10,
+      fontFamily: 'system-mono',
+      cursorStyle: 'underline',
+      scrollback: 1_000,
+    });
+    expect(
+      sanitizeGeneralSettings({
+        terminalAppearance: {
+          fontSize: 26,
+          fontFamily: 'jetbrains-mono',
+          cursorStyle: 'bar',
+          scrollback: 50_000,
+        },
+      }).terminalAppearance,
+    ).toEqual({
+      fontSize: 26,
+      fontFamily: 'jetbrains-mono',
+      cursorStyle: 'bar',
+      scrollback: 50_000,
+    });
+
+    const invalid = sanitizeGeneralSettings({
+      terminalAppearance: {
+        fontSize: 9,
+        fontFamily: 'system-mono',
+        cursorStyle: 'bar',
+        scrollback: 50_001,
+      },
+    }).terminalAppearance;
+    expect(invalid.fontSize).toBe(DEFAULT_TERMINAL_APPEARANCE.fontSize);
+    expect(invalid.scrollback).toBe(DEFAULT_TERMINAL_APPEARANCE.scrollback);
+    expect(invalid.fontFamily).toBe('system-mono');
+    expect(invalid.cursorStyle).toBe('bar');
+  });
+
   it('persists only the validated general setting including theme fields', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
     const store = createGeneralSettingsStore(directory);
@@ -79,6 +153,12 @@ describe('General settings', () => {
         background: '#000001',
         foreground: '#fefefe',
         accent: '#00ff00',
+      },
+      terminalAppearance: {
+        fontSize: 18,
+        fontFamily: 'system-mono' as const,
+        cursorStyle: 'bar' as const,
+        scrollback: 20_000,
       },
     };
     await store.save(saved);

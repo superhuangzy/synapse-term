@@ -12,7 +12,7 @@ vi.mock('./terminal/terminal-view.js', async () => {
   interface MockTerminalViewProps {
     active: boolean;
     focusSignal?: number;
-    fontSize: number;
+    appearance: { fontSize: number; scrollback: number };
     initialEvents: readonly unknown[];
     searchCommand?: { id: number; direction: 'next' | 'prev' } | undefined;
     searchQuery: string;
@@ -22,7 +22,7 @@ vi.mock('./terminal/terminal-view.js', async () => {
     TerminalView: ({
       active,
       focusSignal,
-      fontSize,
+      appearance,
       initialEvents,
       searchCommand,
       searchQuery,
@@ -35,7 +35,8 @@ vi.mock('./terminal/terminal-view.js', async () => {
       return createElement('div', {
         'data-testid': 'terminal-view',
         'data-active': String(active),
-        'data-font-size': String(fontSize),
+        'data-font-size': String(appearance.fontSize),
+        'data-scrollback': String(appearance.scrollback),
         'data-initial-events': String(initialEvents.length),
         'data-search-command': searchCommand?.direction ?? '',
         'data-search-query': searchQuery,
@@ -133,6 +134,16 @@ async function createSession(): Promise<void> {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
   expect(tabs()).toHaveLength(count + 1);
+}
+
+async function waitForDebounce(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  });
+}
+
+function activeTerminal(): HTMLElement | null {
+  return query('[data-testid="terminal-view"][data-active="true"]');
 }
 
 beforeEach(async () => {
@@ -377,5 +388,105 @@ describe('App 特征基线', () => {
 
     expect(query('[data-testid="settings-workspace"]')).toBeNull();
     expect(container.textContent).toContain('暂无终端会话');
+  });
+
+  it('启动时读取并应用已保存的终端外观', async () => {
+    const api = window.synapseTerm;
+    if (api === undefined) throw new Error('Mock API 未初始化');
+    await act(async () => {
+      await api.general.updateSettings({
+        terminalAppearance: {
+          fontSize: 18,
+          fontFamily: 'system-mono',
+          cursorStyle: 'bar',
+          scrollback: 20_000,
+        },
+      });
+    });
+
+    await act(async () => {
+      root?.unmount();
+    });
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<App />);
+    });
+    await flush();
+    await createSession();
+
+    const terminal = activeTerminal();
+    expect(terminal?.getAttribute('data-font-size')).toBe('18');
+    expect(terminal?.getAttribute('data-scrollback')).toBe('20000');
+  });
+
+  it('设置界面修改字号后立即应用到已打开终端', async () => {
+    await createSession();
+    await press(',', { ctrlKey: true });
+    expect(query('[data-testid="settings-workspace"]')).not.toBeNull();
+    await flush();
+
+    const fontSizeInput = document.querySelector<HTMLInputElement>('input[aria-label="终端字号"]');
+    if (fontSizeInput === null) throw new Error('未找到终端字号输入框');
+    await typeInto(fontSizeInput, '18');
+    await flush();
+
+    await press(',', { ctrlKey: true });
+    expect(query('[data-testid="settings-workspace"]')).toBeNull();
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('18');
+  });
+
+  it('缩放快捷键去抖后通过 preload API 只保存最终字号', async () => {
+    await createSession();
+    const api = window.synapseTerm;
+    if (api === undefined) throw new Error('Mock API 未初始化');
+    const updateSpy = vi.spyOn(api.general, 'updateSettings');
+
+    await press('=', { ctrlKey: true });
+    await press('=', { ctrlKey: true });
+    await press('=', { ctrlKey: true });
+
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('17');
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    await waitForDebounce();
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(updateSpy.mock.calls[0]?.[0]).toEqual({
+      terminalAppearance: {
+        fontSize: 17,
+        fontFamily: 'jetbrains-mono',
+        cursorStyle: 'block',
+        scrollback: 10_000,
+      },
+    });
+    expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(17);
+  });
+
+  it('缩放遵守 10–26 边界，Ctrl+0 重置为 14 并持久化', async () => {
+    await createSession();
+    const api = window.synapseTerm;
+    if (api === undefined) throw new Error('Mock API 未初始化');
+    const updateSpy = vi.spyOn(api.general, 'updateSettings');
+
+    for (let index = 0; index < 20; index += 1) {
+      await press('-', { ctrlKey: true });
+    }
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('10');
+    await waitForDebounce();
+    expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(10);
+
+    for (let index = 0; index < 20; index += 1) {
+      await press('=', { ctrlKey: true });
+    }
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('26');
+    await waitForDebounce();
+    expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(26);
+
+    updateSpy.mockClear();
+    await press('0', { ctrlKey: true });
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('14');
+    await waitForDebounce();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(14);
   });
 });

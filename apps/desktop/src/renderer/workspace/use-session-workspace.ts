@@ -23,7 +23,6 @@ import {
   settleSessionClosures,
   type SessionCloseFailure,
 } from '../sessions/session-close.js';
-import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import type {
   CloseRangeDirection,
   CloseRangeState,
@@ -82,7 +81,6 @@ export interface SessionWorkspace {
   dismissContextMenu: () => void;
   dismissTransientPanels: () => void;
   environment: SessionEnvironment;
-  fontSize: number;
   isAllSessionsOpen: boolean;
   isNewSessionOpen: boolean;
   openCloseAllConfirmation: () => void;
@@ -97,7 +95,6 @@ export interface SessionWorkspace {
   sessionSearch: string;
   sessions: SessionSummary[];
   setConfirmClose: Dispatch<SetStateAction<SessionSummary | undefined>>;
-  setFontSize: Dispatch<SetStateAction<number>>;
   setSessionSearch: (query: string) => void;
   shareFromContextMenu: () => Promise<void>;
   submitRename: () => Promise<void>;
@@ -131,7 +128,6 @@ export function useSessionWorkspace(
   const [isNewSessionOpen, setIsNewSessionOpen] = useState(false);
   const [isAllSessionsOpen, setIsAllSessionsOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
-  const [fontSize, setFontSize] = useState<number>(prototypeTerminalMetrics.fontSize);
   const [renameState, setRenameState] = useState<RenameState | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
   const [confirmClose, setConfirmClose] = useState<SessionSummary | undefined>();
@@ -479,7 +475,6 @@ export function useSessionWorkspace(
     dismissContextMenu,
     dismissTransientPanels,
     environment,
-    fontSize,
     isAllSessionsOpen,
     isNewSessionOpen,
     openCloseAllConfirmation,
@@ -494,7 +489,6 @@ export function useSessionWorkspace(
     sessionSearch,
     sessions,
     setConfirmClose,
-    setFontSize,
     setSessionSearch,
     shareFromContextMenu,
     submitRename,

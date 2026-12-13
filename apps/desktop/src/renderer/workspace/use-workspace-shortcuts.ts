@@ -1,11 +1,7 @@
-import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import { useEffect } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
-import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import type { ViewMode } from './types.js';
-
-export const MIN_FONT_SIZE = 10;
-export const MAX_FONT_SIZE = 26;
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -37,10 +33,12 @@ export function useWorkspaceShortcuts({
   openSearch,
   openSettings,
   requestCloseConfirmation,
+  resetFontSize,
   selectSession,
   sessions,
-  setFontSize,
   view,
+  zoomIn,
+  zoomOut,
 }: {
   activeSession: SessionSummary | undefined;
   backToWorkspace: () => void;
@@ -56,10 +54,12 @@ export function useWorkspaceShortcuts({
   openSearch: () => void;
   openSettings: () => void;
   requestCloseConfirmation: (session: SessionSummary) => void;
+  resetFontSize: () => void;
   selectSession: (sessionId: string) => void;
   sessions: SessionSummary[];
-  setFontSize: Dispatch<SetStateAction<number>>;
   view: ViewMode;
+  zoomIn: () => void;
+  zoomOut: () => void;
 }): void {
   useEffect(() => {
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
@@ -156,19 +156,19 @@ export function useWorkspaceShortcuts({
 
       if (mod && (event.key === '=' || event.key === '+')) {
         event.preventDefault();
-        setFontSize((current) => Math.min(MAX_FONT_SIZE, current + 1));
+        zoomIn();
         return;
       }
 
       if (mod && event.key === '-') {
         event.preventDefault();
-        setFontSize((current) => Math.max(MIN_FONT_SIZE, current - 1));
+        zoomOut();
         return;
       }
 
       if (mod && event.key === '0') {
         event.preventDefault();
-        setFontSize(prototypeTerminalMetrics.fontSize);
+        resetFontSize();
       }
     };
     window.addEventListener('keydown', handleGlobalShortcuts, true);
@@ -188,9 +188,11 @@ export function useWorkspaceShortcuts({
     openSearch,
     openSettings,
     requestCloseConfirmation,
+    resetFontSize,
     selectSession,
     sessions,
-    setFontSize,
     view,
+    zoomIn,
+    zoomOut,
   ]);
 }

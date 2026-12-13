@@ -1,7 +1,12 @@
 import { Pencil, Share2, Unlink, X } from 'lucide-react';
 import type { JSX, RefObject } from 'react';
 
-import type { DesktopApi, SharedMcpSession, SessionSummary } from '../../preload/preload-api.js';
+import type {
+  DesktopApi,
+  GeneralSettings,
+  SharedMcpSession,
+  SessionSummary,
+} from '../../preload/preload-api.js';
 import { ConfirmDialog } from '../feedback/index.js';
 import { ApprovalCard } from '../mcp/approval-card.js';
 import { ShareDialog } from '../mcp/share-dialog.js';
@@ -179,6 +184,7 @@ export function WorkspaceOverlays({
   mcp,
   onBack,
   onCloseShareDialog,
+  onGeneralSettingsChanged,
   onOpenMcpSettings,
   onSelectCategory,
   onSharedChanged,
@@ -192,6 +198,7 @@ export function WorkspaceOverlays({
   mcp: McpWorkspace;
   onBack: () => void;
   onCloseShareDialog: () => void;
+  onGeneralSettingsChanged: (settings: GeneralSettings) => void;
   onOpenMcpSettings: () => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged: (shared: readonly SharedMcpSession[]) => void;
@@ -238,6 +245,7 @@ export function WorkspaceOverlays({
           api={api}
           hasUpdate={hasUpdate}
           onBack={onBack}
+          onGeneralSettingsChanged={onGeneralSettingsChanged}
           onSelectCategory={onSelectCategory}
           onSharedChanged={onSharedChanged}
           themeScheme={themeScheme}

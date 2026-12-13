@@ -5,6 +5,7 @@ import type {
   DesktopApi,
   McpExecutionEvent,
   SessionSummary,
+  TerminalAppearance,
   TerminalOutputEvent,
   ThemeState,
 } from '../../preload/preload-api.js';
@@ -40,9 +41,9 @@ export function TerminalPane({
   activeExecution,
   activeSession,
   api,
+  appearance,
   busy,
   focusSignal,
-  fontSize,
   isSearchOpen,
   onCloseSession,
   onOpenNewSession,
@@ -63,9 +64,9 @@ export function TerminalPane({
   activeExecution: McpExecutionEvent | undefined;
   activeSession: SessionSummary | undefined;
   api: DesktopApi;
+  appearance: TerminalAppearance;
   busy: boolean;
   focusSignal: number;
-  fontSize: number;
   isSearchOpen: boolean;
   onCloseSession: (session: SessionSummary) => void;
   onOpenNewSession: () => void;
@@ -181,8 +182,8 @@ export function TerminalPane({
                     <TerminalView
                       active={isActive}
                       api={api}
+                      appearance={appearance}
                       focusSignal={focusSignal}
-                      fontSize={fontSize}
                       initialEvents={
                         outputHistoryRef.current.get(session.id) ?? EMPTY_OUTPUT_EVENTS
                       }

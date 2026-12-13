@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_APPEARANCE } from '../shared/contracts.js';
 import type {
   AppStatus,
   DesktopApi,
@@ -62,6 +63,7 @@ export function createMockDesktopApi(): DesktopApi {
       foreground: '#fafafa',
       accent: '#fafafa',
     },
+    terminalAppearance: { ...DEFAULT_TERMINAL_APPEARANCE },
   };
   const themeListeners = new Set<(state: ThemeState) => void>();
   const themeState = (): ThemeState => ({
@@ -266,6 +268,7 @@ export function createMockDesktopApi(): DesktopApi {
               : generalSettings.hideCompletionProbeEcho,
           themeMode: patch.themeMode ?? generalSettings.themeMode,
           customTheme: patch.customTheme ?? generalSettings.customTheme,
+          terminalAppearance: patch.terminalAppearance ?? generalSettings.terminalAppearance,
         };
         emitTheme();
         return structuredClone(generalSettings);

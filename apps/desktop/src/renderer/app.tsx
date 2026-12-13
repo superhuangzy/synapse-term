@@ -11,6 +11,7 @@ import type { ViewMode } from './workspace/types.js';
 import { useCommandPalette } from './workspace/use-command-palette.js';
 import { useMcpWorkspace } from './workspace/use-mcp-workspace.js';
 import { useSessionWorkspace, useTerminalFocus } from './workspace/use-session-workspace.js';
+import { useTerminalAppearance } from './workspace/use-terminal-appearance.js';
 import { useTerminalSearch } from './workspace/use-terminal-search.js';
 import { useThemeState } from './workspace/use-theme-state.js';
 import { useWorkspaceShortcuts } from './workspace/use-workspace-shortcuts.js';
@@ -60,6 +61,7 @@ export function App(): JSX.Element {
     sessionsCount: session.sessions.length,
   });
   const themeState = useThemeState(api);
+  const terminalAppearance = useTerminalAppearance(api);
 
   const hasBlockingModal =
     session.isNewSessionOpen ||
@@ -96,7 +98,7 @@ export function App(): JSX.Element {
       requestRename: session.requestRename,
       requestTerminalFocus,
       selectSession: session.selectSession,
-      setFontSize: session.setFontSize,
+      setFontSize: terminalAppearance.setFontSize,
       shareSession: mcp.openShareDialog,
       unshareSession: mcp.unshareSessionById,
     },
@@ -123,10 +125,12 @@ export function App(): JSX.Element {
     openSearch: search.openSearch,
     openSettings,
     requestCloseConfirmation: session.requestCloseConfirmation,
+    resetFontSize: terminalAppearance.resetFontSize,
     selectSession: session.selectSession,
     sessions: session.sessions,
-    setFontSize: session.setFontSize,
     view,
+    zoomIn: terminalAppearance.zoomIn,
+    zoomOut: terminalAppearance.zoomOut,
   });
 
   const closeShareDialog = useCallback((): void => {
@@ -185,9 +189,9 @@ export function App(): JSX.Element {
           activeExecution={activeExecution}
           activeSession={session.activeSession}
           api={api}
+          appearance={terminalAppearance.appearance}
           busy={session.busy}
           focusSignal={focusSignal}
-          fontSize={session.fontSize}
           isSearchOpen={search.isSearchOpen}
           onCloseSession={session.setConfirmClose}
           onOpenNewSession={session.openNewSessionModal}
@@ -216,6 +220,7 @@ export function App(): JSX.Element {
         mcp={mcp}
         onBack={backToWorkspace}
         onCloseShareDialog={closeShareDialog}
+        onGeneralSettingsChanged={terminalAppearance.applyGeneralSettings}
         onOpenMcpSettings={openMcpSettingsFromShareDialog}
         onSelectCategory={setSettingsCategory}
         onSharedChanged={mcp.replaceSharedSessions}

@@ -1,13 +1,30 @@
 import { join } from 'node:path';
 
-import type { CustomThemePalette, TerminalTextPalette, ThemeMode } from '../../shared/contracts.js';
-import { HEX_COLOR_PATTERN } from '../../shared/contracts.js';
+import type {
+  CustomThemePalette,
+  TerminalAppearance,
+  TerminalCursorStyle,
+  TerminalFontFamily,
+  TerminalTextPalette,
+  ThemeMode,
+} from '../../shared/contracts.js';
+import {
+  DEFAULT_TERMINAL_APPEARANCE,
+  HEX_COLOR_PATTERN,
+  TERMINAL_CURSOR_STYLES,
+  TERMINAL_FONT_FAMILIES,
+  TERMINAL_FONT_SIZE_MAX,
+  TERMINAL_FONT_SIZE_MIN,
+  TERMINAL_SCROLLBACK_MAX,
+  TERMINAL_SCROLLBACK_MIN,
+} from '../../shared/contracts.js';
 import { createSettingsFileStore } from './settings-file-store.js';
 
 export interface GeneralSettings {
   hideCompletionProbeEcho: boolean;
   themeMode: ThemeMode;
   customTheme: CustomThemePalette;
+  terminalAppearance: TerminalAppearance;
 }
 
 export const DEFAULT_CUSTOM_THEME: CustomThemePalette = Object.freeze({
@@ -21,6 +38,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = Object.freeze({
   hideCompletionProbeEcho: true,
   themeMode: 'system',
   customTheme: DEFAULT_CUSTOM_THEME,
+  terminalAppearance: DEFAULT_TERMINAL_APPEARANCE,
 });
 
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
@@ -94,6 +112,45 @@ function sanitizeCustomTheme(value: unknown): CustomThemePalette {
   };
 }
 
+/** 非整数或越界数值回退默认值；合法字段不受其他字段影响。 */
+function sanitizeIntegerInRange(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : fallback;
+}
+
+function sanitizeTerminalAppearance(value: unknown): TerminalAppearance {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return structuredClone(DEFAULT_TERMINAL_APPEARANCE);
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    fontSize: sanitizeIntegerInRange(
+      record.fontSize,
+      TERMINAL_FONT_SIZE_MIN,
+      TERMINAL_FONT_SIZE_MAX,
+      DEFAULT_TERMINAL_APPEARANCE.fontSize,
+    ),
+    fontFamily: TERMINAL_FONT_FAMILIES.includes(record.fontFamily as TerminalFontFamily)
+      ? (record.fontFamily as TerminalFontFamily)
+      : DEFAULT_TERMINAL_APPEARANCE.fontFamily,
+    cursorStyle: TERMINAL_CURSOR_STYLES.includes(record.cursorStyle as TerminalCursorStyle)
+      ? (record.cursorStyle as TerminalCursorStyle)
+      : DEFAULT_TERMINAL_APPEARANCE.cursorStyle,
+    scrollback: sanitizeIntegerInRange(
+      record.scrollback,
+      TERMINAL_SCROLLBACK_MIN,
+      TERMINAL_SCROLLBACK_MAX,
+      DEFAULT_TERMINAL_APPEARANCE.scrollback,
+    ),
+  };
+}
+
 export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return structuredClone(DEFAULT_GENERAL_SETTINGS);
@@ -108,6 +165,7 @@ export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
       ? (record.themeMode as ThemeMode)
       : DEFAULT_GENERAL_SETTINGS.themeMode,
     customTheme: sanitizeCustomTheme(record.customTheme),
+    terminalAppearance: sanitizeTerminalAppearance(record.terminalAppearance),
   };
 }
 
