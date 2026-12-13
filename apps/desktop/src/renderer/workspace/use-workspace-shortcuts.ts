@@ -4,8 +4,8 @@ import type { SessionSummary } from '../../preload/preload-api.js';
 import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import type { ViewMode } from './types.js';
 
-const MIN_FONT_SIZE = 10;
-const MAX_FONT_SIZE = 26;
+export const MIN_FONT_SIZE = 10;
+export const MAX_FONT_SIZE = 26;
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -25,11 +25,14 @@ function isEditableElement(target: EventTarget | null): boolean {
 export function useWorkspaceShortcuts({
   activeSession,
   backToWorkspace,
+  closeCommandPalette,
   closeSearch,
   dismissTransientPanels,
   hasBlockingModal,
+  isCommandPaletteOpen,
   isMac,
   isSearchOpen,
+  openCommandPalette,
   openNewSessionModal,
   openSearch,
   openSettings,
@@ -41,11 +44,14 @@ export function useWorkspaceShortcuts({
 }: {
   activeSession: SessionSummary | undefined;
   backToWorkspace: () => void;
+  closeCommandPalette: () => void;
   closeSearch: () => void;
   dismissTransientPanels: () => void;
   hasBlockingModal: boolean;
+  isCommandPaletteOpen: boolean;
   isMac: boolean;
   isSearchOpen: boolean;
+  openCommandPalette: () => void;
   openNewSessionModal: () => void;
   openSearch: () => void;
   openSettings: () => void;
@@ -59,6 +65,27 @@ export function useWorkspaceShortcuts({
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
       const mod = isMac ? event.metaKey : event.ctrlKey;
       const key = event.key.toLowerCase();
+
+      if (mod && event.shiftKey && !event.altKey && key === 'p') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (isCommandPaletteOpen) {
+          closeCommandPalette();
+        } else if (!hasBlockingModal) {
+          openCommandPalette();
+        }
+        return;
+      }
+
+      // 面板打开时由组件处理方向键与 Enter；其他全局快捷键让位，避免叠加动作。
+      if (isCommandPaletteOpen) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCommandPalette();
+        }
+        return;
+      }
 
       if (mod && key === ',' && !hasBlockingModal) {
         event.preventDefault();
@@ -149,11 +176,14 @@ export function useWorkspaceShortcuts({
   }, [
     activeSession,
     backToWorkspace,
+    closeCommandPalette,
     closeSearch,
     dismissTransientPanels,
     hasBlockingModal,
+    isCommandPaletteOpen,
     isMac,
     isSearchOpen,
+    openCommandPalette,
     openNewSessionModal,
     openSearch,
     openSettings,

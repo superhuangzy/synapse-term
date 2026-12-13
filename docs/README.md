@@ -23,6 +23,7 @@
 ## 查询事实
 
 - [MCP 工具参考](reference/mcp-tools.md)：八个 `synapse_*` 工具、调用顺序、参数和稳定错误码。
+- [快捷键参考](reference/shortcuts.md)：工作区、终端、命令面板与设置页的键盘快捷键。
 - [平台支持](reference/platform-support.md)：正式安装包、源码开发和平台限制。
 - [本地数据边界](reference/data-boundary.md)：哪些数据存在、保存在哪里、何时失效。
 - [设置参考](reference/settings.md)：通用、主题、终端和 MCP 设置的职责。

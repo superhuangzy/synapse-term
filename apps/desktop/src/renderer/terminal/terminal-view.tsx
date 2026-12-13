@@ -141,6 +141,7 @@ export function TerminalView({
     terminal.attachCustomKeyEventHandler((event) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (mod && event.shiftKey && key === 'p') return false;
       if (mod && (key === 'f' || key === 't' || key === 'w' || key === ',')) return false;
       if (event.ctrlKey && event.key === 'Tab') return false;
       if (mod && !event.shiftKey && !event.altKey && key >= '1' && key <= '9') return false;

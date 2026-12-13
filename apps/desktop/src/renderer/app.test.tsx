@@ -8,9 +8,10 @@ import { createMockDesktopApi } from './mock-api.js';
 
 // App 级特征测试只验证编排行为；TerminalView 由 E2E 覆盖真实 xterm，这里用桩暴露传入的搜索与历史参数。
 vi.mock('./terminal/terminal-view.js', async () => {
-  const { createElement } = await import('react');
+  const { createElement, useEffect, useRef } = await import('react');
   interface MockTerminalViewProps {
     active: boolean;
+    focusSignal?: number;
     fontSize: number;
     initialEvents: readonly unknown[];
     searchCommand?: { id: number; direction: 'next' | 'prev' } | undefined;
@@ -20,13 +21,18 @@ vi.mock('./terminal/terminal-view.js', async () => {
   return {
     TerminalView: ({
       active,
+      focusSignal,
       fontSize,
       initialEvents,
       searchCommand,
       searchQuery,
       session,
-    }: MockTerminalViewProps) =>
-      createElement('div', {
+    }: MockTerminalViewProps) => {
+      const ref = useRef<HTMLDivElement>(null);
+      useEffect(() => {
+        if (active && (focusSignal ?? 0) > 0) ref.current?.focus({ preventScroll: true });
+      }, [active, focusSignal]);
+      return createElement('div', {
         'data-testid': 'terminal-view',
         'data-active': String(active),
         'data-font-size': String(fontSize),
@@ -34,7 +40,10 @@ vi.mock('./terminal/terminal-view.js', async () => {
         'data-search-command': searchCommand?.direction ?? '',
         'data-search-query': searchQuery,
         'data-session-id': session.id,
-      }),
+        ref,
+        tabIndex: -1,
+      });
+    },
   };
 });
 
@@ -98,6 +107,21 @@ async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
 
 function tabs(): HTMLElement[] {
   return queryAll('[role="tab"]');
+}
+
+async function pressOn(element: Element, key: string): Promise<void> {
+  await act(async () => {
+    element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  });
+}
+
+async function openPalette(): Promise<HTMLInputElement> {
+  await press('p', { ctrlKey: true, shiftKey: true });
+  const palette = query('[aria-label="命令面板"]');
+  if (palette === null) throw new Error('命令面板未打开');
+  const input = palette.querySelector<HTMLInputElement>('input[role="combobox"]');
+  if (input === null) throw new Error('命令面板搜索框不存在');
+  return input;
 }
 
 async function createSession(): Promise<void> {
@@ -271,5 +295,87 @@ describe('App 特征基线', () => {
       window.__synapseMockMcpTimeout?.();
     });
     expect(query('[aria-label="MCP 审批"]')).toBeNull();
+  });
+
+  it('Ctrl+Shift+P 打开命令面板，Escape 关闭并归还终端焦点', async () => {
+    await createSession();
+    const terminal = query('[data-testid="terminal-view"][data-active="true"]');
+    expect(document.activeElement).toBe(terminal);
+
+    const input = await openPalette();
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+
+    await press('p', { ctrlKey: true, shiftKey: true });
+    expect(query('[aria-label="命令面板"]')).toBeNull();
+
+    await openPalette();
+    await press('Escape');
+    expect(query('[aria-label="命令面板"]')).toBeNull();
+    expect(document.activeElement).toBe(terminal);
+  });
+
+  it('命令面板执行新建会话并先关闭自身', async () => {
+    const input = await openPalette();
+    await typeInto(input, '新建');
+    expect(query('[role="option"]')?.textContent).toContain('新建会话');
+
+    await pressOn(input, 'Enter');
+    expect(query('[aria-label="命令面板"]')).toBeNull();
+    expect(document.querySelector('form[aria-label="新建终端会话"]')).not.toBeNull();
+  });
+
+  it('命令面板执行搜索终端', async () => {
+    await createSession();
+    const input = await openPalette();
+    await typeInto(input, '搜索终端');
+    await pressOn(input, 'Enter');
+
+    expect(query('[aria-label="命令面板"]')).toBeNull();
+    const search = query('[role="search"]');
+    expect(search).not.toBeNull();
+    expect(search?.querySelector('input')?.getAttribute('aria-label')).toBe('搜索终端输出');
+  });
+
+  it('命令面板在空工作区禁用依赖 Session 的命令', async () => {
+    const input = await openPalette();
+    await typeInto(input, '关闭当前');
+    const disabled = query('[role="option"]');
+    expect(disabled?.getAttribute('aria-disabled')).toBe('true');
+    expect(disabled?.textContent).toContain('当前没有活动 Session');
+
+    await pressOn(input, 'Enter');
+    expect(query('[role="alertdialog"]')).toBeNull();
+    expect(query('[aria-label="命令面板"]')).not.toBeNull();
+
+    await typeInto(input, '新建');
+    expect(query('[role="option"]')?.getAttribute('aria-disabled')).toBe('false');
+    await pressOn(input, 'Enter');
+    expect(document.querySelector('form[aria-label="新建终端会话"]')).not.toBeNull();
+  });
+
+  it('命令面板键盘事件不写入 PTY', async () => {
+    await createSession();
+    const api = window.synapseTerm;
+    if (api === undefined) throw new Error('缺少测试用桌面 API');
+    const write = vi.spyOn(api.terminal, 'write');
+    const input = await openPalette();
+    await typeInto(input, '新建');
+    await pressOn(input, 'ArrowDown');
+    await pressOn(input, 'ArrowUp');
+    await press('Escape');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('设置页可通过命令面板返回工作区', async () => {
+    await press(',', { ctrlKey: true });
+    expect(query('[data-testid="settings-workspace"]')).not.toBeNull();
+
+    const input = await openPalette();
+    await typeInto(input, '返回工作区');
+    await pressOn(input, 'Enter');
+
+    expect(query('[data-testid="settings-workspace"]')).toBeNull();
+    expect(container.textContent).toContain('暂无终端会话');
   });
 });

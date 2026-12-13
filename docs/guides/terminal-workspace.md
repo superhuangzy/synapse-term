@@ -9,6 +9,10 @@
 - Session 菜单可重命名、共享到 MCP 或关闭 Session。
 - 关闭 Session 会终止其 PTY；关闭应用窗口与显式退出应用的行为见[创建第一个 Session](../getting-started/first-session.md)。
 
+## 命令面板
+
+按 `Ctrl/Cmd+Shift+P` 打开命令面板，集中执行新建、关闭、切换、重命名、搜索、共享与字号调整等命令；输入文字可过滤命令。完整键位见[快捷键参考](../reference/shortcuts.md)。
+
 ## 终端内容
 
 终端支持滚动、查找、复制、粘贴和窗口自适应。终端输出是当前 Session 的实时视图，不是可跨重启恢复的日志。

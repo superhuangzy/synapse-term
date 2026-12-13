@@ -4,8 +4,11 @@ import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js'
 import { createMockDesktopApi } from './mock-api.js';
 import type { SettingsCategoryId } from './settings/settings-workspace.js';
 import { useUpdateState } from './settings/use-update-state.js';
+import { CommandPalette } from './workspace/command-palette.js';
+import { executeCommandPaletteItem } from './workspace/command-palette-items.js';
 import { TerminalPane } from './workspace/terminal-pane.js';
 import type { ViewMode } from './workspace/types.js';
+import { useCommandPalette } from './workspace/use-command-palette.js';
 import { useMcpWorkspace } from './workspace/use-mcp-workspace.js';
 import { useSessionWorkspace, useTerminalFocus } from './workspace/use-session-workspace.js';
 import { useTerminalSearch } from './workspace/use-terminal-search.js';
@@ -82,14 +85,40 @@ export function App(): JSX.Element {
     requestTerminalFocus();
   }, [requestTerminalFocus]);
 
+  const palette = useCommandPalette({
+    actions: {
+      backToWorkspace,
+      openNewSession: session.openNewSessionModal,
+      openSearch: search.openSearch,
+      openSettings,
+      requestCloseAllSessions: session.openCloseAllConfirmation,
+      requestCloseSession: session.requestCloseConfirmation,
+      requestRename: session.requestRename,
+      requestTerminalFocus,
+      selectSession: session.selectSession,
+      setFontSize: session.setFontSize,
+      shareSession: mcp.openShareDialog,
+      unshareSession: mcp.unshareSessionById,
+    },
+    activeSession: session.activeSession,
+    isMac,
+    requestTerminalFocus,
+    sessions: session.sessions,
+    sharedSessionIds: mcp.sharedSessionIds,
+    view,
+  });
+
   useWorkspaceShortcuts({
     activeSession: session.activeSession,
     backToWorkspace,
+    closeCommandPalette: palette.close,
     closeSearch: search.closeSearch,
     dismissTransientPanels: session.dismissTransientPanels,
     hasBlockingModal,
+    isCommandPaletteOpen: palette.isOpen,
     isMac,
     isSearchOpen: search.isSearchOpen,
+    openCommandPalette: palette.open,
     openNewSessionModal: session.openNewSessionModal,
     openSearch: search.openSearch,
     openSettings,
@@ -195,6 +224,16 @@ export function App(): JSX.Element {
         themeScheme={themeState?.scheme}
         view={view}
       />
+      {palette.isOpen && (
+        <CommandPalette
+          items={palette.items}
+          onClose={() => palette.close()}
+          onRun={(item) => {
+            palette.close({ focusTerminal: false });
+            executeCommandPaletteItem(item);
+          }}
+        />
+      )}
     </div>
   );
 }
