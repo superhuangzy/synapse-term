@@ -44,6 +44,10 @@ if (userDataOverride !== undefined && userDataOverride.length > 0) {
   app.setPath('userData', resolve(userDataOverride));
 }
 
+// 单实例锁必须在 ready 之前申请：MCP 端点、设置加载与 PTY 都发生在 ready 阶段，
+// 晚申请会让第二个实例短暂绑定端口或写入同一设置文件。
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
 // The most recently applied general settings; used to rebuild ThemeState when the
 // operating system appearance changes while the theme is set to follow the system.
 let appliedGeneralSettings: GeneralSettings = sanitizeGeneralSettings(undefined);
@@ -389,7 +393,26 @@ async function startDesktopMain(): Promise<void> {
   });
 }
 
-void startDesktopMain().catch((error: unknown) => {
-  console.error('[desktop-main] startup failed', error);
-  app.exit(1);
-});
+function handleSecondInstance(): void {
+  // 启动中的首实例会自行创建窗口，这里等待 ready 完成后再聚焦。
+  if (!app.isReady()) return;
+  const existing = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
+  if (existing === undefined) {
+    createWindow();
+    return;
+  }
+  if (existing.isMinimized()) existing.restore();
+  existing.show();
+  existing.focus();
+}
+
+if (!hasSingleInstanceLock) {
+  // 第二个实例只退出；其 launch 由首实例的 second-instance 事件转成窗口聚焦。
+  app.quit();
+} else {
+  app.on('second-instance', handleSecondInstance);
+  void startDesktopMain().catch((error: unknown) => {
+    console.error('[desktop-main] startup failed', error);
+    app.exit(1);
+  });
+}
