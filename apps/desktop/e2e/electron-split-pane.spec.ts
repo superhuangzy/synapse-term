@@ -56,6 +56,24 @@ test('真实 Electron：拆分、焦点、关闭窗格与重启复位', async ()
   await page.keyboard.press('Control+Alt+ArrowLeft');
   await expect(panes.nth(0)).toHaveAttribute('data-focused', 'true');
 
+  // 拖拽分隔条调整比例。
+  const divider = page.getByRole('separator', { name: '调整左右窗格比例' });
+  const ratioBefore = Number(await divider.getAttribute('aria-valuenow'));
+  const dividerBox = await divider.boundingBox();
+  expect(dividerBox).not.toBeNull();
+  await page.mouse.move(
+    dividerBox!.x + dividerBox!.width / 2,
+    dividerBox!.y + dividerBox!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(dividerBox!.x + 200, dividerBox!.y + dividerBox!.height / 2, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await divider.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(ratioBefore);
+
   // 关闭窗格先确认；取消保持布局，确认后折叠。
   await page.getByRole('button', { name: '关闭窗格' }).click();
   const confirmation = page.getByRole('alertdialog', { name: '操作确认' });
