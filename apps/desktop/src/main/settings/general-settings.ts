@@ -1,8 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { CustomThemePalette, TerminalTextPalette, ThemeMode } from '../../shared/contracts.js';
 import { HEX_COLOR_PATTERN } from '../../shared/contracts.js';
+import { createSettingsFileStore } from './settings-file-store.js';
 
 export interface GeneralSettings {
   hideCompletionProbeEcho: boolean;
@@ -118,25 +118,10 @@ export interface GeneralSettingsStore {
 }
 
 export function createGeneralSettingsStore(directory: string): GeneralSettingsStore {
-  const path = join(directory, 'general.json');
-  return {
-    path,
-    async load() {
-      try {
-        return sanitizeGeneralSettings(JSON.parse(await readFile(path, 'utf8')) as unknown);
-      } catch {
-        return structuredClone(DEFAULT_GENERAL_SETTINGS);
-      }
-    },
-    async save(settings) {
-      await mkdir(directory, { recursive: true });
-      const temporaryPath = `${path}.tmp`;
-      await writeFile(
-        temporaryPath,
-        `${JSON.stringify(sanitizeGeneralSettings(settings), null, 2)}\n`,
-        'utf8',
-      );
-      await rename(temporaryPath, path);
-    },
-  };
+  return createSettingsFileStore<GeneralSettings>({
+    path: join(directory, 'general.json'),
+    defaults: () => structuredClone(DEFAULT_GENERAL_SETTINGS),
+    read: (value) => sanitizeGeneralSettings(value),
+    write: (settings) => sanitizeGeneralSettings(settings),
+  });
 }

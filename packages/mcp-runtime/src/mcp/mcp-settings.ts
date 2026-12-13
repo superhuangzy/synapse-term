@@ -64,6 +64,7 @@ export function sanitizeMcpSettings(value: unknown): McpSettings {
 
 export function createMcpSettingsStore(directory: string): McpSettingsStore {
   const path = join(directory, 'settings.json');
+  let writeQueue: Promise<void> = Promise.resolve();
   return {
     path,
     async load() {
@@ -73,14 +74,32 @@ export function createMcpSettingsStore(directory: string): McpSettingsStore {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
           return structuredClone(DEFAULT_SETTINGS);
         }
+        await preserveCorruptFile(path);
         return structuredClone(DEFAULT_SETTINGS);
       }
     },
-    async save(settings) {
-      await mkdir(directory, { recursive: true });
-      const temporaryPath = `${path}.tmp`;
-      await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
-      await rename(temporaryPath, path);
+    save(settings) {
+      const task = async (): Promise<void> => {
+        await mkdir(directory, { recursive: true });
+        const temporaryPath = `${path}.${process.pid}.tmp`;
+        await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
+        await rename(temporaryPath, path);
+      };
+      const result = writeQueue.then(task, task);
+      writeQueue = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
     },
   };
+}
+
+async function preserveCorruptFile(path: string): Promise<void> {
+  const timestamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+  try {
+    await rename(path, `${path}.corrupt-${timestamp}`);
+  } catch (error) {
+    console.error('[mcp-settings] 无法保留损坏的设置文件', path, error);
+  }
 }

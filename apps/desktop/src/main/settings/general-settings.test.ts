@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,11 @@ import {
   DEFAULT_TERMINAL_TEXT,
   sanitizeGeneralSettings,
 } from './general-settings.js';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+});
 
 describe('General settings', () => {
   it('defaults to system theme with disabled custom palette and accepts valid theme fields', () => {
@@ -146,5 +151,76 @@ describe('General settings', () => {
       },
     });
     expect(invalid.customTheme.terminalText).toBeUndefined();
+  });
+
+  it('serializes concurrent saves so a queued save waits for the active write', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
+    const store = createGeneralSettingsStore(directory);
+    const writeFileMock = vi.mocked(writeFile);
+    writeFileMock.mockClear();
+    const originalWriteFile = writeFileMock.getMockImplementation();
+
+    type WriteFileCall = (path: string, data: string, encoding: 'utf8') => Promise<void>;
+    let releaseFirstWrite!: () => void;
+    const firstWriteGate = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+    let markFirstWriteStarted!: () => void;
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      markFirstWriteStarted = resolve;
+    });
+    const delayedWrite: WriteFileCall = async (path, data, encoding) => {
+      markFirstWriteStarted();
+      await firstWriteGate;
+      if (originalWriteFile === undefined) throw new Error('writeFile 缺少原始实现');
+      await (originalWriteFile as unknown as WriteFileCall)(path, data, encoding);
+    };
+    writeFileMock.mockImplementationOnce(delayedWrite as unknown as typeof writeFile);
+
+    const dark = { ...DEFAULT_GENERAL_SETTINGS, themeMode: 'dark' as const };
+    const light = { ...DEFAULT_GENERAL_SETTINGS, themeMode: 'light' as const };
+    const firstSave = store.save(dark);
+    await firstWriteStarted;
+    const secondSave = store.save(light);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(writeFileMock).toHaveBeenCalledTimes(1);
+
+    releaseFirstWrite();
+    await Promise.all([firstSave, secondSave]);
+    expect(writeFileMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(await readFile(store.path, 'utf8'))).toMatchObject({ themeMode: 'light' });
+  });
+
+  it('backs up an unparseable settings file before falling back to defaults', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
+    const path = join(directory, 'general.json');
+    await writeFile(path, '{"themeMode":', 'utf8');
+    const store = createGeneralSettingsStore(directory);
+
+    expect(await store.load()).toEqual(DEFAULT_GENERAL_SETTINGS);
+
+    const backups = (await readdir(directory)).filter((name) =>
+      name.startsWith('general.json.corrupt-'),
+    );
+    expect(backups).toHaveLength(1);
+    expect(backups[0]).toMatch(
+      /^general\.json\.corrupt-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/,
+    );
+    await expect(readFile(path, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(directory, backups[0]!), 'utf8')).toBe('{"themeMode":');
+
+    await store.save({ ...DEFAULT_GENERAL_SETTINGS, themeMode: 'dark' });
+    expect(
+      (await readdir(directory)).filter((name) => name.startsWith('general.json.corrupt-')),
+    ).toHaveLength(1);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ themeMode: 'dark' });
+  });
+
+  it('does not create a corrupt backup when the settings file never existed', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
+    const store = createGeneralSettingsStore(directory);
+
+    expect(await store.load()).toEqual(DEFAULT_GENERAL_SETTINGS);
+    expect(await readdir(directory)).toEqual([]);
   });
 });
