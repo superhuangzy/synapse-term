@@ -12,6 +12,8 @@ export interface EmbeddedMcpServerOptions extends McpToolRuntime {
   pathname?: string | undefined;
   port?: number | undefined;
   host?: string | undefined;
+  /** MCP 传输会话关闭时回调其连接级调用方身份，供上层清理事务、租约与审批。 */
+  onCallerClosed?: ((callerId: string) => void) | undefined;
 }
 
 export interface EmbeddedMcpStatus {
@@ -92,15 +94,19 @@ export class EmbeddedMcpServer {
     const authorizedToken = settings.token ?? '';
     const server = new McpServer({ name: 'synapse-term-mcp', version: '1.0.0' });
     registerMcpTools(server, this.#options, authorizedToken);
+    let callerId: string | undefined;
     const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id): void => {
+        callerId = id;
         this.#sessions.set(id, { transport, server });
       },
     });
     transport.onclose = () => {
-      const id = transport.sessionId;
-      if (id !== undefined) this.#sessions.delete(id);
+      const id = transport.sessionId ?? callerId;
+      if (id === undefined) return;
+      this.#sessions.delete(id);
+      this.#options.onCallerClosed?.(id);
     };
     await server.connect(transport as unknown as Transport);
     return transport;

@@ -27,7 +27,12 @@ const INPUT_KEY_ENUM = z.enum(INPUT_KEYS as [InputKey, ...InputKey[]]);
 
 export interface McpToolRuntime {
   getSettings(): McpSettings;
-  callTool(name: string, input: Record<string, unknown>, authorizedToken: string): Promise<unknown>;
+  callTool(
+    name: string,
+    input: Record<string, unknown>,
+    authorizedToken: string,
+    callerId?: string,
+  ): Promise<unknown>;
 }
 
 function textResult(text: string): CallToolResult {
@@ -59,6 +64,7 @@ export async function runMcpTool(
   name: string,
   input: Record<string, unknown>,
   authorizedToken: string,
+  callerId?: string,
 ): Promise<CallToolResult> {
   if (runtime.getSettings().token !== authorizedToken) {
     return errorResult(
@@ -74,7 +80,7 @@ export async function runMcpTool(
   const validationError = validateToolInput(name, input);
   if (validationError !== undefined) return errorResult(validationError);
   try {
-    return textResult(format(await runtime.callTool(name, input, authorizedToken)));
+    return textResult(format(await runtime.callTool(name, input, authorizedToken, callerId)));
   } catch (error) {
     return errorResult(serializeMcpToolError(error));
   }
@@ -87,8 +93,11 @@ export function registerMcpTools(
 ): void {
   const call =
     (name: string) =>
-    async (args: Record<string, unknown>): Promise<CallToolResult> =>
-      runMcpTool(runtime, name, args, authorizedToken);
+    async (
+      args: Record<string, unknown>,
+      extra?: { sessionId?: string },
+    ): Promise<CallToolResult> =>
+      runMcpTool(runtime, name, args, authorizedToken, extra?.sessionId);
 
   server.registerTool(
     'synapse_execute',

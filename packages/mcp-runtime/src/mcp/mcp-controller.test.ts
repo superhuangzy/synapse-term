@@ -143,10 +143,10 @@ describe('McpController', () => {
 
     const pending = harness.controller.callTool('synapse_execute', {
       sessionId: 'session-direct-exit',
-      command: 'npm test',
+      command: 'ls -la',
       expectedContextId: session.actor.snapshot.executionContextId,
     });
-    await vi.waitFor(() => expect(session.backend.writes.join('')).toContain('npm test'));
+    await vi.waitFor(() => expect(session.backend.writes.join('')).toContain('ls -la'));
 
     session.backend.emitExit(1);
     await flushActorQueue();
@@ -187,10 +187,10 @@ describe('McpController', () => {
 
     const pending = harness.controller.callTool('synapse_execute', {
       sessionId: 'session-running',
-      command: 'npm test',
+      command: 'ls -la',
       expectedContextId: session.actor.snapshot.executionContextId,
     });
-    await vi.waitFor(() => expect(session.backend.writes.join('')).toContain('npm test'));
+    await vi.waitFor(() => expect(session.backend.writes.join('')).toContain('ls -la'));
     await expect(harness.controller.unshare('session-running')).resolves.toEqual([]);
 
     await expect(pending).resolves.toMatchObject({
@@ -485,5 +485,208 @@ describe('McpController', () => {
     ).rejects.toThrow(/^OUTPUT_CURSOR_STALE:/);
     first.actor.dispose();
     second.actor.dispose();
+  });
+
+  it('keeps interactive transactions scoped to the MCP connection', async () => {
+    const harness = await createController(true);
+    await harness.controller.updateSettings({ approvalMode: 'full' });
+    const session = await harness.sessions.add('session-caller-interactive');
+    await session.actor.verifyEnvironment('posix', 'unix');
+    await harness.controller.share('session-caller-interactive');
+    const observed = (await harness.controller.callTool(
+      'synapse_observe',
+      { sessionId: 'session-caller-interactive' },
+      'connection-a',
+    )) as { executionContextId: string };
+    const started = (await harness.controller.callTool(
+      'synapse_start_interactive',
+      {
+        sessionId: 'session-caller-interactive',
+        command: 'bash -i',
+        expectedContextId: observed.executionContextId,
+        inputGrantMode: 'bounded',
+      },
+      'connection-a',
+    )) as { transaction: { id: string }; inputGrantId: string };
+
+    await expect(
+      harness.controller.callTool(
+        'synapse_wait',
+        {
+          sessionId: 'session-caller-interactive',
+          transactionId: started.transaction.id,
+          timeoutMs: 0,
+        },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    await expect(
+      harness.controller.callTool(
+        'synapse_interrupt',
+        { sessionId: 'session-caller-interactive', transactionId: started.transaction.id },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    await expect(
+      harness.controller.callTool(
+        'synapse_input',
+        {
+          sessionId: 'session-caller-interactive',
+          transactionId: started.transaction.id,
+          inputGrantId: started.inputGrantId,
+          inputRequestId: 'connection-b-input',
+          keys: ['enter'],
+        },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    await expect(
+      harness.controller.callTool(
+        'synapse_finish_interactive',
+        {
+          sessionId: 'session-caller-interactive',
+          transactionId: started.transaction.id,
+          observedCursor: observed.executionContextId,
+        },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+
+    expect(session.backend.writes).toEqual(['bash -i\r']);
+    expect(session.backend.interrupted).toBe(0);
+    await expect(
+      harness.controller.callTool(
+        'synapse_wait',
+        {
+          sessionId: 'session-caller-interactive',
+          transactionId: started.transaction.id,
+          timeoutMs: 0,
+        },
+        'connection-a',
+      ),
+    ).resolves.toMatchObject({ status: 'running' });
+    session.actor.dispose();
+  });
+
+  it('keeps structured transaction handles scoped to the MCP connection', async () => {
+    const harness = await createController(true);
+    await harness.controller.updateSettings({ approvalMode: 'full' });
+    const session = await harness.sessions.add('session-caller-structured');
+    await session.actor.verifyEnvironment('posix', 'unix');
+    await harness.controller.share('session-caller-structured');
+    const observed = (await harness.controller.callTool(
+      'synapse_observe',
+      { sessionId: 'session-caller-structured' },
+      'connection-a',
+    )) as { executionContextId: string };
+    const executed = (await harness.controller.callTool(
+      'synapse_execute',
+      {
+        sessionId: 'session-caller-structured',
+        command: 'ls -la',
+        expectedContextId: observed.executionContextId,
+      },
+      'connection-a',
+    )) as { transaction: { id: string } };
+
+    await expect(
+      harness.controller.callTool(
+        'synapse_wait',
+        {
+          sessionId: 'session-caller-structured',
+          transactionId: executed.transaction.id,
+          timeoutMs: 0,
+        },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    await expect(
+      harness.controller.callTool(
+        'synapse_interrupt',
+        { sessionId: 'session-caller-structured', transactionId: executed.transaction.id },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    expect(session.backend.interrupted).toBe(0);
+
+    await expect(
+      harness.controller.callTool(
+        'synapse_interrupt',
+        { sessionId: 'session-caller-structured', transactionId: executed.transaction.id },
+        'connection-a',
+      ),
+    ).resolves.toMatchObject({ interrupted: true });
+    await expect(
+      harness.controller.callTool(
+        'synapse_wait',
+        {
+          sessionId: 'session-caller-structured',
+          transactionId: executed.transaction.id,
+          timeoutMs: 0,
+        },
+        'connection-b',
+      ),
+    ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
+    session.actor.dispose();
+  });
+
+  it('cancels a pending approval when its MCP connection closes', async () => {
+    const harness = await createController();
+    const session = await harness.sessions.add('session-caller-approval');
+    await session.actor.verifyEnvironment('posix', 'unix');
+    await harness.controller.share('session-caller-approval');
+    const pending = harness.controller.callTool(
+      'synapse_execute',
+      {
+        sessionId: 'session-caller-approval',
+        command: 'deploy-production.sh',
+        expectedContextId: session.actor.snapshot.executionContextId,
+      },
+      'connection-a',
+    );
+    await vi.waitFor(() => expect(harness.queue.current?.callerId).toBe('connection-a'));
+
+    await harness.controller.releaseCaller('connection-a');
+
+    await expect(pending).rejects.toThrow(/^SESSION_EXPIRED:/);
+    expect(harness.queue.current).toBeUndefined();
+    expect(session.backend.writes).toEqual([]);
+    session.actor.dispose();
+  });
+
+  it('interrupts and releases the active transaction when its MCP connection closes', async () => {
+    const harness = await createController(true);
+    await harness.controller.updateSettings({ approvalMode: 'full' });
+    const session = await harness.sessions.add('session-caller-release');
+    await session.actor.verifyEnvironment('posix', 'unix');
+    await harness.controller.share('session-caller-release');
+    const observed = (await harness.controller.callTool(
+      'synapse_observe',
+      { sessionId: 'session-caller-release' },
+      'connection-a',
+    )) as { executionContextId: string };
+    const pending = harness.controller.callTool(
+      'synapse_execute',
+      {
+        sessionId: 'session-caller-release',
+        command: 'ls -la',
+        expectedContextId: observed.executionContextId,
+      },
+      'connection-a',
+    );
+    await vi.waitFor(() => expect(session.backend.writes.join('')).toContain('ls -la'));
+
+    await harness.controller.releaseCaller('connection-a');
+
+    await expect(pending).resolves.toMatchObject({ status: 'interrupted' });
+    expect(session.backend.interrupted).toBe(1);
+    await expect(
+      harness.controller.callTool(
+        'synapse_status',
+        { sessionId: 'session-caller-release' },
+        'connection-b',
+      ),
+    ).resolves.not.toHaveProperty('activeTransactionId');
+    session.actor.dispose();
   });
 });

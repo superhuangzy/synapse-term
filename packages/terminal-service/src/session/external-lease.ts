@@ -66,6 +66,13 @@ export class ExternalLeaseRegistry {
     this.#owners.delete(sessionId);
   }
 
+  /** 连接关闭时释放该调用方持有的全部租约；同一 Session 的其它调用方不受影响。 */
+  clearCaller(callerId: string): void {
+    for (const [sessionId, owner] of this.#owners) {
+      if (owner.id === callerId) this.#owners.delete(sessionId);
+    }
+  }
+
   owner(sessionId: string): (ExternalLease & { id: string }) | undefined {
     const existing = this.#owners.get(sessionId);
     return existing === undefined

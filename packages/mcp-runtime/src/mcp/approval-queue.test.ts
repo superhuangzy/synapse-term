@@ -4,6 +4,7 @@ import { ApprovalQueue } from './approval-queue.js';
 
 const request = {
   sessionId: 'session',
+  callerId: 'connection-1',
   command: 'rm -rf build',
   risk: 'destructive' as const,
   reasons: [{ code: 'irreversible-destructive-command', subject: 'rm' }],
@@ -99,6 +100,27 @@ describe('ApprovalQueue', () => {
     await expect(second).resolves.toEqual({ decision: 'denied', reason: 'cancelled' });
     expect(cancelledId === undefined ? false : queue.decide(cancelledId, 'allow_once')).toBe(false);
     expect(queue.current?.sessionId).toBe('other-session');
+    queue.decide(queue.current?.id ?? '', 'allow_once');
+    await expect(other).resolves.toEqual({ decision: 'allow_once', reason: 'user' });
+  });
+
+  it('cancels current and queued approvals for one MCP connection', async () => {
+    const queue = new ApprovalQueue({
+      idFactory: (() => {
+        let sequence = 0;
+        return () => `approval-${++sequence}`;
+      })(),
+    });
+    const first = queue.request(request);
+    const second = queue.request({ ...request, command: 'second' });
+    const other = queue.request({ ...request, command: 'other', callerId: 'connection-2' });
+    expect(queue.current?.callerId).toBe('connection-1');
+
+    queue.cancelCaller('connection-1');
+
+    await expect(first).resolves.toEqual({ decision: 'denied', reason: 'cancelled' });
+    await expect(second).resolves.toEqual({ decision: 'denied', reason: 'cancelled' });
+    expect(queue.current?.callerId).toBe('connection-2');
     queue.decide(queue.current?.id ?? '', 'allow_once');
     await expect(other).resolves.toEqual({ decision: 'allow_once', reason: 'user' });
   });

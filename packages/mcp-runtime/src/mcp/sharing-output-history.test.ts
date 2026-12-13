@@ -116,6 +116,32 @@ describe('SharingOutputHistory', () => {
     expect(output).not.toContain('super-secret-value');
   });
 
+  it('redacts a PEM private key across appends and page boundaries', () => {
+    const dashes = '-----';
+    const begin = `${dashes}BEGIN OPENSSH PRIVATE KEY${dashes}`;
+    const end = `${dashes}END OPENSSH PRIVATE KEY${dashes}`;
+    const body = 'ZmFrZS1rZXktbWF0ZXJpYWwtMDEyMzQ1Njc4OQ==';
+    const history = new SharingOutputHistory({ sessionId: 'session-1', maxPageBytes: 8 });
+    history.append(`prefix\n${begin}\n${body.slice(0, 8)}`);
+    history.append(`${body.slice(8)}\n${end}\ntail\n`);
+
+    const pages: string[] = [];
+    let afterCursor: string | undefined;
+    let hasMore = true;
+    while (hasMore) {
+      const page = history.read({ ...(afterCursor === undefined ? {} : { afterCursor }) });
+      pages.push(page.output);
+      afterCursor = page.nextCursor;
+      hasMore = page.hasMore;
+    }
+
+    const output = pages.join('');
+    expect(output).toContain('prefix');
+    expect(output).toContain('tail');
+    expect(output).toContain('[REDACTED]');
+    expect(output).not.toContain(body);
+  });
+
   it('sanitizes split ANSI and OSC sequences before retention', () => {
     const history = new SharingOutputHistory({ sessionId: 'session-1' });
     history.append('safe\x1b[3');

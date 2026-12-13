@@ -68,7 +68,8 @@ interface SharedSession {
   removeLifecycleListener: () => void;
 }
 
-const CALLER: ExternalCaller = { kind: 'mcp', id: 'mcp-client', displayName: 'MCP 外部客户端' };
+const DEFAULT_CALLER_ID = 'mcp-client';
+const MCP_CALLER_DISPLAY_NAME = 'MCP 外部客户端';
 
 export class McpController {
   readonly #store: ReturnType<typeof createMcpSettingsStore>;
@@ -277,7 +278,19 @@ export class McpController {
     await Promise.all([...this.#shared.keys()].map((id) => this.unshare(id)));
   }
 
-  async callTool(name: string, rawInput: Record<string, unknown>): Promise<unknown> {
+  /** 连接关闭时清理该调用方的事务句柄、租约、输入去重记录与挂起审批。 */
+  async releaseCaller(callerId: string): Promise<void> {
+    this.#approvals.cancelCaller(callerId);
+    await Promise.all(
+      [...this.#shared.values()].map((shared) => shared.pipeline.releaseCaller(callerId)),
+    );
+  }
+
+  async callTool(
+    name: string,
+    rawInput: Record<string, unknown>,
+    callerId?: string,
+  ): Promise<unknown> {
     const sessionId = typeof rawInput.sessionId === 'string' ? rawInput.sessionId : '';
     const shared = this.#shared.get(sessionId);
     if (shared === undefined) {
@@ -297,50 +310,61 @@ export class McpController {
         return result.ok ? result.result : { status: 'expired', guidance: '请重新共享会话。' };
       }
       case 'synapse_observe':
-        return unwrap(await shared.pipeline.observe(rawInput, this.#context()));
+        return unwrap(await shared.pipeline.observe(rawInput, this.#context(callerId)));
       case 'synapse_execute':
         return unwrap(
           await shared.pipeline.execute(
             rawInput as unknown as Parameters<ExternalToolPipeline['execute']>[0],
-            this.#context(),
+            this.#context(callerId),
           ),
         );
       case 'synapse_start_interactive':
         return unwrap(
           await shared.pipeline.startInteractive(
             rawInput as unknown as Parameters<ExternalToolPipeline['startInteractive']>[0],
-            this.#context(),
+            this.#context(callerId),
           ),
         );
       case 'synapse_input':
         return unwrap(
           await shared.pipeline.input(
             rawInput as unknown as Parameters<ExternalToolPipeline['input']>[0],
-            this.#context(),
+            this.#context(callerId),
           ),
         );
       case 'synapse_finish_interactive':
         return unwrap(
           await shared.pipeline.finishInteractive(
             rawInput as unknown as Parameters<ExternalToolPipeline['finishInteractive']>[0],
-            this.#context(),
+            this.#context(callerId),
           ),
         );
       case 'synapse_wait':
         return unwrap(
-          await shared.pipeline.wait(rawInput as { transactionId: string }, this.#context()),
+          await shared.pipeline.wait(
+            rawInput as { transactionId: string },
+            this.#context(callerId),
+          ),
         );
       case 'synapse_interrupt':
         return unwrap(
-          await shared.pipeline.interrupt(rawInput as { transactionId: string }, this.#context()),
+          await shared.pipeline.interrupt(
+            rawInput as { transactionId: string },
+            this.#context(callerId),
+          ),
         );
       default:
         throw new Error('POLICY_DENIED: 请求的工具不存在。仅提供八个 synapse_* 工具。');
     }
   }
 
-  #context() {
-    return { caller: CALLER, mode: this.#settings.approvalMode };
+  #context(callerId?: string) {
+    const caller: ExternalCaller = {
+      kind: 'mcp',
+      id: callerId ?? DEFAULT_CALLER_ID,
+      displayName: MCP_CALLER_DISPLAY_NAME,
+    };
+    return { caller, mode: this.#settings.approvalMode };
   }
 
   #requireLiveSession(sessionId: string): SessionActor {
@@ -352,7 +376,10 @@ export class McpController {
   }
 
   async #requestApproval(request: Omit<VisibleApprovalRequest, 'id'>) {
-    const resolution = await this.#approvals.request(request);
+    const resolution = await this.#approvals.request({
+      ...request,
+      sessionAlias: this.#sessions.titleOf(request.sessionId),
+    });
     if (resolution.reason === 'timeout') {
       throw new Error('APPROVAL_TIMEOUT: 审批卡片已超时拒绝。可重新发起调用。');
     }

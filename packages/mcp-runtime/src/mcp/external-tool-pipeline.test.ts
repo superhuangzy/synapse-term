@@ -528,10 +528,43 @@ describe('ExternalToolPipeline authorization matrix', () => {
     const first = await pipeline.wait({ transactionId: 'transaction-1' }, context);
     expect(first.ok).toBe(true);
 
-    const mutation = await executeCurrent(pipeline, actor, { command: 'npm test' }, context);
+    const mutation = await executeCurrent(pipeline, actor, { command: 'touch notes.txt' }, context);
     backend.emitData(frame('n2'));
     await Promise.resolve();
     expect(mutation).toMatchObject({ ok: true });
+  });
+
+  it('never auto-allows parameter-level writes or destructive commands under managed mode', async () => {
+    const { actor, backend, executor } = await createHarness();
+    const approvalCommands: string[] = [];
+    const pipeline = new ExternalToolPipeline({
+      actor,
+      executor,
+      requestApproval: async (request) => {
+        approvalCommands.push(request.command);
+        return 'denied';
+      },
+    });
+    const context: McpToolContext = { caller, mode: 'managed' };
+
+    for (const command of [
+      'find . -name "*.log" -delete',
+      "sed -i 's/a/b/' notes.txt",
+      'npm install',
+      'rm -f report.csv',
+      'kill -9 1234',
+    ]) {
+      const result = await executeCurrent(pipeline, actor, { command }, context);
+      expect(result, command).toMatchObject({ ok: false, error: 'APPROVAL_DENIED' });
+    }
+    expect(approvalCommands).toEqual([
+      'find . -name "*.log" -delete',
+      "sed -i 's/a/b/' notes.txt",
+      'npm install',
+      'rm -f report.csv',
+      'kill -9 1234',
+    ]);
+    expect(backend.writes).toEqual([]);
   });
 
   it('escalates unknown commands once, per call, or for the exact session grant', async () => {

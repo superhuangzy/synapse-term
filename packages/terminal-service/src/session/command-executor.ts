@@ -69,6 +69,8 @@ export interface ExecuteCommandInput {
 export interface WaitCommandInput {
   transactionId: string;
   timeoutMs?: number | undefined;
+  /** 发起等待的调用方；提供时只能等待自己发起的事务。 */
+  caller?: ExternalCaller | undefined;
 }
 
 export type CommandExecutorEvent =
@@ -144,6 +146,8 @@ export class CommandExecutor {
   };
   readonly #listeners = new Set<(event: CommandExecutorEvent) => void>();
   readonly #history = new Map<string, CommandExecutionResult>();
+  /** 事务句柄的归属方；键与 `#history` 一致，用于拒绝跨连接读取已完成事务。 */
+  readonly #owners = new Map<string, string>();
   readonly #ledger: ExternalTransactionLedger;
   #active: ActiveRun | undefined;
   #disposed = false;
@@ -278,6 +282,7 @@ export class CommandExecutor {
       retryable: false,
       safeToResubmit: false,
     };
+    if (input.caller !== undefined) this.#owners.set(transaction.id, input.caller.id);
     let driver: ShellDriver;
     let dispatch: ShellDispatch;
     try {
@@ -339,6 +344,7 @@ export class CommandExecutor {
   }
 
   async wait(input: WaitCommandInput): Promise<CommandExecutionResult> {
+    this.#assertOwner(input.transactionId, input.caller);
     const timeoutMs = normalizeWaitTimeout(input.timeoutMs);
     const active = this.#active;
     if (active !== undefined && active.transaction.id === input.transactionId) {
@@ -365,12 +371,14 @@ export class CommandExecutor {
     return structuredClone(stored);
   }
 
-  get(transactionId: string): CommandExecutionResult | undefined {
+  get(transactionId: string, caller?: ExternalCaller): CommandExecutionResult | undefined {
+    if (!this.#isOwner(transactionId, caller)) return undefined;
     if (this.#active?.transaction.id === transactionId) return this.#result(this.#active);
     return structuredClone(this.#history.get(transactionId));
   }
 
-  async interrupt(transactionId: string): Promise<boolean> {
+  async interrupt(transactionId: string, caller?: ExternalCaller): Promise<boolean> {
+    if (!this.#isOwner(transactionId, caller)) return false;
     const active = this.#active;
     if (active === undefined || active.transaction.id !== transactionId || active.settled) {
       return false;
@@ -426,6 +434,29 @@ export class CommandExecutor {
     this.#listeners.clear();
     this.#disposePromise = active?.settledPromise ?? Promise.resolve();
     return this.#disposePromise;
+  }
+
+  /** 连接关闭时丢弃该调用方的事务句柄与历史快照，避免后续连接复用。 */
+  clearCaller(callerId: string): void {
+    for (const [transactionId, owner] of [...this.#owners]) {
+      if (owner !== callerId) continue;
+      this.#owners.delete(transactionId);
+      this.#history.delete(transactionId);
+    }
+  }
+
+  #isOwner(transactionId: string, caller: ExternalCaller | undefined): boolean {
+    const owner = this.#owners.get(transactionId);
+    return owner === undefined || caller === undefined || owner === caller.id;
+  }
+
+  #assertOwner(transactionId: string, caller: ExternalCaller | undefined): void {
+    if (this.#isOwner(transactionId, caller)) return;
+    throw new CommandExecutorError(
+      'TRANSACTION_NOT_FOUND',
+      `transaction ${transactionId} was not found`,
+      '请检查 synapse_execute 返回的事务 ID。',
+    );
   }
 
   async #dispatch(run: ActiveRun): Promise<void> {
@@ -602,6 +633,7 @@ export class CommandExecutor {
     if (this.#active === run) this.#active = undefined;
     // 写入前失败不会登记账本，close 在这里是幂等的。
     this.#ledger.close(run.transaction.id);
+    this.#owners.delete(run.transaction.id);
     void this.#actor.releaseInputEcho(run.dispatch.echoPattern).finally(() => {
       for (const resolve of run.settledWaiters) resolve();
       run.settledWaiters.clear();
