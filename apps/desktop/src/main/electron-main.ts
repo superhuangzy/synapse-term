@@ -26,6 +26,7 @@ import {
   resolveTitleBarOverlay,
   resolveWindowBackgroundColor,
 } from './electron-window.js';
+import { buildApprovalNotification } from './approval-notification.js';
 import { GeneralSettingsController } from './settings/general-settings-controller.js';
 import { sanitizeGeneralSettings } from './settings/general-settings.js';
 import { SessionIpcAdapter } from './session-ipc-adapter.js';
@@ -185,15 +186,8 @@ function isTrustedRendererEvent(event: Electron.IpcMainInvokeEvent): boolean {
 
 function notifyBackgroundApproval(payload: unknown): void {
   if (!Notification.isSupported()) return;
-  const approval = payload as { command?: string } | undefined;
-  const summary =
-    typeof approval?.command === 'string' && approval.command.trim().length > 0
-      ? `命令：${approval.command.trim().slice(0, 120)}`
-      : '外部客户端请求执行高危命令，请在 60 秒内裁决。';
-  const notification = new Notification({
-    title: 'Synapse Term 需要人工审批',
-    body: summary,
-  });
+  const { title, body } = buildApprovalNotification(payload);
+  const notification = new Notification({ title, body });
   notification.on('click', () => {
     const existing = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
     if (existing !== undefined) {
@@ -290,9 +284,12 @@ async function startDesktopMain(): Promise<void> {
   });
   const mcpEndpoint = new EmbeddedMcpServer({
     getSettings: () => mcpController.getSettingsSnapshot(),
-    callTool: (name, input) => {
+    callTool: (name, input, callerId) => {
       if (lifecycle.closing) throw new Error('SESSION_EXPIRED: 应用正在退出');
-      return mcpController.callTool(name, input);
+      return mcpController.callTool(name, input, callerId);
+    },
+    onCallerClosed: (callerId) => {
+      void mcpController.releaseCaller(callerId);
     },
   });
   mcpController.setEndpoint(mcpEndpoint);
