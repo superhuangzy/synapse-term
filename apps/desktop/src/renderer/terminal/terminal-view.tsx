@@ -7,7 +7,6 @@ import '@xterm/xterm/css/xterm.css';
 import type { SessionSummary, TerminalOutputEvent, ThemeState } from '../../shared/contracts.js';
 import { buildXtermTheme } from '../theme/theme-palette.js';
 import { prototypeTerminalMetrics, prototypeTerminalOptions } from './prototype-terminal.js';
-import { containsTerminalClearSequence } from './terminal-output-state.js';
 
 export interface TerminalViewApi {
   terminal: {
@@ -156,10 +155,8 @@ export function TerminalView({
     const linkProvider = terminal.registerLinkProvider(createWebLinkProvider(terminal));
 
     const writeTerminalData = (data: string): void => {
-      if (containsTerminalClearSequence(data)) {
-        terminal.clear();
-        terminal.scrollToTop();
-      }
+      // 清屏语义交给 xterm 解析器按到达顺序处理：ESC[2J 保留 scrollback，
+      // ESC[3J 才清除滚动历史；这里不得预先清屏或改动用户滚动位置。
       terminal.write(data);
     };
     let disposed = false;

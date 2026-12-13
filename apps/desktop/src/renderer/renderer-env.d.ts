@@ -5,6 +5,7 @@ declare global {
     synapseTerm?: DesktopApi;
     __synapseMockMcpApproval?: (command?: string) => string;
     __synapseMockMcpTimeout?: () => boolean;
+    __synapseMockTerminalOutput?: (sessionId: string, data: string) => void;
   }
 }
 

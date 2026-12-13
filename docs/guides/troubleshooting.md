@@ -4,7 +4,7 @@
 
 | 现象 | 处理 |
 | --- | --- |
-| Renderer 白屏 | 打开 DevTools Console；确认 `pnpm build` 产物存在，或 `SYNAPSE_TERM_RENDERER_URL` 指向可访问的开发服务器。 |
+| Renderer 白屏 | 打开 DevTools Console；确认 `pnpm build` 产物存在，或 `SYNAPSE_TERM_RENDERER_URL` 指向可访问的开发服务器。若显示“界面出现异常”，点击“重新加载”重建界面；Session 与 PTY 仍在 Main 运行，重新加载只会重新订阅输出。 |
 | 没有可选 Shell | 确认 Shell 已安装且路径可执行；重新打开新 Session 让应用重新发现本机环境。 |
 | Session 创建失败 | 检查工作目录和 Shell 参数；关闭失败 Session 后重新创建。 |
 | PTY 意外退出 | 当前 Session 会显示 `exited` 或 `interrupted`；不要假设远程进程状态，关闭后创建新的 Session。 |
@@ -17,6 +17,7 @@
 | 更新失败 | 确认网络和 Release 资产完整；重新下载并以重启后的实际版本判断结果。更新不会恢复已结束的 Session。 |
 | 设置未保存或恢复默认值 | 退出应用，检查 Electron `userData` 下的 `settings/` 与 `mcp/` 是否出现 `*.corrupt-*`；按[恢复损坏的设置文件](#恢复损坏的设置文件)处理。 |
 | 开发时第二个实例直接退出 | 应用只允许一个实例持有 PTY、MCP 端点与设置写入权；并行调试时用 `SYNAPSE_TERM_USER_DATA_DIR` 为每个实例指定不同的 `userData` 目录。 |
+| 退出应用后仍有残留进程 | 退出清理最多等待 5 秒；超时后应用会记录未完成的清理项并强制结束。若进程仍残留，打开 DevTools Console 或主进程日志确认是哪个清理环节未完成，并检查是否有外部客户端持有 MCP 连接。 |
 
 ## 恢复损坏的设置文件
 

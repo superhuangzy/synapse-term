@@ -27,6 +27,7 @@ import {
   resolveWindowBackgroundColor,
 } from './electron-window.js';
 import { buildApprovalNotification } from './approval-notification.js';
+import { runBoundedShutdown } from './bounded-shutdown.js';
 import { GeneralSettingsController } from './settings/general-settings-controller.js';
 import { sanitizeGeneralSettings } from './settings/general-settings.js';
 import { SessionIpcAdapter } from './session-ipc-adapter.js';
@@ -39,6 +40,9 @@ import { MacosUpdateAdapter } from './updates/macos-update-adapter.js';
 import { SparkleProcess } from './updates/sparkle-process.js';
 
 const windows = new DesktopWindowRegistry<BrowserWindow>();
+
+// 退出清理的硬上限：任一清理环节挂起都不能让进程或安装程序无限等待。
+const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 const userDataOverride = process.env.SYNAPSE_TERM_USER_DATA_DIR?.trim();
 if (userDataOverride !== undefined && userDataOverride.length > 0) {
@@ -370,10 +374,18 @@ async function startDesktopMain(): Promise<void> {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
-    void Promise.allSettled([updates.dispose(), lifecycle.shutdown()]).then((results) => {
-      for (const result of results) {
-        if (result.status === 'rejected')
-          console.error('[desktop-main] shutdown failed', result.reason);
+    void runBoundedShutdown(
+      [
+        { name: 'updates', run: () => updates.dispose() },
+        { name: 'sessions', run: () => lifecycle.shutdown() },
+      ],
+      SHUTDOWN_TIMEOUT_MS,
+    ).then((report) => {
+      for (const failure of report.failures) {
+        console.error('[desktop-main] shutdown failed', failure.name, failure.reason);
+      }
+      if (!report.completed) {
+        console.error('[desktop-main] shutdown timed out', report.unfinished);
       }
       nativeTheme.removeListener('updated', handleThemeUpdated);
       removeSessionListener();
@@ -382,7 +394,8 @@ async function startDesktopMain(): Promise<void> {
       removeApprovalClosedListener();
       removeExecutionListener();
       cleanupComplete = true;
-      app.quit();
+      if (report.completed) app.quit();
+      else app.exit(0);
     });
   });
   app.on('window-all-closed', () => {

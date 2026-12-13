@@ -174,6 +174,10 @@ export function createMockDesktopApi(): DesktopApi {
         for (const listener of approvalClosedListeners) listener(closure);
         return true;
       },
+      // 浏览器 E2E 专用：向指定 Session 注入一段终端输出，用于验证清屏序列语义。
+      __synapseMockTerminalOutput: (sessionId: string, data: string) => {
+        emitOutput({ sessionId, sequence: outputSequence++, data });
+      },
     });
   }
 

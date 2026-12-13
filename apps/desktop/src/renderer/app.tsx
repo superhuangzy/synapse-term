@@ -46,6 +46,11 @@ import { buildSessionLaunch } from './session-launch.js';
 import { chooseInitialSessionId, isInteractiveSession } from './session-selection.js';
 import { getSessionAvailability } from './session-status.js';
 import { AllSessionsPopover, NewSessionModal } from './sessions/index.js';
+import {
+  closeFailureMessageZh,
+  settleSessionClosures,
+  type SessionCloseFailure,
+} from './sessions/session-close.js';
 import { SessionTabList } from './sessions/session-tab-list.js';
 import { SettingsWorkspace, type SettingsCategoryId } from './settings/settings-workspace.js';
 import { useUpdateState } from './settings/use-update-state.js';
@@ -537,19 +542,44 @@ export function App(): JSX.Element {
     [api, activeSessionId],
   );
 
+  const applyClosedSessions = useCallback((closedIds: readonly string[]): void => {
+    if (closedIds.length === 0) return;
+    const closedSet = new Set(closedIds);
+    for (const sessionId of closedIds) outputHistoryRef.current.delete(sessionId);
+    setSessions((current) => current.filter((session) => !closedSet.has(session.id)));
+    setSharedSessionIds((current) => {
+      let changed = false;
+      const next = new Set(current);
+      for (const sessionId of closedIds) {
+        if (next.delete(sessionId)) changed = true;
+      }
+      return changed ? next : current;
+    });
+    setActiveSessionId((current) => (closedSet.has(current) ? '' : current));
+  }, []);
+
+  const reportCloseFailures = useCallback(
+    (failures: readonly SessionCloseFailure[]): void => {
+      if (failures.length === 0) return;
+      setRuntimeError(
+        closeFailureMessageZh(
+          failures,
+          (sessionId) => sessions.find((session) => session.id === sessionId)?.title,
+        ),
+      );
+    },
+    [sessions],
+  );
+
   const closeAllSessions = useCallback(async (): Promise<void> => {
     setConfirmCloseAll(false);
     const ids = sessions.map((session) => session.id);
-    try {
-      await Promise.all(ids.map((id) => api.sessions.close(id)));
-      outputHistoryRef.current.clear();
-      setSessions([]);
-      setSharedSessionIds(new Set());
-      setActiveSessionId('');
-    } catch (error) {
-      setRuntimeError(errorMessageZh(error));
-    }
-  }, [api, sessions]);
+    const { closedIds, failures } = await settleSessionClosures(ids, (sessionId) =>
+      api.sessions.close(sessionId),
+    );
+    applyClosedSessions(closedIds);
+    reportCloseFailures(failures);
+  }, [api, sessions, applyClosedSessions, reportCloseFailures]);
 
   const closeRangeSessions = useCallback(async (): Promise<void> => {
     if (confirmCloseRange === undefined) return;
@@ -561,21 +591,12 @@ export function App(): JSX.Element {
       .filter((_, itemIndex) => (direction === 'left' ? itemIndex < index : itemIndex > index))
       .map((session) => session.id);
     if (targetIds.length === 0) return;
-    try {
-      await Promise.all(targetIds.map((id) => api.sessions.close(id)));
-      const targetSet = new Set(targetIds);
-      for (const id of targetIds) outputHistoryRef.current.delete(id);
-      setSessions((current) => current.filter((session) => !targetSet.has(session.id)));
-      setSharedSessionIds((current) => {
-        const next = new Set(current);
-        for (const id of targetIds) next.delete(id);
-        return next;
-      });
-      if (targetSet.has(activeSessionId)) setActiveSessionId('');
-    } catch (error) {
-      setRuntimeError(errorMessageZh(error));
-    }
-  }, [api, sessions, confirmCloseRange, activeSessionId]);
+    const { closedIds, failures } = await settleSessionClosures(targetIds, (targetId) =>
+      api.sessions.close(targetId),
+    );
+    applyClosedSessions(closedIds);
+    reportCloseFailures(failures);
+  }, [api, sessions, confirmCloseRange, applyClosedSessions, reportCloseFailures]);
 
   const openRenameFromContextMenu = (): void => {
     if (contextMenu === undefined) return;
