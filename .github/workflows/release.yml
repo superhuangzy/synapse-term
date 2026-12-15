@@ -195,7 +195,7 @@ jobs:
           SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: pnpm updates:validate release-assets
 
-      - name: 上传到草稿并发布不可变 Release
+      - name: 上传完整资产到草稿并发布为 Latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
