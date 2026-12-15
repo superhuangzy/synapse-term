@@ -4,6 +4,8 @@
 
 任何代码、规格、测试或文档改动前，先读 `CONTEXT.md`（领域统一语言）与 `docs/adr/*.md`（生效中的架构决策），不得只凭文件名或记忆推断。若任务涉及 OpenSpec Change，以已批准的 proposal/design/specs/tasks 为准。发现 `CONTEXT.md`、ADR、OpenSpec 或代码互相矛盾时，先向用户说明冲突和影响，不要默默选边。
 
+开始独立变更前，按[Git 与 PR 约定](docs/development/conventions.md#git-与-pr)从最新 `origin/master` 新建 `fix/`、`perf/` 或 `feat/` 分支。仅通过 PR 合并到 `master`，同步检查受影响的文档。
+
 ## 决策硬边界（不可逾越）
 
 - Renderer 只能通过受限 preload API 访问能力，不得直接访问 Node API、PTY 或 Session 内部状态。

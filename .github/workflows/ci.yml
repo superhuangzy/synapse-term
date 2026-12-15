@@ -2,10 +2,11 @@ name: 持续集成
 
 on:
   pull_request:
+    branches:
+      - master
   push:
     branches:
       - master
-      - develop
   workflow_dispatch:
 
 permissions:
