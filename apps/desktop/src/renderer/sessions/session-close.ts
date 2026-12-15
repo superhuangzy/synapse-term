@@ -6,17 +6,16 @@ export interface SessionCloseFailure {
 }
 
 export interface SessionCloseSettlement {
-  /** 只有 `sessions.close` 明确返回 true 的会话才计入。 */
+  /** 成功关闭或 Main 不再持有（例如启动失败后已移除）的会话都计入。 */
   closedIds: string[];
-  /** 拒绝或未确认关闭的会话，调用方必须保留它们。 */
+  /** 被拒绝的关闭请求需要在界面保留并提示用户重试。 */
   failures: SessionCloseFailure[];
 }
 
-const CLOSE_UNCONFIRMED = '会话关闭未被确认';
-
 /**
  * 批量关闭的逐项结算：每个会话独立得到结果，单项失败不影响其余会话。
- * 返回 false 表示关闭请求没有生效，与 reject 一样按失败处理。
+ * 返回 false 表示 Main 不再持有该会话（例如启动失败后已移除），按幂等关闭成功处理。
+ * 只有 reject 才保留为失败，提示用户重试。
  */
 export async function settleSessionClosures(
   sessionIds: readonly string[],
@@ -28,13 +27,13 @@ export async function settleSessionClosures(
   results.forEach((result, index) => {
     const sessionId = sessionIds[index];
     if (sessionId === undefined) return;
-    if (result.status === 'fulfilled' && result.value === true) {
+    if (result.status === 'fulfilled') {
       closedIds.push(sessionId);
       return;
     }
     failures.push({
       sessionId,
-      reason: result.status === 'rejected' ? result.reason : new Error(CLOSE_UNCONFIRMED),
+      reason: result.reason,
     });
   });
   return { closedIds, failures };
