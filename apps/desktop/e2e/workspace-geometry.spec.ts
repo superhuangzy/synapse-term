@@ -316,6 +316,21 @@ test('缩小窗口后保留嵌套窗格的最小尺寸，键盘聚焦可滚入�
 });
 
 test('右键和中键切换终端时，所选标签和实际输入属于同一个 Session', async ({ page }) => {
+  // Linux xterm uses the primary selection as a middle-click paste. This test isolates
+  // pane focus from platform clipboard behavior and asserts the subsequent key input.
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'paste',
+      (event) => {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      },
+      true,
+    );
+  });
   await page.goto('/?sessions=1');
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
   await page.keyboard.press('Control+Shift+D');
