@@ -1,8 +1,10 @@
 /** 统一确认对话框：破坏性操作先确认，确认按钮 pending 与防连点 */
-import { type JSX } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
+import { isImeKey } from '../workspace/ime.js';
+import { cycleDialogFocus } from './dialog-navigation.js';
 import { PendingButton } from './pending-button.js';
 
 export interface ConfirmDialogProps {
@@ -25,17 +27,55 @@ export function ConfirmDialog({
   cancelLabel = '取消',
   onConfirm,
   onCancel,
-  pending = false,
+  pending: externallyPending = false,
   danger = true,
 }: ConfirmDialogProps): JSX.Element | null {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const confirming = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const pending = externallyPending || submitting;
+
+  const confirm = async (): Promise<void> => {
+    if (pending || confirming.current) return;
+    confirming.current = true;
+    setSubmitting(true);
+    try {
+      await onConfirm();
+    } finally {
+      confirming.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const target = pending ? dialogRef.current : cancelRef.current;
+    target?.focus({ preventScroll: true });
+  }, [open, pending]);
+
   if (!open) return null;
 
   const dialog = (
     <div
+      aria-describedby={descriptionId}
       aria-label="操作确认"
       aria-modal="true"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       role="alertdialog"
+      ref={dialogRef}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (isImeKey(event.nativeEvent)) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!pending) onCancel();
+        } else {
+          cycleDialogFocus(event);
+        }
+      }}
     >
       <div className="w-full max-w-sm rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl">
         <div className="flex items-center justify-between border-b border-border/50 bg-background px-4 py-3 rounded-t-xl">
@@ -50,11 +90,15 @@ export function ConfirmDialog({
             <X size={16} />
           </button>
         </div>
-        <div className="px-4 py-4 text-[13px] leading-relaxed text-foreground/90">
+        <div
+          id={descriptionId}
+          className="px-4 py-4 text-[13px] leading-relaxed text-foreground/90"
+        >
           {description}
         </div>
         <div className="flex justify-end gap-2 rounded-b-xl border-t border-border bg-background px-4 py-3">
           <button
+            ref={cancelRef}
             className="px-3 py-1.5 text-xs font-medium hover:bg-secondary rounded-lg transition-colors disabled:opacity-40"
             disabled={pending}
             onClick={onCancel}
@@ -69,7 +113,7 @@ export function ConfirmDialog({
                 ? 'bg-destructive text-foreground hover:bg-destructive/90'
                 : 'bg-white text-black hover:bg-white/90'
             }`}
-            onClick={onConfirm}
+            onClick={confirm}
             pending={pending}
             type="button"
           >

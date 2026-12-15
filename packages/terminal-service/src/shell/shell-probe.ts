@@ -127,9 +127,11 @@ export class ShellProbe {
         () => finish({ mode: 'observation_only', reason: 'timeout' }),
         this.#timeoutMs,
       );
+      const rejectWrite = (): void =>
+        finish({ mode: 'observation_only', reason: 'write_rejected' });
       void this.#actor.writeProbe(payload).then((result) => {
-        if (!result.ok) finish({ mode: 'observation_only', reason: 'write_rejected' });
-      });
+        if (!result.ok) rejectWrite();
+      }, rejectWrite);
     });
   }
 

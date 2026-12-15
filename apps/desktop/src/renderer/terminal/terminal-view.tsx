@@ -1,7 +1,6 @@
-import { useEffect, useRef, type JSX } from 'react';
-import { FitAddon } from '@xterm/addon-fit';
-import { SearchAddon } from '@xterm/addon-search';
-import { Terminal, type ILink, type ILinkProvider } from '@xterm/xterm';
+import { useContext, useEffect, useLayoutEffect, useRef, type JSX } from 'react';
+import type { SearchAddon } from '@xterm/addon-search';
+import type { Terminal, ILink, ILinkProvider } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 
 import type {
@@ -12,11 +11,9 @@ import type {
 } from '../../shared/contracts.js';
 import { DEFAULT_TERMINAL_APPEARANCE } from '../../shared/contracts.js';
 import { buildXtermTheme } from '../theme/theme-palette.js';
-import {
-  buildPrototypeTerminalOptions,
-  prototypeTerminalMetrics,
-  TERMINAL_FONT_STACKS,
-} from './prototype-terminal.js';
+import { shouldHandleTerminalKey } from '../workspace/shortcuts.js';
+import { prototypeTerminalMetrics, TERMINAL_FONT_STACKS } from './prototype-terminal.js';
+import { SessionTerminal, TerminalWorkspaceContext } from './terminal-workspace.js';
 
 export interface TerminalViewApi {
   terminal: {
@@ -35,6 +32,8 @@ export interface TerminalSearchResults {
   resultIndex: number;
   resultCount: number;
 }
+
+const SEARCH_DECORATIONS = { matchOverviewRuler: '#888', activeMatchColorOverviewRuler: '#f59e0b' };
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>`]+/g;
 
@@ -99,10 +98,8 @@ export function TerminalView({
   api,
   appearance = DEFAULT_TERMINAL_APPEARANCE,
   fitSignal = 0,
-  focusSignal = 0,
   initialEvents = [],
   onSearchResults,
-  searchCommand,
   searchQuery = '',
   session,
   themeState,
@@ -120,11 +117,12 @@ export function TerminalView({
   session: SessionSummary;
   themeState: ThemeState;
 }): JSX.Element {
+  const workspace = useContext(TerminalWorkspaceContext);
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
-  const fitRef = useRef<FitAddon | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
   const scheduleFitRef = useRef<() => void>(() => undefined);
+  const measuringFont = useRef(false);
   const activeRef = useRef(active);
   activeRef.current = active;
   const themeStateRef = useRef(themeState);
@@ -135,60 +133,49 @@ export function TerminalView({
   const onSearchResultsRef = useRef(onSearchResults);
   onSearchResultsRef.current = onSearchResults;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (host === null) return undefined;
-    const terminal = new Terminal({
-      allowProposedApi: true,
-      ...buildPrototypeTerminalOptions(appearanceRef.current),
-      theme: buildXtermTheme(themeStateRef.current),
-    });
+    const entry =
+      workspace?.acquire(session.id, appearanceRef.current, themeStateRef.current) ??
+      new SessionTerminal(appearanceRef.current, themeStateRef.current);
+    const { terminal, fit, search } = entry;
     terminalRef.current = terminal;
-    const fit = new FitAddon();
-    const search = new SearchAddon();
-    fitRef.current = fit;
     searchRef.current = search;
-    terminal.loadAddon(fit);
-    terminal.loadAddon(search);
-    terminal.open(host);
-    terminal.attachCustomKeyEventHandler((event) => {
-      const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      if (mod && event.shiftKey && key === 'p') return false;
-      if (mod && (key === 'f' || key === 't' || key === 'w' || key === ',')) return false;
-      if (event.ctrlKey && event.key === 'Tab') return false;
-      if (mod && !event.shiftKey && !event.altKey && key >= '1' && key <= '9') return false;
-      if (
-        mod &&
-        (event.key === '=' || event.key === '+' || event.key === '-' || event.key === '0')
-      ) {
-        return false;
-      }
-      return true;
-    });
+    if (terminal.element) host.appendChild(terminal.element);
+    else terminal.open(host);
+    terminal.attachCustomKeyEventHandler(shouldHandleTerminalKey);
     const linkProvider = terminal.registerLinkProvider(createWebLinkProvider(terminal));
 
-    const writeTerminalData = (data: string): void => {
-      // 清屏语义交给 xterm 解析器按到达顺序处理：ESC[2J 保留 scrollback，
-      // ESC[3J 才清除滚动历史；这里不得预先清屏或改动用户滚动位置。
-      terminal.write(data);
-    };
     let disposed = false;
-    let lastSequence = 0;
-    for (const event of [...initialEventsRef.current].sort(
-      (left, right) => left.sequence - right.sequence,
-    )) {
-      if (event.sequence <= lastSequence) continue;
-      writeTerminalData(event.data);
-      lastSequence = event.sequence;
+    if (!workspace) {
+      for (const event of [...initialEventsRef.current].sort((a, b) => a.sequence - b.sequence)) {
+        if (event.sessionId === session.id) entry.write(event);
+      }
     }
     let fitFrame: number | undefined;
     const scheduleFit = (): void => {
       if (fitFrame !== undefined) window.cancelAnimationFrame(fitFrame);
       fitFrame = window.requestAnimationFrame(() => {
         fitFrame = undefined;
-        if (disposed || host.clientWidth < 80 || host.clientHeight < 40) return;
-        fit.fit();
+        if (disposed || measuringFont.current || host.clientWidth < 80 || host.clientHeight < 40)
+          return;
+        const buffer = terminal.buffer.active;
+        const reading =
+          buffer.viewportY < buffer.baseY
+            ? terminal.registerMarker(buffer.viewportY - buffer.baseY - buffer.cursorY)
+            : undefined;
+        try {
+          fit.fit();
+          if (reading && !reading.isDisposed && buffer.viewportY !== reading.line) {
+            // 纵向 resize 会先调整缓冲区行号，滚动条仍在旧位置。
+            // 通过一次相邻行位移让两者同步，再按重排后的标记定位。
+            terminal.scrollLines(buffer.viewportY === 0 ? 1 : -1);
+            terminal.scrollToLine(reading.line);
+          }
+        } finally {
+          reading?.dispose();
+        }
       });
     };
     scheduleFitRef.current = scheduleFit;
@@ -196,24 +183,16 @@ export function TerminalView({
     if (activeRef.current) {
       window.requestAnimationFrame(() => {
         if (disposed || !activeRef.current) return;
-        const activeEl = document.activeElement;
-        if (
-          activeEl instanceof HTMLElement &&
-          activeEl.closest(
-            '[role="tablist"], [role="dialog"], [role="alertdialog"], [role="search"]',
-          ) !== null
-        ) {
-          return;
-        }
-        terminal.focus();
+        // 初次显示时只填补空焦点，保留用户刚刚切到的标签、查找框或弹层。
+        if (document.activeElement === document.body) terminal.focus();
       });
     }
 
-    const disposeOutput = api.terminal.onOutput((event) => {
-      if (event.sessionId !== session.id || event.sequence <= lastSequence) return;
-      lastSequence = event.sequence;
-      writeTerminalData(event.data);
-    });
+    const disposeOutput = workspace
+      ? undefined
+      : api.terminal.onOutput((event) => {
+          if (event.sessionId === session.id) entry.write(event);
+        });
     const input = terminal.onData((data) => {
       void api.terminal.write(session.id, data);
     });
@@ -236,18 +215,22 @@ export function TerminalView({
       scheduleFitRef.current = () => undefined;
       if (fitFrame !== undefined) window.cancelAnimationFrame(fitFrame);
       observer.disconnect();
-      disposeOutput();
+      disposeOutput?.();
       input.dispose();
       resize.dispose();
       searchResults.dispose();
       linkProvider.dispose();
       window.removeEventListener('resize', scheduleFit);
-      terminal.dispose();
+      if (workspace) {
+        search.clearDecorations();
+        terminal.element?.remove();
+      } else {
+        entry.dispose();
+      }
       terminalRef.current = null;
-      fitRef.current = null;
       searchRef.current = null;
     };
-  }, [api, session.id]);
+  }, [api, session.id, workspace]);
 
   // Theme changes only repaint the existing terminal; the instance is never
   // recreated so scrollback and output are preserved.
@@ -258,44 +241,66 @@ export function TerminalView({
     terminal.refresh(0, terminal.rows - 1);
   }, [themeState]);
 
-  // 外观变化只更新现有终端选项：不重建实例、不清空 scrollback，也不动输出订阅。
-  // scrollback 在创建时固定，后续变化只对新建终端生效。
-  useEffect(() => {
+  useLayoutEffect(() => {
     const terminal = terminalRef.current;
-    if (terminal === null) return;
-    const fontFamily = TERMINAL_FONT_STACKS[appearance.fontFamily];
-    if (
-      terminal.options.fontSize === appearance.fontSize &&
-      terminal.options.fontFamily === fontFamily &&
-      terminal.options.cursorStyle === appearance.cursorStyle
-    ) {
-      return;
-    }
+    if (terminal) terminal.options.cursorStyle = appearance.cursorStyle;
+  }, [appearance.cursorStyle, session.id]);
+
+  // xterm 用 W 测字格。加载期间保留输入、查找和实时显示，避免临时行列触发 ConPTY 重绘。
+  // 字体切换后由 xterm 重新测量。scrollback 仍只在新建实例时读取。
+  useLayoutEffect(() => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    const family = TERMINAL_FONT_STACKS[appearance.fontFamily];
+    const font = `${appearance.fontSize}px ${family}`;
     terminal.options.fontSize = appearance.fontSize;
-    terminal.options.fontFamily = fontFamily;
-    terminal.options.cursorStyle = appearance.cursorStyle;
-    scheduleFitRef.current();
-  }, [appearance]);
+    let cancelled = false;
+    const apply = (resolved: string): void => {
+      if (cancelled) return;
+      terminal.options.fontFamily = resolved;
+      measuringFont.current = false;
+      scheduleFitRef.current();
+    };
+    try {
+      if (document.fonts?.load && !document.fonts.check(font, 'W')) {
+        measuringFont.current = true;
+        terminal.options.fontFamily = 'monospace';
+        void document.fonts.load(font, 'W').then(
+          () => apply(family),
+          () => apply('monospace'),
+        );
+      } else {
+        apply(family);
+      }
+    } catch {
+      apply('monospace');
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [appearance.fontFamily, appearance.fontSize, session.id]);
 
   useEffect(() => {
-    if (!active) return;
-    const frame = window.requestAnimationFrame(() => {
-      const host = hostRef.current;
-      const fit = fitRef.current;
-      if (host !== null && fit !== null && host.clientWidth >= 80 && host.clientHeight >= 40) {
-        fit.fit();
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
+    if (active) scheduleFitRef.current();
   }, [active]);
 
-  useEffect(() => {
-    if (!active || focusSignal === 0) return;
-    const frame = window.requestAnimationFrame(() => {
-      terminalRef.current?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [active, focusSignal]);
+  useLayoutEffect(() => {
+    const terminal = terminalRef.current;
+    const search = searchRef.current;
+    if (!active || !terminal || !search || !workspace) return;
+    workspace.active = {
+      terminal,
+      step(direction) {
+        if (!searchQuery) return;
+        const options = { decorations: SEARCH_DECORATIONS };
+        if (direction === 'prev') search.findPrevious(searchQuery, options);
+        else search.findNext(searchQuery, options);
+      },
+    };
+    return () => {
+      workspace.active = undefined;
+    };
+  }, [workspace, active, session.id, searchQuery]);
 
   // 窗格比例变化后重新适配行列数；只调度下一次 fit，不重建终端。
   useEffect(() => {
@@ -304,28 +309,21 @@ export function TerminalView({
     return () => window.cancelAnimationFrame(frame);
   }, [fitSignal]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const search = searchRef.current;
-    if (search === null) return;
-    if (!active || searchQuery.length === 0) {
+    const terminal = terminalRef.current;
+    if (search === null || terminal === null || !active) return;
+    if (!searchQuery) {
+      onSearchResultsRef.current?.({ resultIndex: -1, resultCount: 0 });
+      return;
+    }
+    terminal.clearSelection();
+    search.findNext(searchQuery, { incremental: true, decorations: SEARCH_DECORATIONS });
+    return () => {
       search.clearDecorations();
-      if (active) onSearchResultsRef.current?.({ resultIndex: -1, resultCount: 0 });
-      return;
-    }
-    search.findNext(searchQuery, {
-      incremental: true,
-      decorations: { matchOverviewRuler: '#888', activeMatchColorOverviewRuler: '#f59e0b' },
-    });
-  }, [active, searchQuery]);
-
-  useEffect(() => {
-    const search = searchRef.current;
-    if (search === null || !active || searchCommand === undefined || searchQuery.length === 0) {
-      return;
-    }
-    if (searchCommand.direction === 'prev') search.findPrevious(searchQuery);
-    else search.findNext(searchQuery);
-  }, [active, searchCommand, searchQuery]);
+      terminal.clearSelection();
+    };
+  }, [active, searchQuery, session.id]);
 
   return (
     <div

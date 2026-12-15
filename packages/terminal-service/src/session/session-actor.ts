@@ -130,6 +130,7 @@ export class SessionActor {
       }),
       backend.onExit((event: TerminalExitEvent) => {
         void this.#enqueue(() => {
+          if (this.#disposed || this.#ptyExited) return;
           this.#ptyExited = true;
           for (const waiter of this.#exitWaiters) waiter();
           this.#exitWaiters.clear();
@@ -291,29 +292,33 @@ export class SessionActor {
   resize(columns: number, rows: number): Promise<void> {
     return this.#enqueue(() => {
       if (this.#disposed) return;
-      this.#state = resizeSession(this.#state, columns, rows);
+      // ConPTY 即使尺寸不变也会重绘旧内容。后端成功调整后再记录尺寸，以便失败后重试。
+      if (this.#state.columns === columns && this.#state.rows === rows) return;
+      const resized = resizeSession(this.#state, columns, rows);
       if (this.#state.pty === 'running') this.#backend.resize(columns, rows);
+      this.#state = resized;
     });
   }
 
-  interrupt(): Promise<void> {
+  interrupt(signal?: AbortSignal): Promise<void> {
     return this.#enqueue(() => {
+      signal?.throwIfAborted();
       if (!this.#disposed && this.#state.pty === 'running') this.#backend.interrupt();
     });
   }
 
   terminate(): Promise<void> {
     return this.#enqueue(() => {
-      if (!this.#disposed) this.#backend.terminate();
+      if (!this.#disposed && !this.#ptyExited) this.#backend.terminate();
     });
   }
 
   waitForExit(timeoutMs: number): Promise<void> {
     if (this.#ptyExited) return Promise.resolve();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#exitWaiters.delete(waiter);
-        resolve();
+        reject(new Error('会话关闭超时，尚未确认终端退出，请重试。'));
       }, timeoutMs);
       const waiter = (): void => {
         clearTimeout(timer);
@@ -403,7 +408,7 @@ export class SessionActor {
       const terminalData = joinPendingInputEcho(
         previous.pending.filter((segment) => !segment.terminalDelivered),
       );
-      if (terminalData.length > 0) this.#emitTerminalOutput(terminalData);
+      this.#emitOutput('', terminalData);
     }
     this.#environmentProbeEchoes.set(nonce, {
       command: `echo ${marker}:$?`,
@@ -423,7 +428,7 @@ export class SessionActor {
       const terminalData = `${joinPendingInputEcho(
         state.pending.filter((segment) => !segment.terminalDelivered),
       )}${this.#hideCompletionProbeEcho ? state.promptCarry : ''}`;
-      if (terminalData.length > 0) this.#emitTerminalOutput(terminalData);
+      this.#emitOutput('', terminalData);
     });
   }
 

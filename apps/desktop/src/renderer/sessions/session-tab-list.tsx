@@ -10,9 +10,11 @@ import {
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { getSessionAvailability } from '../session-status.js';
+import { UnseenOutputIndicator } from './unseen-output-indicator.js';
 
 export function SessionTabList({
   sessions,
+  unseenSessionIds,
   activeSessionId,
   isExecuting,
   isShared,
@@ -22,6 +24,7 @@ export function SessionTabList({
   onOpenMenu,
 }: {
   sessions: SessionSummary[];
+  unseenSessionIds?: ReadonlySet<string>;
   activeSessionId: string;
   isExecuting: (sessionId: string) => boolean;
   isShared?: (sessionId: string) => boolean;
@@ -131,6 +134,7 @@ export function SessionTabList({
         {sessions.map((session, index) => {
           const availability = getSessionAvailability(session);
           const active = session.id === activeSessionId;
+          const unseen = unseenSessionIds?.has(session.id);
           return (
             <div
               className={`session-tab ${active ? 'is-active' : ''}`}
@@ -142,6 +146,7 @@ export function SessionTabList({
             >
               <button
                 aria-controls="active-terminal-panel"
+                aria-description={unseen ? `${availability.label}，有新输出` : availability.label}
                 aria-label={`${session.title} ${session.terminalType}`}
                 aria-selected={active}
                 className="session-tab-select"
@@ -166,6 +171,7 @@ export function SessionTabList({
                   <span className="session-tab-title">{session.title}</span>
                   <span className="session-tab-type">{session.terminalType}</span>
                 </span>
+                {unseen && <UnseenOutputIndicator />}
                 {isShared?.(session.id) && (
                   <Share2
                     aria-label="已共享到 MCP"

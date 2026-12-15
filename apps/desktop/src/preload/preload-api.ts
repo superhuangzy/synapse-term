@@ -21,6 +21,7 @@ export type {
   DesktopApi,
   GeneralSettings,
   SessionEnvironment,
+  ShortcutPreset,
   SessionLaunchInput,
   SessionSummary,
   TerminalAppearance,
@@ -63,6 +64,7 @@ export function createDesktopApi(ipc: RendererIpc, platform?: string): DesktopAp
       list: () => invoke('sessions:list'),
       environment: () => invoke('sessions:environment'),
       create: (input: SessionLaunchInput) => invoke('sessions:create', input),
+      restart: (sessionId, input) => invoke('sessions:restart', sessionId, input),
       rename: (sessionId, alias) => invoke('sessions:rename', sessionId, alias),
       close: (sessionId) => invoke('sessions:close', sessionId),
       onChanged: (listener) =>

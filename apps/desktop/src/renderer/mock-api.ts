@@ -28,7 +28,7 @@ const mockShells: SessionEnvironment['shells'] = [
   },
   {
     kind: 'bash',
-    label: 'Bash',
+    label: 'Git Bash',
     available: true,
     source: 'system',
     args: ['-l', '-i'],
@@ -57,6 +57,7 @@ export function createMockDesktopApi(): DesktopApi {
   let generalSettings: GeneralSettings = {
     hideCompletionProbeEcho: true,
     themeMode: 'system',
+    shortcutPreset: 'default',
     customTheme: {
       enabled: false,
       background: '#09090b',
@@ -80,12 +81,19 @@ export function createMockDesktopApi(): DesktopApi {
   const inSessionGrants = new Set<string>();
   let approvalSequence = 0;
   let activeApproval: McpApprovalRequest | undefined;
+  let latestExecution: McpExecutionEvent | undefined;
   let installingUpdate = false;
 
   const grantKey = (sessionId: string, command: string): string => `${sessionId}\n${command}`;
 
   const emitApproval = (request: McpApprovalRequest): void => {
     for (const listener of approvalListeners) listener(request);
+  };
+
+  const emitExecution = (event: McpExecutionEvent): void => {
+    if (event.phase === 'started') latestExecution = event;
+    else if (latestExecution?.transactionId === event.transactionId) latestExecution = undefined;
+    for (const listener of executionListeners) listener(event);
   };
 
   const requestedSessionCount = Number(scenarioParams?.get('sessions'));
@@ -137,21 +145,49 @@ export function createMockDesktopApi(): DesktopApi {
   ];
   const terminalColorSample = `\r\n下面的 0-15 号颜色可在「外观 → 终端文字配色」中逐行修改，修改后此处的对应字会跟着变：\r\n  标准色  ${standardSample.join('  ')}\r\n  亮色    ${brightSample.join('  ')}\r\n`;
 
+  const launchSession = (input: SessionLaunchInput, replaceId?: string): SessionSummary => {
+    if (installingUpdate) throw new Error('应用正在更新');
+    if (replaceId === undefined && sessions.size >= 20)
+      throw new Error('active Session limit reached');
+    const session: SessionSummary = {
+      id: `mock-session-${++sessionSequence}`,
+      title: input.title,
+      terminalType: input.terminalType,
+      pty: 'running',
+    };
+    if (replaceId === undefined) {
+      sessions.set(session.id, session);
+    } else {
+      const ordered = [...sessions.values()];
+      sessions.clear();
+      for (const item of ordered) {
+        const next = item.id === replaceId ? session : item;
+        sessions.set(next.id, next);
+      }
+      sharedSessions.delete(replaceId);
+    }
+    emitOutput({
+      sessionId: session.id,
+      sequence: outputSequence++,
+      data: `\r\n[Synapse Term] ${session.title} 已就绪\r\n${terminalColorSample}`,
+    });
+    emitSession(session);
+    return session;
+  };
+
   if (typeof globalThis.window !== 'undefined') {
     Object.assign(globalThis.window, {
       __synapseMockMcpApproval: (command = 'deploy-production.sh') => {
         const sessionId = [...sessions.keys()][0] ?? 'session-1';
         if (inSessionGrants.has(grantKey(sessionId, command))) {
           approvalSequence += 1;
-          for (const listener of executionListeners) {
-            listener({
-              sessionId,
-              transactionId: `mock-transaction-${approvalSequence}`,
-              command,
-              source: 'MCP 外部客户端',
-              phase: 'started',
-            });
-          }
+          emitExecution({
+            sessionId,
+            transactionId: `mock-transaction-${approvalSequence}`,
+            command,
+            source: 'MCP 外部客户端',
+            phase: 'started',
+          });
           return '';
         }
         approvalSequence += 1;
@@ -175,6 +211,11 @@ export function createMockDesktopApi(): DesktopApi {
         activeApproval = undefined;
         for (const listener of approvalClosedListeners) listener(closure);
         return true;
+      },
+      __synapseMockMcpFinish: (): void => {
+        const execution = latestExecution;
+        if (execution === undefined) return;
+        emitExecution({ ...execution, phase: 'finished' });
       },
       // 浏览器 E2E 专用：向指定 Session 注入一段终端输出，用于验证清屏序列语义。
       __synapseMockTerminalOutput: (sessionId: string, data: string) => {
@@ -204,26 +245,16 @@ export function createMockDesktopApi(): DesktopApi {
       list: async () => [...sessions.values()],
       environment: async (): Promise<SessionEnvironment> => ({
         home: '/home/mock',
-        shells: mockShells,
+        shells: scenarioParams?.get('shells') === 'none' ? [] : mockShells,
       }),
-      create: async (input: SessionLaunchInput) => {
-        if (installingUpdate) throw new Error('应用正在更新');
-        sessionSequence += 1;
-        const session: SessionSummary = {
-          id: `mock-session-${sessionSequence}`,
-          title: input.title,
-          terminalType: input.terminalType,
-          pty: 'running',
-        };
-        sessions.set(session.id, session);
-        const event: TerminalOutputEvent = {
-          sessionId: session.id,
-          sequence: outputSequence++,
-          data: `\r\n[Synapse Term] ${session.title} 已就绪\r\n${terminalColorSample}`,
-        };
-        emitOutput(event);
-        emitSession(session);
-        return session;
+      create: async (input) => launchSession(input),
+      restart: async (sessionId, input) => {
+        const previous = sessions.get(sessionId);
+        if (!previous) throw new Error('Session not found');
+        if (previous.pty === 'starting' || previous.pty === 'running') {
+          throw new Error('仅能重新启动已结束的终端会话');
+        }
+        return launchSession(input, sessionId);
       },
       rename: async (sessionId, alias) => {
         const current = sessions.get(sessionId);
@@ -234,6 +265,7 @@ export function createMockDesktopApi(): DesktopApi {
         return next;
       },
       close: async (sessionId) => {
+        sharedSessions.delete(sessionId);
         return sessions.delete(sessionId);
       },
       onChanged: (listener) => {
@@ -243,9 +275,12 @@ export function createMockDesktopApi(): DesktopApi {
     },
     terminal: {
       write: async (sessionId, data) => {
+        globalThis.window?.__synapseMockTerminalWrite?.(sessionId, data);
         emitOutput({ sessionId, sequence: outputSequence++, data });
       },
-      resize: async () => undefined,
+      resize: async (sessionId, columns, rows) => {
+        globalThis.window?.__synapseMockTerminalResize?.(sessionId, columns, rows);
+      },
       onOutput: (listener) => {
         outputListeners.add(listener);
         return () => outputListeners.delete(listener);
@@ -267,6 +302,10 @@ export function createMockDesktopApi(): DesktopApi {
               ? patch.hideCompletionProbeEcho
               : generalSettings.hideCompletionProbeEcho,
           themeMode: patch.themeMode ?? generalSettings.themeMode,
+          shortcutPreset:
+            (patch.shortcutPreset ?? generalSettings.shortcutPreset) === 'iterm2'
+              ? 'iterm2'
+              : 'default',
           customTheme: patch.customTheme ?? generalSettings.customTheme,
           terminalAppearance: patch.terminalAppearance ?? generalSettings.terminalAppearance,
         };
@@ -345,7 +384,7 @@ export function createMockDesktopApi(): DesktopApi {
             source: 'MCP 外部客户端',
             phase: 'started',
           };
-          for (const listener of executionListeners) listener(event);
+          emitExecution(event);
           if (decision === 'allow_session') {
             inSessionGrants.add(grantKey(request.sessionId, request.command));
           }

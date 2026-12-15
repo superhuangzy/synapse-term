@@ -31,6 +31,34 @@ describe('SharingOutputHistory', () => {
     expect(history.read()).toEqual(first);
   });
 
+  it.each(['a', 'é', '中', '😀'])(
+    'paginates whole %s characters or explains the budget',
+    (char) => {
+      const history = new SharingOutputHistory({ sessionId: 'session-1' });
+      const boundary = history.read({ maxBytes: 1 });
+      expect(boundary).toMatchObject({ output: '', hasMore: false });
+      expect(history.read({ tail: true, maxBytes: 1 })).toEqual(boundary);
+      history.append(char.repeat(2));
+      for (let maxBytes = 1; maxBytes <= 4; maxBytes++) {
+        const forward = () => history.read({ maxBytes, afterCursor: boundary.nextCursor });
+        const tail = () => history.read({ maxBytes, tail: true });
+        if (maxBytes < Buffer.byteLength(char)) {
+          expect(forward).toThrow(/调大 maxBytes/);
+          expect(tail).toThrow(/调大 maxBytes/);
+          continue;
+        }
+        const page = forward();
+        expect(page.nextCursor).not.toBe(boundary.nextCursor);
+        expect(page.output).toBe(tail().output);
+        expect(Buffer.byteLength(page.output)).toBeLessThanOrEqual(maxBytes);
+        const next = history.read({ maxBytes, afterCursor: page.nextCursor });
+        expect(page.output + next.output).toBe(char.repeat(2));
+        expect(page.hasMore).toBe(next.output.length > 0);
+        expect(next.hasMore).toBe(false);
+      }
+    },
+  );
+
   it('reports a truncated cursor and provides the earliest retained position', () => {
     const history = new SharingOutputHistory({
       sessionId: 'session-1',
@@ -164,6 +192,43 @@ describe('SharingOutputHistory', () => {
     history.append('\becho MCP_OK\r\n');
 
     expect(history.read().output).toBe('echo MCP_OK\r\n');
+  });
+
+  it('preserves a prefix cursor and invalidates the old suffix after a redraw', () => {
+    const history = new SharingOutputHistory({ sessionId: 'session-1', maxBytes: 6 });
+    history.append('abc');
+    const prefix = history.read({ maxBytes: 2 });
+    const oldEnd = history.read().nextCursor;
+    expect(prefix.output).toBe('ab');
+    history.append('\bZ');
+    expect(history.read({ afterCursor: prefix.nextCursor })).toMatchObject({
+      output: 'Z',
+      hasMore: false,
+      historyTruncated: false,
+      earliestCursor: prefix.earliestCursor,
+    });
+    expect(history.read().output).toBe('abZ');
+    expect(() => history.read({ afterCursor: oldEnd })).toThrow(/重新观察/);
+    history.append('\b');
+    expect(history.read({ afterCursor: prefix.nextCursor })).toMatchObject({
+      output: '',
+      hasMore: false,
+      nextCursor: history.cursor,
+    });
+    history.append('中x');
+    const page = history.read({ afterCursor: prefix.nextCursor, maxBytes: 3 });
+    expect(page).toMatchObject({ output: '中', hasMore: true });
+    history.append('yz');
+    expect(history.read({ afterCursor: prefix.nextCursor })).toMatchObject({
+      output: '中xyz',
+      historyTruncated: false,
+    });
+    history.append('1');
+    expect(history.read({ afterCursor: prefix.nextCursor })).toMatchObject({
+      output: 'xyz1',
+      historyTruncated: true,
+    });
+    expect(history.read({ afterCursor: page.nextCursor }).output).toBe('xyz1');
   });
 
   it('normalizes carriage-return prompt redraws before retaining output history', () => {

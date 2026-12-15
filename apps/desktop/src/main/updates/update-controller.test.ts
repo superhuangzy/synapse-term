@@ -49,6 +49,28 @@ describe('application updates', () => {
     });
   });
 
+  it('从发起时间报告下次检查期限，快速失败与重读状态均不延长期限', async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    const engine = adapter();
+    const check = vi.spyOn(engine, 'check').mockRejectedValueOnce(new Error('offline'));
+    const controller = create(engine);
+    expect(controller.getState().nextCheckAt).toBeNull();
+    const failure = await controller.check();
+    expect(failure).toMatchObject({ phase: 'error', nextCheckAt: started + 30_000 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(controller.getState().nextCheckAt).toBe(started + 30_000);
+    expect(await controller.check()).toEqual(failure);
+    expect(check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(25_000);
+    const result = await controller.check();
+    expect(result.phase).toBe('available');
+    expect(check).toHaveBeenCalledTimes(2);
+    await expect(controller.download(result.candidate!.id)).resolves.toMatchObject({
+      phase: 'ready',
+    });
+  });
+
   it('merges concurrent checks and times out a stalled source', async () => {
     vi.useFakeTimers();
     let requests = 0;
@@ -64,6 +86,8 @@ describe('application updates', () => {
     expect(await first).toMatchObject({ phase: 'error', error: { stage: 'check' } });
     expect(await second).toEqual(await first);
     expect(requests).toBe(1);
+    engine.check = async () => ({ version: '0.6.0', releaseNotes: '' });
+    await expect(controller.check()).resolves.toMatchObject({ phase: 'available' });
   });
 
   it.each(['0.5.1', '0.4.9', '0.6.0-beta.1', 'invalid'])(

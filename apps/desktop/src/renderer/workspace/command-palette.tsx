@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 
 import { filterCommandPaletteItems, type CommandPaletteItem } from './command-palette-items.js';
+import { isImeKey } from './ime.js';
 
 const LISTBOX_ID = 'command-palette-listbox';
 
@@ -50,6 +51,7 @@ export function CommandPalette({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (isImeKey(event.nativeEvent)) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (filtered.length === 0) return;

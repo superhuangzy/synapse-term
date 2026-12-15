@@ -2,6 +2,7 @@ export const DESKTOP_IPC_REQUEST_CHANNELS = [
   'sessions:list',
   'sessions:environment',
   'sessions:create',
+  'sessions:restart',
   'sessions:rename',
   'sessions:close',
   'terminal:write',

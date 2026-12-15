@@ -22,6 +22,14 @@ describe('ExternalExecutionStatus', () => {
     expect(markup).toContain('title="npm run build -- --profile production --very-long-argument"');
   });
 
+  it('exposes the full command and its source for keyboard and pointer inspection', () => {
+    const markup = renderToStaticMarkup(<ExternalExecutionStatus execution={execution} />);
+    expect(markup).toContain(`title="来源：${execution.source}"`);
+    expect(markup).toContain(`aria-description="来源：${execution.source}"`);
+    expect(markup).toMatch(/<code [^>]*tabindex="0"/i);
+    expect(markup).toContain(`aria-label="外部执行命令：${execution.command}"`);
+  });
+
   it('does not render after the execution finishes', () => {
     const markup = renderToStaticMarkup(
       <ExternalExecutionStatus execution={{ ...execution, phase: 'finished' }} />,

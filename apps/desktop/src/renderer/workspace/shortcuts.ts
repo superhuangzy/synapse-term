@@ -1,3 +1,19 @@
+import type { ShortcutPreset } from '../../shared/contracts.js';
+
+const DEFAULT_SPLITS = {
+  splitRight: { key: 'd', shift: true, label: '⌘⇧D' },
+  splitDown: { key: 'e', shift: true, label: '⌘⇧E' },
+};
+const ITERM2_SPLITS = {
+  splitRight: { key: 'd', shift: false, label: '⌘D' },
+  splitDown: DEFAULT_SPLITS.splitRight,
+};
+
+/** 分派和提示共用键位，非 macOS 永远不将 Ctrl+D 用作拆分。 */
+export function getSplitShortcuts(isMac: boolean, preset: ShortcutPreset = 'default') {
+  return isMac && preset === 'iterm2' ? ITERM2_SPLITS : DEFAULT_SPLITS;
+}
+
 /**
  * 工作区快捷键清单：稳定标识、键位、平台显示与说明。
  * 命令面板提示从该常量读取，docs/reference/shortcuts.md 由一致性测试锁定。
@@ -19,6 +35,12 @@ export const WORKSPACE_SHORTCUTS = {
     display: { mac: '⌘⇧P', other: 'Ctrl+Shift+P' },
     description: '打开或关闭命令面板',
   },
+  allSessions: {
+    id: 'all-sessions',
+    keys: 'Ctrl/Cmd+Shift+O',
+    display: { mac: '⌘⇧O', other: 'Ctrl+Shift+O' },
+    description: '打开全部会话',
+  },
   newSession: {
     id: 'new-session',
     keys: 'Ctrl/Cmd+T',
@@ -34,13 +56,13 @@ export const WORKSPACE_SHORTCUTS = {
   splitRight: {
     id: 'split-right',
     keys: 'Ctrl/Cmd+Shift+D',
-    display: { mac: '⌘⇧D', other: 'Ctrl+Shift+D' },
+    display: { mac: DEFAULT_SPLITS.splitRight.label, other: 'Ctrl+Shift+D' },
     description: '向右拆分焦点窗格',
   },
   splitDown: {
     id: 'split-down',
     keys: 'Ctrl/Cmd+Shift+E',
-    display: { mac: '⌘⇧E', other: 'Ctrl+Shift+E' },
+    display: { mac: DEFAULT_SPLITS.splitDown.label, other: 'Ctrl+Shift+E' },
     description: '向下拆分焦点窗格',
   },
   movePaneFocus: {
@@ -101,8 +123,19 @@ export const WORKSPACE_SHORTCUTS = {
 
 export type WorkspaceShortcutKey = keyof typeof WORKSPACE_SHORTCUTS;
 
+/** 已消费的快捷键在窗口捕获期拦下，终端不再根据键名猜测工作区是否处理。 */
+export function shouldHandleTerminalKey(event: KeyboardEvent): boolean {
+  return !event.defaultPrevented;
+}
+
 /** 返回当前平台应显示的快捷键文案。 */
-export function getShortcutLabel(key: WorkspaceShortcutKey, isMac: boolean): string {
-  const shortcut = WORKSPACE_SHORTCUTS[key];
-  return isMac ? shortcut.display.mac : shortcut.display.other;
+export function getShortcutLabel(
+  key: WorkspaceShortcutKey,
+  isMac: boolean,
+  preset: ShortcutPreset = 'default',
+): string {
+  if (!isMac) return WORKSPACE_SHORTCUTS[key].display.other;
+  if (key === 'splitRight' || key === 'splitDown')
+    return getSplitShortcuts(isMac, preset)[key].label;
+  return WORKSPACE_SHORTCUTS[key].display.mac;
 }

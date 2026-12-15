@@ -1,0 +1,20 @@
+import type { KeyboardEvent } from 'react';
+
+import { isImeKey } from '../workspace/ime.js';
+
+/** 仅处理当前弹窗内的 Tab，不监听窗口或重定向用户主动移出的焦点。 */
+export function cycleDialogFocus(event: KeyboardEvent<HTMLElement>): void {
+  if (event.key !== 'Tab' || isImeKey(event.nativeEvent)) return;
+  const dialog = event.currentTarget;
+  const targets = [...dialog.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]')];
+  event.preventDefault();
+  const index = targets.findIndex((target) => target === event.target);
+  if (targets.length === 0) {
+    dialog.focus({ preventScroll: true });
+  } else if (index < 0) {
+    targets[event.shiftKey ? targets.length - 1 : 0]?.focus();
+  } else {
+    const next = (index + (event.shiftKey ? -1 : 1) + targets.length) % targets.length;
+    targets[next]?.focus();
+  }
+}

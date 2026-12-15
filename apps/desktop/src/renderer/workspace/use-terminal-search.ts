@@ -1,10 +1,10 @@
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import type { TerminalSearchCommand, TerminalSearchResults } from '../terminal/terminal-view.js';
 
 /**
  * 终端搜索：开关、查询词、步进指令与结果计数。
- * 输入框 ref 由组合层持有并传入，聚焦时机与原实现一致。
+ * 首次打开时在本次提交聚焦，避免延迟的回调抢走后续弹层的焦点。
  */
 export function useTerminalSearch({
   closeTransientOverlays,
@@ -28,33 +28,49 @@ export function useTerminalSearch({
   triggerSearchStep: (direction: 'next' | 'prev') => void;
 } {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [terminalSearch, setTerminalSearch] = useState('');
+  const [terminalSearch, setQuery] = useState('');
+  const sequence = useRef(0);
   const [searchCommand, setSearchCommand] = useState<TerminalSearchCommand | undefined>();
   const [searchResults, setSearchResults] = useState<TerminalSearchResults>({
     resultIndex: -1,
     resultCount: 0,
   });
 
+  const focusInput = useCallback((): void => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [inputRef]);
+
+  useLayoutEffect(() => {
+    if (isSearchOpen) focusInput();
+  }, [isSearchOpen, focusInput]);
+
   const openSearch = useCallback((): void => {
     if (sessionsCount === 0) return;
     closeTransientOverlays();
-    setIsSearchOpen(true);
-    window.requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    });
-  }, [closeTransientOverlays, inputRef, sessionsCount]);
+    if (isSearchOpen) focusInput();
+    else setIsSearchOpen(true);
+  }, [closeTransientOverlays, focusInput, isSearchOpen, sessionsCount]);
+
+  const setTerminalSearch = useCallback((query: string): void => {
+    setSearchCommand(undefined);
+    setQuery(query);
+  }, []);
 
   const closeSearch = useCallback((): void => {
     setIsSearchOpen(false);
     setTerminalSearch('');
     setSearchResults({ resultIndex: -1, resultCount: 0 });
     requestTerminalFocus();
-  }, [requestTerminalFocus]);
+  }, [requestTerminalFocus, setTerminalSearch]);
 
-  const triggerSearchStep = useCallback((direction: 'next' | 'prev'): void => {
-    setSearchCommand((current) => ({ id: (current?.id ?? 0) + 1, direction }));
-  }, []);
+  const triggerSearchStep = useCallback(
+    (direction: 'next' | 'prev'): void => {
+      if (!terminalSearch) return;
+      setSearchCommand({ id: ++sequence.current, direction });
+    },
+    [terminalSearch],
+  );
 
   return {
     closeSearch,

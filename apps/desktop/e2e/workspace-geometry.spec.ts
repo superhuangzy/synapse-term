@@ -1,0 +1,415 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const LONG_EXTERNAL_COMMAND =
+  'npm run deploy -- --environment production --region ap-southeast-1 --confirm --verbose '.repeat(
+    8,
+  );
+
+async function openLightWorkspace(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?sessions=5&mcpEnabled=true');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByLabel('浅色', { exact: true }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: '返回工作区' }).click();
+  await expect(page.getByRole('tab')).toHaveCount(5);
+}
+
+async function expectCenterHit(control: Locator): Promise<void> {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      control.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return element.contains(hit);
+      }),
+    )
+    .toBe(true);
+}
+
+async function observeTerminalResizes(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const pageWindow = window as Window & {
+      __synapseMockTerminalResizeEvents?: [string, number, number][];
+    };
+    const events: [string, number, number][] = [];
+    pageWindow.__synapseMockTerminalResizeEvents = events;
+    pageWindow.__synapseMockTerminalResize = (sessionId, columns, rows) => {
+      events.push([sessionId, columns, rows]);
+    };
+  });
+}
+
+async function terminalResizeEvents(page: Page): Promise<[string, number, number][]> {
+  return page.evaluate(() => {
+    const pageWindow = window as Window & {
+      __synapseMockTerminalResizeEvents?: [string, number, number][];
+    };
+    return pageWindow.__synapseMockTerminalResizeEvents ?? [];
+  });
+}
+
+async function paneResizeEvents(page: Page, pane: Locator): Promise<[string, number, number][]> {
+  const sessionId = await pane.getAttribute('data-session-id');
+  if (sessionId === null) throw new Error('Terminal pane has no Session ID');
+  return (await terminalResizeEvents(page)).filter(([id]) => id === sessionId);
+}
+
+async function observeWrites(page: Page) {
+  return page.evaluateHandle(() => {
+    const writes: [string, string][] = [];
+    window.__synapseMockTerminalWrite = (id, data) => writes.push([id, data]);
+    return writes;
+  });
+}
+
+async function terminalMetrics(pane: Locator): Promise<{
+  contentHeight: number;
+  rows: number;
+  surfaceHeight: number;
+}> {
+  return pane.evaluate((element) => {
+    const content = element.querySelector<HTMLElement>('.prototype-terminal-content');
+    const rows = element.querySelector<HTMLElement>('.xterm-rows');
+    const surface = element.querySelector<HTMLElement>('.terminal-surface');
+    return {
+      contentHeight: Math.round(content?.getBoundingClientRect().height ?? 0),
+      rows: rows?.children.length ?? 0,
+      surfaceHeight: Math.round(surface?.getBoundingClientRect().height ?? 0),
+    };
+  });
+}
+
+async function finishMockExecution(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const finish = (window as Window & { __synapseMockMcpFinish?: () => void })
+      .__synapseMockMcpFinish;
+    if (finish === undefined) throw new Error('Mock execution finish hook is unavailable');
+    finish();
+  });
+}
+
+async function verifyExecutionLayout(
+  page: Page,
+  pane: Locator,
+  commandText: string,
+): Promise<void> {
+  await settleTerminalLayout(page, pane);
+  const before = await terminalMetrics(pane);
+  const initialResizes = await paneResizeEvents(page, pane);
+  expect(initialResizes.at(-1)?.[2]).toBe(before.rows);
+  await page.evaluate((command) => window.__synapseMockMcpApproval?.(command), commandText);
+  const approval = page.getByRole('dialog', { name: 'MCP 审批' });
+  await approval.getByRole('button', { name: '允许一次', exact: true }).click();
+  const banner = pane.getByTestId('external-execution-banner');
+  await expect(banner).toBeVisible();
+  await expectCenterHit(banner.getByRole('button', { name: '中断外部执行' }));
+  await expect(banner.locator('.external-execution-source')).toBeVisible();
+  await expect(banner.locator('.external-execution-source')).toContainText('MCP 外部客户端');
+  const command = banner.locator('.external-execution-command');
+  await expect(command).toHaveAttribute('title', commandText);
+  await expect.poll(async () => terminalMetrics(pane)).toEqual(before);
+  await expect.poll(async () => paneResizeEvents(page, pane)).toHaveLength(initialResizes.length);
+  const writes = await observeWrites(page);
+  await command.focus();
+  await expect
+    .poll(async () => command.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true);
+  await page.keyboard.press('PageDown');
+  await expect
+    .poll(async () => command.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await expect.poll(async () => terminalMetrics(pane)).toEqual(before);
+  await expect.poll(async () => paneResizeEvents(page, pane)).toHaveLength(initialResizes.length);
+  await page.keyboard.press('Tab');
+  const interrupt = banner.getByRole('button', { name: '中断外部执行' });
+  await expect(interrupt).toBeFocused();
+  await expect(interrupt).toHaveCSS('outline-width', '2px');
+  const sessionId = await pane.getAttribute('data-session-id');
+  if (sessionId === null) throw new Error('Terminal pane has no Session ID');
+  await page.keyboard.press('Enter');
+  expect(await writes.jsonValue()).toEqual([[sessionId, '\x03']]);
+  await page.keyboard.press('Control+f');
+  await expectCenterHit(pane.getByLabel('搜索终端输出'));
+  await expectCenterHit(pane.getByRole('button', { name: '关闭搜索' }));
+  await page.keyboard.press('Escape');
+  await expect(pane.locator('.xterm-helper-textarea')).toBeFocused();
+  await finishMockExecution(page);
+  await expect(banner).toHaveCount(0);
+  await expect.poll(async () => terminalMetrics(pane)).toEqual(before);
+  await expect.poll(async () => paneResizeEvents(page, pane)).toHaveLength(initialResizes.length);
+}
+
+async function settleTerminalLayout(page: Page, pane: Locator): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  let previous = await terminalMetrics(pane);
+  await expect
+    .poll(async () => {
+      const events = await paneResizeEvents(page, pane);
+      const current = await terminalMetrics(pane);
+      const stable =
+        events.length > 0 &&
+        events.at(-1)?.[2] === current.rows &&
+        JSON.stringify(current) === JSON.stringify(previous);
+      previous = current;
+      return stable;
+    })
+    .toBe(true);
+}
+
+test('浅色下中断按钮中心只向当前 Session 写入一次，不拆分窗格', async ({ page }) => {
+  await openLightWorkspace(page);
+  await page.evaluate(() => window.__synapseMockMcpApproval?.('long-running-task'));
+  await page.getByRole('button', { name: '允许一次', exact: true }).click();
+  const panes = page.locator('[data-pane-id]');
+  await expect(panes).toHaveCount(1);
+  const interrupt = page.getByRole('button', { name: '中断外部执行' });
+  await expectCenterHit(interrupt);
+  const writes = await observeWrites(page);
+  const box = await interrupt.boundingBox();
+  if (box === null) throw new Error('中断按钮不在视口内');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await writes.jsonValue()).toEqual([['session-1', '\x03']]);
+  await expect(panes).toHaveCount(1);
+  await expect(panes).toHaveAttribute('data-session-id', 'session-1');
+  await page.setViewportSize({ width: 520, height: 720 });
+  await expectCenterHit(interrupt);
+});
+
+test('浅色小窗显示完整的全部会话浮层、搜索框和中文名称开头', async ({ page }) => {
+  await openLightWorkspace(page);
+  const tab = page.getByRole('tab').first();
+  await tab.press('F2');
+  const dialog = page.getByRole('dialog', { name: '重命名会话' });
+  await dialog.getByLabel('名称').fill('研发环境-名称较长的终端会话-只读排查');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.setViewportSize({ width: 420, height: 640 });
+  await page.getByRole('button', { name: '全部会话', exact: true }).click();
+  const all = page.getByRole('dialog', { name: '全部会话' });
+  await expect(all).toBeInViewport({ ratio: 1 });
+  await expectCenterHit(all.getByLabel('搜索会话'));
+  await expect(all.getByRole('option').first()).toContainText('研发环境');
+  await expect(all.locator('.session-all-title').first()).toBeInViewport({ ratio: 1 });
+});
+
+test('保留 Windows 标题栏区域，设置和会话按钮可用，已打开的菜单适应缩窗', async ({ page }) => {
+  await openLightWorkspace(page);
+  // 只覆盖 Mock Renderer 的平台样式，真实原生窗口控件由 Electron 验证。
+  await page.locator('.prototype-shell').evaluate((root) => {
+    root.setAttribute('data-desktop-platform', 'win32');
+  });
+  const action = page.getByRole('button', { name: '当前会话操作', exact: true });
+  const menu = page.getByRole('menu', { name: '会话操作菜单' });
+  await action.click();
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 600 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  for (const width of [360, 420]) {
+    await page.setViewportSize({ width, height: 600 });
+    for (const name of ['新建终端会话', '全部会话', '当前会话操作', '设置']) {
+      const button = page.getByRole('button', { name, exact: true });
+      await expectCenterHit(button);
+      const box = await button.boundingBox();
+      if (box === null) throw new Error(`找不到${name}`);
+      expect(box.y >= 48 || box.x + box.width <= width - 142).toBe(true);
+    }
+    await page.getByRole('button', { name: '全部会话', exact: true }).click();
+    const all = page.getByRole('dialog', { name: '全部会话' });
+    await expect(all).toBeInViewport({ ratio: 1 });
+    await expectCenterHit(all.getByLabel('搜索会话'));
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(0);
+  }
+});
+
+test('外部执行前后保留终端内容区高度、Surface 高度和行数', async ({ page }) => {
+  await observeTerminalResizes(page);
+  await page.goto('/?sessions=1&mcpEnabled=true');
+  const pane = page.locator('[data-pane-id]').first();
+  await expect(pane.locator('.xterm-rows')).toBeVisible();
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 520, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await verifyExecutionLayout(page, pane, LONG_EXTERNAL_COMMAND);
+  }
+});
+
+test('终态关闭、查找及窗格工具栏可独立点击', async ({ page }) => {
+  await page.goto('/?sessions=1&stale=1');
+  const pane = page.locator('[data-pane-id]');
+  const close = page
+    .getByTestId('session-ended-banner')
+    .getByRole('button', { name: '关闭', exact: true });
+  await expect(close).toBeVisible();
+  await page.keyboard.press('Control+f');
+  await page.getByLabel('搜索终端输出').fill('example');
+  for (const width of [1280, 520, 420, 360]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expectCenterHit(close);
+    await expectCenterHit(page.getByLabel('搜索终端输出'));
+    for (const control of await pane.getByRole('button').all()) {
+      if (await control.isEnabled()) await expectCenterHit(control);
+    }
+  }
+  await close.click();
+  await expect(page.getByRole('alertdialog', { name: '操作确认' })).toBeVisible();
+  await expect(pane).toHaveCount(1);
+});
+
+test('缩小窗口后保留嵌套窗格的最小尺寸，键盘聚焦可滚入视野', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?sessions=1');
+  const panes = page.locator('[data-pane-id]');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+D');
+  await expect(panes).toHaveCount(2);
+  await page.keyboard.press('Control+Shift+D');
+  await expect(panes).toHaveCount(3);
+  await page.setViewportSize({ width: 360, height: 600 });
+  const viewport = page.getByRole('tabpanel', { name: '活动终端' });
+  await expect
+    .poll(() => viewport.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true);
+  await expect(viewport).toHaveCSS('overflow-x', 'auto');
+  for (const pane of await panes.all()) {
+    const surface = pane.locator('.terminal-surface');
+    await expect
+      .poll(() => pane.evaluate((element) => element.getBoundingClientRect().width))
+      .toBeGreaterThanOrEqual(144);
+    await expect
+      .poll(() => surface.evaluate((element) => element.clientWidth))
+      .toBeGreaterThanOrEqual(80);
+    await expect
+      .poll(() => surface.evaluate((element) => element.clientHeight))
+      .toBeGreaterThanOrEqual(40);
+  }
+  await expect(panes.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Control+Alt+ArrowLeft');
+  await expect(panes.nth(1)).toHaveAttribute('data-focused', 'true');
+  await page.keyboard.press('Control+Alt+ArrowLeft');
+  await expect(panes.first()).toHaveAttribute('data-focused', 'true');
+  await expect(panes.first()).toBeInViewport({ ratio: 1 });
+  await expectCenterHit(page.getByRole('button', { name: '向右拆分窗格' }));
+  await page.keyboard.press('Control+f');
+  const search = page.getByLabel('搜索终端输出');
+  await search.fill('example');
+  await expectCenterHit(search);
+  await expectCenterHit(page.getByRole('button', { name: '关闭搜索' }));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+D');
+  await expect(page.getByRole('alertdialog')).toContainText('空间不足');
+  await expect(panes).toHaveCount(3);
+  await expect(page.getByRole('tab')).toHaveCount(3);
+});
+
+test('右键和中键切换终端时，所选标签和实际输入属于同一个 Session', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+D');
+  const panes = page.locator('[data-pane-id]');
+  await expect(panes).toHaveCount(2);
+  await expect(panes.last().locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await observeWrites(page);
+  for (const button of ['right', 'middle'] as const) {
+    const index = button === 'right' ? 0 : 1;
+    const target = panes.nth(index);
+    await target.locator('.xterm-screen').click({ button, position: { x: 50, y: 80 } });
+    await expect(target.locator('.xterm-helper-textarea')).toBeFocused();
+    await expect(target).toHaveAttribute('data-focused', 'true');
+    await expect(page.getByRole('tab').nth(index)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('x');
+  }
+  expect(await writes.jsonValue()).toEqual([
+    ['session-1', 'x'],
+    ['mock-session-2', 'x'],
+  ]);
+});
+
+test('方向键进入空窗格后不再输入旧终端，收起保留相邻 Session', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+D');
+  const panes = page.locator('[data-pane-id]');
+  await expect(panes).toHaveCount(2);
+  await expect(panes.last().locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+w');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: '关闭终端', exact: true })
+    .click();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(panes).toHaveCount(2);
+  await panes
+    .first()
+    .locator('.xterm-screen')
+    .click({ position: { x: 50, y: 80 } });
+  await expect(panes.first().locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await observeWrites(page);
+  await page.keyboard.press('Control+Alt+ArrowRight');
+  await expect(page.getByRole('button', { name: '收起空窗格' })).toBeFocused();
+  await page.keyboard.press('x');
+  await page.keyboard.press('Enter');
+  await expect(panes).toHaveCount(1);
+  await expect(panes).toHaveAttribute('data-session-id', 'session-1');
+  await expect(panes.locator('.xterm-helper-textarea')).toBeFocused();
+  expect(await writes.jsonValue()).toEqual([]);
+});
+
+for (const banner of ['外部执行', '终态'] as const) {
+  test(`最小窗格的${banner}横幅给终端适配和查找操作保留空间`, async ({ page }) => {
+    await observeTerminalResizes(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(
+      banner === '外部执行' ? '/?sessions=1&mcpEnabled=true' : '/?sessions=1&stale=1',
+    );
+    const panes = page.locator('[data-pane-id]');
+    const first = panes.first();
+    await expect(first).toHaveAttribute('data-session-id', 'session-1');
+    await page.keyboard.press('Control+Shift+D');
+    await expect(panes).toHaveCount(2);
+    await page.keyboard.press('Control+Alt+ArrowLeft');
+    await expect(first).toHaveAttribute('data-focused', 'true');
+    await page.keyboard.press('Control+Shift+E');
+    await expect(panes).toHaveCount(3);
+    await page.setViewportSize({ width: 360, height: 600 });
+    const horizontal = page.getByRole('separator', { name: '调整左右窗格比例' });
+    const vertical = page.getByRole('separator', { name: '调整上下窗格比例' });
+    for (let i = 0; i < 5; i += 1) {
+      await horizontal.press('ArrowLeft');
+      await vertical.press('ArrowUp');
+    }
+    await page.keyboard.press('Control+1');
+    await expect(first).toHaveAttribute('data-focused', 'true');
+    await expect(first).toHaveCSS('width', '144px');
+    await expect(first).toHaveCSS('height', '180px');
+    if (banner === '外部执行') {
+      await verifyExecutionLayout(page, first, LONG_EXTERNAL_COMMAND);
+    } else {
+      await expectCenterHit(first.getByRole('button', { name: '关闭', exact: true }));
+      await expectCenterHit(first.getByRole('button', { name: '重新启动', exact: true }));
+    }
+    const surface = first.locator('.terminal-surface');
+    await expect
+      .poll(() => surface.evaluate((element) => element.clientWidth))
+      .toBeGreaterThanOrEqual(80);
+    await expect
+      .poll(() => surface.evaluate((element) => element.clientHeight))
+      .toBeGreaterThanOrEqual(40);
+    await page.keyboard.press('Control+f');
+    await expectCenterHit(first.getByLabel('搜索终端输出'));
+    await expectCenterHit(first.getByRole('button', { name: '关闭搜索' }));
+  });
+}

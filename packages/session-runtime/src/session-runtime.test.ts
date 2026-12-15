@@ -36,18 +36,171 @@ function createRuntime(spawner: FakePtySpawner): SessionRuntime {
   });
 }
 
+const launch = {
+  title: '终端 1',
+  terminalType: 'Zsh',
+  executable: '/bin/zsh',
+  args: ['-l', '-i'],
+  cwd: '/home/test',
+  env: {},
+};
+
 describe('SessionRuntime', () => {
+  it.each([0, 500, 1_500, null])(
+    'revokes Sharing on close and waits for exit evidence (delay %s ms)',
+    async (delay) => {
+      vi.useFakeTimers();
+      try {
+        const spawner = new FakePtySpawner();
+        const host = createRuntime(spawner);
+        const { id } = await host.createSession(launch);
+        const source = host.getSessionSource();
+        const removed = vi.fn();
+        source.onRemoved(removed);
+        const backend = spawner.spawned[0]!;
+        const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {
+          if (delay === 0) backend.emitExit(0);
+          else if (delay !== null) setTimeout(() => backend.emitExit(0), delay);
+        });
+
+        const closing = host.closeSession(id);
+        const result =
+          delay !== null && delay <= 1_000
+            ? expect(closing).resolves.toBe(true)
+            : expect(closing).rejects.toThrow('会话关闭超时');
+        expect.soft(source.get(id)).toBeUndefined();
+        expect.soft(removed.mock.calls).toEqual([[id]]);
+        await Promise.all([result, vi.advanceTimersByTimeAsync(1_000)]);
+        if (delay === null || delay > 1_000) {
+          expect(host.listSessions()).toMatchObject([{ id, pty: 'running' }]);
+          expect(source.get(id)).toBeUndefined();
+          if (delay === null) {
+            terminate.mockImplementation(() => backend.emitExit(0));
+          } else {
+            await vi.advanceTimersByTimeAsync(delay - 1_000);
+            expect(host.listSessions()).toMatchObject([{ id, pty: 'exited' }]);
+          }
+          expect(await host.closeSession(id)).toBe(true);
+        }
+        expect(terminate).toHaveBeenCalledTimes(delay === null ? 2 : 1);
+        expect(host.listSessions()).toEqual([]);
+        expect(await host.closeSession(id)).toBe(false);
+        expect(removed.mock.calls).toEqual([[id]]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('joins overlapping close requests and ignores duplicate exit notifications', async () => {
+    const spawner = new FakePtySpawner();
+    const host = createRuntime(spawner);
+    const { id } = await host.createSession(launch);
+    const removed = vi.fn();
+    const changed = vi.fn();
+    host.getSessionSource().onRemoved(removed);
+    host.onSessionChanged(changed);
+    const backend = spawner.spawned[0]!;
+    const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {
+      backend.emitExit(0);
+      backend.emitExit(1);
+    });
+    await expect(Promise.all([host.closeSession(id), host.closeSession(id)])).resolves.toEqual([
+      true,
+      true,
+    ]);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledExactlyOnceWith(id);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id, pty: 'exited' }));
+  });
+
+  it('waits for other Sessions to settle when one termination fails during shutdown', async () => {
+    vi.useFakeTimers();
+    try {
+      const spawner = new FakePtySpawner();
+      const host = createRuntime(spawner);
+      const first = await host.createSession(launch);
+      await host.createSession(launch);
+      const [failed, delayed] = spawner.spawned;
+      vi.spyOn(failed!, 'terminate').mockImplementationOnce(() => {
+        throw new Error('终止失败');
+      });
+      vi.spyOn(delayed!, 'terminate').mockImplementation(() => {
+        setTimeout(() => delayed!.emitExit(0), 500);
+      });
+      const failure = vi.fn();
+      const shuttingDown = host.shutdown().catch(failure);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(failure).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await shuttingDown;
+      expect(failure).toHaveBeenCalledTimes(1);
+      expect(host.listSessions()).toEqual([first]);
+      await host.shutdown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('restarts an exited Session at capacity only once, preserving the original on failure', async () => {
+    const spawner = new FakePtySpawner();
+    const host = new SessionRuntime({ maxSessions: 1, spawner });
+    const source = host.getSessionSource();
+    const removed = vi.fn();
+    source.onRemoved(removed);
+    const original = await host.createSession(launch);
+    await expect(host.restartSession(original.id, launch)).rejects.toThrow();
+    await expect(host.restartSession('missing', launch)).rejects.toThrow();
+    expect(spawner.spawned).toHaveLength(1);
+    const actor = source.get(original.id)!;
+    spawner.spawned[0]!.emitExit(0);
+    await actor.waitForExit(1_000);
+    const previous = { ...original, pty: 'exited' };
+    expect(host.listSessions()).toEqual([previous]);
+    await expect(host.createSession(launch)).rejects.toMatchObject({
+      code: 'session_limit_reached',
+    });
+
+    vi.spyOn(spawner, 'spawn').mockImplementationOnce(() => {
+      throw new Error('启动失败');
+    });
+    await expect(host.restartSession(original.id, launch)).rejects.toThrow('启动失败');
+    expect(host.listSessions()).toEqual([previous]);
+    const [first, second] = await Promise.allSettled([
+      host.restartSession(original.id, launch),
+      host.restartSession(original.id, launch),
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(second.status).toBe('rejected');
+    const [replacement] = host.listSessions();
+    expect(host.listSessions()).toHaveLength(1);
+    expect(first).toMatchObject({ value: replacement });
+    expect(replacement?.pty).toBe('running');
+    expect(replacement?.id).not.toBe(original.id);
+    expect(removed).toHaveBeenCalledExactlyOnceWith(original.id);
+    expect(source.get(original.id)).toBeUndefined();
+    expect(spawner.spawned).toHaveLength(2);
+    await host.shutdown();
+  });
+
+  it('replaces a failed middle Session without disturbing its neighbours', async () => {
+    const spawner = new FakePtySpawner();
+    const host = new SessionRuntime({ maxSessions: 3, spawner });
+    const left = await host.createSession(launch);
+    const middle = await host.createSession(launch);
+    const right = await host.createSession(launch);
+    const actor = host.getSessionSource().get(middle.id)!;
+    spawner.spawned[1]!.emitExit(1);
+    await actor.waitForExit(1_000);
+    const replacement = await host.restartSession(middle.id, launch);
+    expect(host.listSessions()).toEqual([left, replacement, right]);
+    await host.shutdown();
+  });
+
   it('creates, writes, renames and closes a session', async () => {
     const spawner = new FakePtySpawner();
     const host = createRuntime(spawner);
-    const created = await host.createSession({
-      title: '终端 1',
-      terminalType: 'Zsh',
-      executable: '/bin/zsh',
-      args: ['-l', '-i'],
-      cwd: '/home/test',
-      env: {},
-    });
+    const created = await host.createSession(launch);
     expect(created).toMatchObject({ title: '终端 1', pty: 'running' });
     expect(host.listSessions()).toHaveLength(1);
 

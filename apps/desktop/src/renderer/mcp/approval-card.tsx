@@ -1,7 +1,8 @@
 import { Clock, ShieldAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 
 import type { McpApprovalDecision, McpApprovalRequest } from '../../shared/contracts.js';
+import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { riskReasonZh } from '../i18n/zh-cn.js';
 
 const RISK_LABELS = {
@@ -37,8 +38,20 @@ export function ApprovalCard({
   );
   const [commandOverflow, setCommandOverflow] = useState(false);
 
-  useEffect(() => {
-    cardRef.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const previous = document.activeElement;
+    card?.focus({ preventScroll: true });
+    return () => {
+      // 仅归还卡片仍持有的焦点，保留用户在等待期间主动移焦的选择。
+      if (
+        card?.contains(document.activeElement) &&
+        previous instanceof HTMLElement &&
+        previous.isConnected
+      ) {
+        previous.focus({ preventScroll: true });
+      }
+    };
   }, [request.id]);
 
   useEffect(() => {
@@ -65,6 +78,7 @@ export function ApprovalCard({
       <section
         aria-labelledby="approval-title"
         className="approval-card"
+        onKeyDown={cycleDialogFocus}
         ref={cardRef}
         tabIndex={-1}
       >
@@ -155,7 +169,7 @@ export function ApprovalCard({
                 </div>
               </div>
               {request.text !== undefined && request.text.length > 0 && (
-                <pre className="approval-command-scroll" title={request.text}>
+                <pre className="approval-command-scroll" tabIndex={0} title={request.text}>
                   {request.text}
                 </pre>
               )}
@@ -177,6 +191,7 @@ export function ApprovalCard({
               aria-label="命令全文"
               className="approval-command-scroll"
               ref={commandRef}
+              tabIndex={commandOverflow ? 0 : -1}
               title={request.command}
             >
               {request.command}

@@ -1,3 +1,76 @@
+import type { DesktopLifecycle } from './desktop-lifecycle.js';
+
+interface WindowEvents {
+  on(event: 'window-all-closed', listener: () => void): unknown;
+  on(event: 'activate', listener: () => void): unknown;
+  on(event: 'second-instance', listener: () => void): unknown;
+}
+
+interface WindowLifecycleOptions {
+  platform: NodeJS.Platform;
+  lifecycle: DesktopLifecycle;
+  hasActiveSession(): boolean;
+  findWindow():
+    Pick<Electron.BrowserWindow, 'show' | 'focus' | 'isMinimized' | 'restore'> | undefined;
+  create(): void;
+  quit(): void;
+}
+
+/** Register only after startup has completed, so another launch cannot create a second initial window. */
+export function registerWindowLifecycle(app: WindowEvents, options: WindowLifecycleOptions) {
+  const { lifecycle } = options;
+  const hasWork = (): boolean => lifecycle.creatingSession || options.hasActiveSession();
+  function open(): void {
+    if (lifecycle.closing) return;
+    const window = options.findWindow();
+    if (!window) return options.create();
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+  }
+
+  let failedInstall = false;
+  let quitRequested = false;
+  function quit(): void {
+    if (quitRequested || (lifecycle.closing && !failedInstall)) return;
+    quitRequested = true;
+    options.quit();
+  }
+
+  // 安装清理已经封闭运行期，失败后只能退出，不能重新接入。
+  function installFailed(): void {
+    if (!lifecycle.closing) return;
+    failedInstall = true;
+    if (!options.findWindow()) quit();
+  }
+
+  function canClose(
+    lastWindow: boolean,
+    trayUnavailable: boolean,
+    prompt: () => 'cancel' | 'detach' | 'quit',
+  ): boolean {
+    if (
+      options.platform !== 'win32' ||
+      !lastWindow ||
+      !trayUnavailable ||
+      lifecycle.closing ||
+      !hasWork()
+    )
+      return true;
+    const choice = prompt();
+    if (choice === 'quit') quit();
+    return choice === 'detach';
+  }
+
+  app.on('second-instance', open);
+  app.on('activate', open);
+  app.on('window-all-closed', () => {
+    if (failedInstall || (options.platform !== 'darwin' && !lifecycle.closing && !hasWork()))
+      quit();
+  });
+  return { open, quit, canClose, installFailed };
+}
+
 export interface TitleBarOverlayOptions {
   color: string;
   symbolColor: string;

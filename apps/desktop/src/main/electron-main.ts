@@ -8,9 +8,11 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   nativeTheme,
   Notification,
   shell,
+  Tray,
 } from 'electron';
 import { ApprovalQueue, EmbeddedMcpServer, McpController } from '@synapse-term/mcp-runtime';
 import { SessionRuntime } from '@synapse-term/session-runtime';
@@ -23,6 +25,7 @@ import {
 import {
   DesktopWindowRegistry,
   createBrowserWindowOptions,
+  registerWindowLifecycle,
   resolveTitleBarOverlay,
   resolveWindowBackgroundColor,
 } from './electron-window.js';
@@ -31,6 +34,7 @@ import { runBoundedShutdown } from './bounded-shutdown.js';
 import { GeneralSettingsController } from './settings/general-settings-controller.js';
 import { sanitizeGeneralSettings } from './settings/general-settings.js';
 import { SessionIpcAdapter } from './session-ipc-adapter.js';
+import { desktopMcpEndpointOptions } from './desktop-mcp-endpoint.js';
 import { DesktopLifecycle } from './desktop-lifecycle.js';
 import type { UpdateAdapter } from './updates/update-adapter.js';
 import { UpdateController } from './updates/update-controller.js';
@@ -40,6 +44,8 @@ import { MacosUpdateAdapter } from './updates/macos-update-adapter.js';
 import { SparkleProcess } from './updates/sparkle-process.js';
 
 const windows = new DesktopWindowRegistry<BrowserWindow>();
+let windowControls: ReturnType<typeof registerWindowLifecycle> | undefined;
+let tray: Tray | undefined;
 
 // 退出清理的硬上限：任一清理环节挂起都不能让进程或安装程序无限等待。
 const SHUTDOWN_TIMEOUT_MS = 5_000;
@@ -94,6 +100,46 @@ function resolveWindowIconPath(): string | undefined {
   return candidates.find((candidate) => candidate.length > 0 && existsSync(candidate));
 }
 
+async function createWindowsTray(): Promise<Tray | undefined> {
+  let iconTray: Tray | undefined;
+  try {
+    // The packaged Windows executable carries the icon even without a loose PNG.
+    const path = resolveWindowIconPath();
+    const icon = path ? nativeImage.createFromPath(path) : await app.getFileIcon(process.execPath);
+    if (icon.isEmpty()) return undefined;
+    iconTray = new Tray(icon.resize({ width: 16, height: 16 }));
+    iconTray.setToolTip('Synapse Term');
+    iconTray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: '打开 Synapse Term', click: () => windowControls?.open() },
+        { type: 'separator' },
+        { label: '退出应用并结束所有会话', click: () => windowControls?.quit() },
+      ]),
+    );
+    iconTray.on('click', () => windowControls?.open());
+    return iconTray;
+  } catch (error) {
+    iconTray?.destroy();
+    console.warn('[desktop-main] system tray unavailable', error);
+    return undefined;
+  }
+}
+
+function promptWindowClose(window: BrowserWindow): 'cancel' | 'detach' | 'quit' {
+  const choice = dialog.showMessageBoxSync(window, {
+    type: 'question',
+    title: 'Synapse Term',
+    message: '仍有终端会话正在运行或启动。',
+    detail:
+      '系统托盘不可用。选择后台运行后，再次启动 Synapse Term 即可继续使用运行中的会话。重新打开后仅显示新输出，不回放此前的内容。',
+    buttons: ['取消', '关闭窗口并在后台继续', '退出应用并结束所有会话'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return choice === 1 ? 'detach' : choice === 2 ? 'quit' : 'cancel';
+}
+
 function createWindow(): void {
   const directory = import.meta.dirname ?? join(app.getAppPath(), 'dist/main');
   const preloadPath = join(directory, '../preload/preload.cjs');
@@ -109,6 +155,15 @@ function createWindow(): void {
   );
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error('[desktop-main] renderer-gone', details);
+  });
+  window.on('close', (event) => {
+    if (
+      windowControls?.canClose(windows.size === 1, !tray || tray.isDestroyed(), () =>
+        promptWindowClose(window),
+      ) === false
+    ) {
+      event.preventDefault();
+    }
   });
   window.setMenuBarVisibility(false);
   window.once('ready-to-show', () => window.show());
@@ -131,7 +186,6 @@ function createWindow(): void {
 function registerIpc(
   sessionIpc: SessionIpcAdapter,
   generalSettings: GeneralSettingsController,
-  lifecycle: DesktopLifecycle,
 ): void {
   for (const channel of DESKTOP_IPC_REQUEST_CHANNELS.filter(
     (channel) =>
@@ -144,8 +198,6 @@ function registerIpc(
       if (!isTrustedRendererEvent(event)) {
         throw new Error('Renderer IPC request is not trusted');
       }
-      if (channel === 'sessions:create')
-        return lifecycle.createSession(() => sessionIpc.handle(channel, argumentsValue));
       return sessionIpc.handle(channel, argumentsValue);
     });
   }
@@ -192,16 +244,7 @@ function notifyBackgroundApproval(payload: unknown): void {
   if (!Notification.isSupported()) return;
   const { title, body } = buildApprovalNotification(payload);
   const notification = new Notification({ title, body });
-  notification.on('click', () => {
-    const existing = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed());
-    if (existing !== undefined) {
-      if (existing.isMinimized()) existing.restore();
-      existing.show();
-      existing.focus();
-      return;
-    }
-    createWindow();
-  });
+  notification.on('click', () => windowControls?.open());
   notification.show();
 }
 
@@ -251,10 +294,13 @@ async function startDesktopMain(): Promise<void> {
   app.commandLine.appendSwitch('in-process-gpu');
   app.disableHardwareAcceleration();
   await app.whenReady();
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(
+    process.platform === 'darwin'
+      ? Menu.buildFromTemplate([{ label: app.name, submenu: [{ role: 'quit' }] }])
+      : null,
+  );
 
   const sessionRuntime = new SessionRuntime({ version: app.getVersion() });
-  const sessionIpc = new SessionIpcAdapter(sessionRuntime);
   const generalSettings = new GeneralSettingsController({
     settingsStoreDirectory: join(app.getPath('userData'), 'settings'),
     apply: async (settings) => {
@@ -286,16 +332,8 @@ async function startDesktopMain(): Promise<void> {
     stopMcp: () => mcpController.stop(),
     stopSessions: () => sessionRuntime.shutdown(),
   });
-  const mcpEndpoint = new EmbeddedMcpServer({
-    getSettings: () => mcpController.getSettingsSnapshot(),
-    callTool: (name, input, callerId) => {
-      if (lifecycle.closing) throw new Error('SESSION_EXPIRED: 应用正在退出');
-      return mcpController.callTool(name, input, callerId);
-    },
-    onCallerClosed: (callerId) => {
-      void mcpController.releaseCaller(callerId);
-    },
-  });
+  const sessionIpc = new SessionIpcAdapter(sessionRuntime, lifecycle);
+  const mcpEndpoint = new EmbeddedMcpServer(desktopMcpEndpointOptions(mcpController, lifecycle));
   mcpController.setEndpoint(mcpEndpoint);
   await mcpController.reload().catch((error: unknown) => {
     console.error('[desktop-mcp] settings load failed', error);
@@ -341,16 +379,13 @@ async function startDesktopMain(): Promise<void> {
     automaticChecks: await preferences.load(),
     saveAutomaticChecks: preferences.save,
     unsupportedReason: app.isPackaged ? '当前平台或架构不支持应用内更新' : '开发模式不执行应用更新',
-    getSessionIds: () => {
-      if (lifecycle.creatingSession) throw new Error('Session 正在创建，请完成后重新确认');
-      return sessionRuntime
-        .listSessions()
-        .filter((session) => session.pty === 'running' || session.pty === 'starting')
-        .map((session) => session.id);
-    },
+    getSessionIds: () => sessionIpc.getSessionIdsForInstall(),
     shutdownForInstall: () => lifecycle.shutdown(),
   });
-  updates.onChanged((state) => broadcast('updates:changed', state));
+  updates.onChanged((state) => {
+    if (state.error?.stage === 'install') windowControls?.installFailed();
+    broadcast('updates:changed', state);
+  });
   for (const channel of DESKTOP_IPC_REQUEST_CHANNELS.filter((item) =>
     item.startsWith('updates:'),
   )) {
@@ -359,13 +394,18 @@ async function startDesktopMain(): Promise<void> {
       return handleUpdateRequest(updates, channel, args);
     });
   }
-  registerIpc(sessionIpc, generalSettings, lifecycle);
+  registerIpc(sessionIpc, generalSettings);
   registerMcpIpc(mcpController, lifecycle);
-  createWindow();
-
-  app.on('activate', () => {
-    if (!lifecycle.closing && BrowserWindow.getAllWindows().length === 0) createWindow();
+  if (process.platform === 'win32') tray = await createWindowsTray();
+  windowControls = registerWindowLifecycle(app, {
+    platform: process.platform,
+    lifecycle,
+    findWindow: () => BrowserWindow.getAllWindows().find((win) => !win.isDestroyed()),
+    create: createWindow,
+    quit: () => app.quit(),
+    hasActiveSession: () => sessionIpc.activeSessionIds().length > 0,
   });
+  windowControls.open();
 
   let quitting = false;
   let cleanupComplete = false;
@@ -393,34 +433,19 @@ async function startDesktopMain(): Promise<void> {
       removeApprovalListener();
       removeApprovalClosedListener();
       removeExecutionListener();
+      tray?.destroy();
+      tray = undefined;
       cleanupComplete = true;
       if (report.completed) app.quit();
       else app.exit(0);
     });
   });
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
-  });
-}
-
-function handleSecondInstance(): void {
-  // 启动中的首实例会自行创建窗口，这里等待 ready 完成后再聚焦。
-  if (!app.isReady()) return;
-  const existing = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed());
-  if (existing === undefined) {
-    createWindow();
-    return;
-  }
-  if (existing.isMinimized()) existing.restore();
-  existing.show();
-  existing.focus();
 }
 
 if (!hasSingleInstanceLock) {
   // 第二个实例只退出；其 launch 由首实例的 second-instance 事件转成窗口聚焦。
   app.quit();
 } else {
-  app.on('second-instance', handleSecondInstance);
   void startDesktopMain().catch((error: unknown) => {
     console.error('[desktop-main] startup failed', error);
     app.exit(1);

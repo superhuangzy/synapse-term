@@ -638,47 +638,85 @@ describe('SessionActor', () => {
     await expect(release).resolves.toBeUndefined();
   });
 
-  it('restores an unfinished environment Probe when the Probe times out', async () => {
-    vi.useFakeTimers();
-    try {
-      const backend = createFakeTerminalBackend();
-      const actor = new SessionActor('s1', backend, {
-        title: '终端 1',
-        terminalType: 'PowerShell',
-        hideCompletionProbeEcho: true,
-      });
-      const protocolOutput: string[] = [];
-      const terminalOutput: string[] = [];
-      actor.onEvent((event) => {
-        if (event.type === 'pty_output') protocolOutput.push(event.data);
-        if (event.type === 'terminal_output') terminalOutput.push(event.data);
-      });
-      await actor.markPtyRunning();
-      const probe = new ShellProbe(actor, {
-        nonceFactory: () => 'probe-timeout-partial',
-        timeoutMs: 10,
-      });
-      const resultPromise = probe.run({ environmentEpoch: 0 });
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(backend.writes.join('')).toContain('probe-timeout-partial');
+  it.each(['timeout', 'replacement'])(
+    'restores pending environment Probe text on %s',
+    async (reason) => {
+      vi.useFakeTimers();
+      try {
+        const backend = createFakeTerminalBackend();
+        const actor = new SessionActor('s1', backend, {
+          title: '终端 1',
+          terminalType: 'PowerShell',
+          hideCompletionProbeEcho: true,
+        });
+        const protocolOutput: string[] = [];
+        const terminalOutput: string[] = [];
+        let lastSequence = 0;
+        actor.onEvent((event) => {
+          if (event.type === 'pty_output') protocolOutput.push(event.data);
+          if (event.type === 'terminal_output' && event.sequence > lastSequence) {
+            terminalOutput.push(event.data);
+            lastSequence = event.sequence;
+          }
+        });
+        await actor.markPtyRunning();
+        const probe = new ShellProbe(actor, {
+          nonceFactory: () => 'probe-timeout-partial',
+          timeoutMs: 10,
+        });
+        const resultPromise = probe.run({ environmentEpoch: 0 });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(backend.writes.join('')).toContain('probe-timeout-partial');
 
-      backend.emitData('before echo __SYNAPSE_DIALECT_probe-timeout-partial');
-      await Promise.resolve();
-      await Promise.resolve();
-      await vi.advanceTimersByTimeAsync(10);
+        const text = 'before echo __SYNAPSE_DIALECT_probe-timeout-partial';
+        backend.emitData(text);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(terminalOutput).toEqual(['before ']);
+        if (reason === 'replacement') {
+          actor.suppressEnvironmentProbeEcho('probe-timeout-partial');
+          expect(terminalOutput.join('')).toBe(text);
+        }
+        await vi.advanceTimersByTimeAsync(10);
 
-      await expect(resultPromise).resolves.toMatchObject({
-        mode: 'observation_only',
-        reason: 'timeout',
-      });
-      expect(protocolOutput.join('')).toBe('before echo __SYNAPSE_DIALECT_probe-timeout-partial');
-      expect(terminalOutput.join('')).toBe('before echo __SYNAPSE_DIALECT_probe-timeout-partial');
-      probe.dispose();
-      actor.dispose();
-    } finally {
-      vi.useRealTimers();
-    }
+        await expect(resultPromise).resolves.toMatchObject({
+          mode: 'observation_only',
+          reason: 'timeout',
+        });
+        expect(protocolOutput).toEqual([text]);
+        expect(terminalOutput.join('')).toBe(text);
+        probe.dispose();
+        actor.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('skips only dimensions already applied to the PTY and retries a failed resize', async () => {
+    const backend = createFakeTerminalBackend();
+    const actor = new SessionActor('s1', backend, {
+      title: 't',
+      terminalType: 'Zsh',
+      columns: 105,
+      rows: 32,
+    });
+    await actor.markPtyRunning();
+    await actor.resize(105, 32);
+    expect.soft(backend.resizes).toEqual([]);
+    vi.spyOn(backend, 'resize').mockImplementationOnce(() => {
+      throw new Error('resize failed');
+    });
+    await expect(actor.resize(106, 32)).rejects.toThrow('resize failed');
+    expect.soft(actor.snapshot).toMatchObject({ columns: 105, rows: 32 });
+    await Promise.all([actor.resize(106, 32), actor.resize(106, 32)]);
+    await actor.resize(106, 33);
+    expect(backend.resizes).toEqual([
+      { columns: 106, rows: 32 },
+      { columns: 106, rows: 33 },
+    ]);
+    expect(actor.snapshot).toMatchObject({ columns: 106, rows: 33 });
+    actor.dispose();
   });
 
   it('forwards user input and resize to the backend', async () => {

@@ -135,6 +135,34 @@ describe('ExternalToolPipeline authorization matrix', () => {
     actor.dispose();
   });
 
+  it('explains an insufficient observation budget without consuming output', async () => {
+    const { actor, backend, executor } = await createHarness();
+    const pipeline = new ExternalToolPipeline({ actor, executor });
+    const context: McpToolContext = { caller, mode: 'read_only' };
+    try {
+      backend.emitData('中😀');
+      await flushActorQueue();
+      for (const input of [{ maxBytes: 2 }, { tail: true, maxBytes: 3 }]) {
+        await expect(pipeline.observe(input, context)).resolves.toMatchObject({
+          ok: false,
+          error: 'POLICY_DENIED',
+          message: expect.stringContaining('调大 maxBytes'),
+        });
+      }
+      await expect(pipeline.observe({ maxBytes: 3 }, context)).resolves.toMatchObject({
+        ok: true,
+        result: { output: '中', hasMore: true },
+      });
+      await expect(pipeline.observe({ tail: true, maxBytes: 4 }, context)).resolves.toMatchObject({
+        ok: true,
+        result: { output: '😀', hasMore: false },
+      });
+    } finally {
+      await pipeline.clear();
+      actor.dispose();
+    }
+  });
+
   it('reports retention truncation while preserving a resynchronization cursor', async () => {
     const { actor, backend, executor } = await createHarness();
     const history = new SharingOutputHistory({

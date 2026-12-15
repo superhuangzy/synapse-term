@@ -15,7 +15,49 @@ class FakePtySpawner implements PtySpawner {
   }
 }
 
+const request = {
+  title: '终端',
+  terminalType: 'Zsh',
+  launch: { executable: '/bin/zsh', args: [], cwd: '/', env: {}, columns: 80, rows: 24 },
+};
+
 describe('SessionManager', () => {
+  it.each([
+    { limit: 1, secondId: 's2', code: 'session_limit_reached' },
+    { limit: 2, secondId: 's1', code: 'session_exists' },
+  ])('reserves capacity and IDs before spawning ($code)', async ({ limit, secondId, code }) => {
+    const spawner = new FakePtySpawner();
+    const manager = new SessionManager(spawner, { maxSessions: limit });
+    const results = await Promise.allSettled([
+      manager.create({ ...request, id: 's1' }),
+      manager.create({ ...request, id: secondId }),
+    ]);
+    expect(results).toMatchObject([
+      { status: 'fulfilled' },
+      { status: 'rejected', reason: { code } },
+    ]);
+    expect(spawner.spawned).toHaveLength(1);
+    await manager.close('s1');
+  });
+
+  it('releases the PTY, ID and slot if the backend fails during initialization', async () => {
+    const failed = createFakeTerminalBackend();
+    failed.onData = () => {
+      throw new Error('subscription failed');
+    };
+    const spawner = new FakePtySpawner();
+    const manager = new SessionManager(
+      { spawn: () => (failed.terminated ? spawner.spawn() : failed) },
+      { maxSessions: 1 },
+    );
+    const config = { ...request, id: 's1' };
+    await expect(manager.create(config)).rejects.toThrow('subscription failed');
+    expect(failed.terminated).toBe(true);
+    await manager.create(config);
+    expect(manager.activeCount).toBe(1);
+    await manager.close(config.id);
+  });
+
   it('creates, lists and closes sessions', async () => {
     const spawner = new FakePtySpawner();
     const manager = new SessionManager(spawner);

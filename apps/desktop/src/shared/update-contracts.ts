@@ -1,3 +1,4 @@
+export const UPDATE_CHECK_COOLDOWN_MS = 30_000;
 export const RELEASES_URL = 'https://github.com/422511186/synapse-term/releases';
 
 export type UpdatePhase =
@@ -22,6 +23,8 @@ export interface UpdateState {
   currentVersion: string;
   automaticChecks: boolean;
   lastCheckedAt: string | null;
+  /** 按上次检查发起时间算出的可重试时刻（Unix 毫秒），尚未检查时为 null。 */
+  nextCheckAt: number | null;
   candidate: UpdateCandidate | null;
   progress: number | null;
   error: { stage: 'check' | 'download' | 'verify' | 'prepare' | 'install'; message: string } | null;

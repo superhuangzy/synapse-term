@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { McpExecutionEvent } from '../preload/preload-api.js';
 
 import { createMockDesktopApi } from './mock-api.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('mock desktop API', () => {
   it('creates sessions and emits terminal output', async () => {
@@ -69,5 +75,41 @@ describe('mock desktop API', () => {
     await expect(api.theme.getState()).resolves.toMatchObject({ mode: 'system', scheme: 'dark' });
     await api.general.updateSettings({ themeMode: 'dark' });
     expect(received.map((item) => item.mode)).toEqual(['dark']);
+  });
+
+  it('observes terminal resize and finishes the latest external execution', async () => {
+    const resize = vi.fn();
+    vi.stubGlobal('window', {
+      __synapseMockTerminalResize: resize,
+    });
+    const api = createMockDesktopApi();
+    const events: McpExecutionEvent[] = [];
+    api.mcp.onExecution((event) => events.push(event));
+    const session = await api.sessions.create({
+      title: '终端',
+      terminalType: 'Zsh',
+      executable: '/bin/zsh',
+      args: [],
+      cwd: '/',
+      env: {},
+    });
+
+    await api.terminal.resize(session.id, 120, 30);
+    expect(resize).toHaveBeenCalledWith(session.id, 120, 30);
+    const approvalId = window.__synapseMockMcpApproval?.('sample');
+    expect(approvalId).toBeTruthy();
+    await api.mcp.decideApproval(approvalId!, 'allow_once');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ sessionId: session.id, phase: 'started' });
+
+    window.__synapseMockMcpFinish?.();
+    expect(events).toHaveLength(2);
+    expect(events[1]).toMatchObject({
+      sessionId: session.id,
+      transactionId: events[0]?.transactionId,
+      phase: 'finished',
+    });
+    window.__synapseMockMcpFinish?.();
+    expect(events).toHaveLength(2);
   });
 });

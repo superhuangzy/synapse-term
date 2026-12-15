@@ -97,7 +97,10 @@ export interface TerminalTextPalette {
   brightWhite: string;
 }
 
+export type ShortcutPreset = 'default' | 'iterm2';
+
 export interface GeneralSettings {
+  shortcutPreset?: ShortcutPreset;
   hideCompletionProbeEcho: boolean;
   themeMode: ThemeMode;
   customTheme: CustomThemePalette;
@@ -125,6 +128,7 @@ export interface DesktopApi {
     list(): Promise<SessionSummary[]>;
     environment(): Promise<SessionEnvironment>;
     create(input: SessionLaunchInput): Promise<SessionSummary>;
+    restart(sessionId: string, input: SessionLaunchInput): Promise<SessionSummary>;
     rename(sessionId: string, alias: string): Promise<SessionSummary>;
     close(sessionId: string): Promise<boolean>;
     onChanged(listener: (session: SessionSummary) => void): () => void;

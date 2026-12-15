@@ -20,6 +20,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 describe('General settings', () => {
+  it('旧版或无效的分屏预设回退默认键位，合法选择在重新加载后保留', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'synapse-term-general-'));
+    const store = createGeneralSettingsStore(directory);
+    await expect(store.load()).resolves.toMatchObject({ shortcutPreset: 'default' });
+    for (const value of [{ themeMode: 'dark' }, { themeMode: 'dark', shortcutPreset: 'unknown' }]) {
+      await writeFile(store.path, JSON.stringify(value));
+      await expect(store.load()).resolves.toMatchObject({
+        themeMode: 'dark',
+        shortcutPreset: 'default',
+      });
+    }
+    await store.save({ ...DEFAULT_GENERAL_SETTINGS, shortcutPreset: 'iterm2' });
+    await expect(createGeneralSettingsStore(directory).load()).resolves.toMatchObject({
+      shortcutPreset: 'iterm2',
+    });
+  });
+
   it('defaults to system theme with disabled custom palette and accepts valid theme fields', () => {
     expect(sanitizeGeneralSettings(undefined)).toEqual(DEFAULT_GENERAL_SETTINGS);
     expect(sanitizeGeneralSettings({ hideCompletionProbeEcho: false })).toEqual({
@@ -46,6 +63,7 @@ describe('General settings', () => {
     ).toEqual({
       hideCompletionProbeEcho: false,
       themeMode: 'light',
+      shortcutPreset: 'default',
       customTheme: {
         enabled: true,
         background: '#111111',
@@ -148,6 +166,7 @@ describe('General settings', () => {
     const saved = {
       hideCompletionProbeEcho: false,
       themeMode: 'dark' as const,
+      shortcutPreset: 'iterm2' as const,
       customTheme: {
         enabled: true,
         background: '#000001',

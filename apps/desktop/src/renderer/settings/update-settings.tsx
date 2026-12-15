@@ -1,5 +1,5 @@
 import { ChevronRight, Download, ExternalLink, RefreshCw, RotateCw, X } from 'lucide-react';
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 
 import {
   RELEASES_URL,
@@ -34,6 +34,22 @@ function statusText(state: UpdateState): string {
   }
 }
 
+function useCheckCooldown(nextCheckAt: number | null): number {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    let timer: number | undefined;
+    const refresh = (): void => {
+      const remaining = Math.max(0, (nextCheckAt ?? 0) - Date.now());
+      setSeconds(Math.ceil(remaining / 1000));
+      // 按截止时间对齐下一秒，重新进入设置或计时器延迟都不会延长等待。
+      if (remaining > 0) timer = window.setTimeout(refresh, remaining % 1000 || 1000);
+    };
+    refresh();
+    return () => window.clearTimeout(timer);
+  }, [nextCheckAt]);
+  return seconds;
+}
+
 export function UpdateSettings({
   api,
   isMac = false,
@@ -61,6 +77,13 @@ export function UpdateSettings({
   };
   const working =
     state && ['checking', 'downloading', 'verifying', 'installing'].includes(state.phase);
+  const showCheck =
+    state &&
+    !working &&
+    state.phase !== 'unsupported' &&
+    state.phase !== 'ready' &&
+    state.error?.stage !== 'install';
+  const cooldown = useCheckCooldown(showCheck ? state.nextCheckAt : null);
   const canInstall = state?.phase === 'ready' || state?.error?.stage === 'prepare';
   const canDownload =
     state?.candidate &&
@@ -109,22 +132,24 @@ export function UpdateSettings({
       {state && ['downloading', 'verifying'].includes(state.phase) && (
         <progress aria-label="更新下载进度" max={100} value={state.progress ?? undefined} />
       )}
+      {showCheck && cooldown > 0 && (
+        <p className="update-checked-at" id="update-check-cooldown" role="timer">
+          {cooldown} 秒后可再次检查
+        </p>
+      )}
       <div className="update-actions">
-        {state &&
-          !working &&
-          state.phase !== 'unsupported' &&
-          state.phase !== 'ready' &&
-          state.error?.stage !== 'install' && (
-            <button
-              type="button"
-              className="mcp-action-button"
-              disabled={busy}
-              onClick={() => void run(() => api.check())}
-            >
-              <RefreshCw size={15} aria-hidden="true" />
-              {state.error?.stage === 'check' ? '重试检查' : '检查更新'}
-            </button>
-          )}
+        {showCheck && (
+          <button
+            type="button"
+            className="mcp-action-button"
+            aria-describedby={cooldown > 0 ? 'update-check-cooldown' : undefined}
+            disabled={busy || cooldown > 0}
+            onClick={() => void run(() => api.check())}
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            {state.error?.stage === 'check' ? '重试检查' : '检查更新'}
+          </button>
+        )}
         {canDownload && (
           <button
             type="button"

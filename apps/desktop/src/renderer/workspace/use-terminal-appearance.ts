@@ -13,6 +13,7 @@ import {
   TERMINAL_FONT_SIZE_MAX,
   TERMINAL_FONT_SIZE_MIN,
   type GeneralSettings,
+  type ShortcutPreset,
   type TerminalAppearance,
 } from '../../shared/contracts.js';
 
@@ -21,6 +22,7 @@ const PERSIST_DELAY_MS = 250;
 
 export interface TerminalAppearanceWorkspace {
   appearance: TerminalAppearance;
+  shortcutPreset: ShortcutPreset;
   /** 设置界面保存成功后以磁盘值为准同步外观。 */
   applyGeneralSettings: (settings: GeneralSettings) => void;
   resetFontSize: () => void;
@@ -36,6 +38,7 @@ export interface TerminalAppearanceWorkspace {
  */
 export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorkspace {
   const [appearance, setAppearance] = useState<TerminalAppearance>(DEFAULT_TERMINAL_APPEARANCE);
+  const [shortcutPreset, setShortcutPreset] = useState<ShortcutPreset>('default');
   const appearanceRef = useRef(appearance);
   appearanceRef.current = appearance;
   const persistTimerRef = useRef<number | undefined>(undefined);
@@ -47,6 +50,7 @@ export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorksp
       .then((settings) => {
         if (disposed) return;
         setAppearance(settings.terminalAppearance);
+        setShortcutPreset(settings.shortcutPreset ?? 'default');
       })
       .catch(() => undefined);
     return () => {
@@ -107,7 +111,16 @@ export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorksp
     }
     appearanceRef.current = settings.terminalAppearance;
     setAppearance(settings.terminalAppearance);
+    setShortcutPreset(settings.shortcutPreset ?? 'default');
   }, []);
 
-  return { appearance, applyGeneralSettings, resetFontSize, setFontSize, zoomIn, zoomOut };
+  return {
+    appearance,
+    shortcutPreset,
+    applyGeneralSettings,
+    resetFontSize,
+    setFontSize,
+    zoomIn,
+    zoomOut,
+  };
 }
