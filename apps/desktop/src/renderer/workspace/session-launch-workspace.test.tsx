@@ -191,6 +191,64 @@ describe('工作区入口', () => {
       expect(options.refreshSharedSessions).toHaveBeenCalledTimes(1);
     },
   );
+  it('关闭后迟到的退出状态不得重新加回已关闭 Session', async () => {
+    const target = {
+      id: 'late',
+      title: '终端',
+      terminalType: 'Zsh',
+      pty: 'running' as const,
+    };
+    vi.spyOn(api.sessions, 'list').mockResolvedValue([target]);
+    const changed = vi.spyOn(api.sessions, 'onChanged');
+    await mount();
+    const listener = changed.mock.calls.at(-1)?.[0];
+    if (!listener) throw new Error('找不到 Session 状态监听器');
+    await act(async () => workspace.closeAllSessions());
+    expect(workspace.sessions).toEqual([]);
+    await act(async () => listener({ ...target, pty: 'failed' }));
+    expect(workspace.sessions).toEqual([]);
+    expect(workspace.layout).not.toHaveProperty('sessionId');
+  });
+
+  it('单个关闭已移除的失败会话时按幂等成功清理', async () => {
+    const failed = {
+      id: 'failed',
+      title: '终端 1',
+      terminalType: 'PowerShell',
+      pty: 'failed' as const,
+    };
+    vi.spyOn(api.sessions, 'list').mockResolvedValue([failed]);
+    vi.spyOn(api.sessions, 'close').mockResolvedValue(false);
+    await mount();
+    await act(async () => workspace.closeSession(failed.id));
+    expect(api.sessions.close).toHaveBeenCalledWith(failed.id);
+    expect(workspace.sessions).toEqual([]);
+    expect(workspace.layout.type).toBe('pane');
+    expect(workspace.layout).not.toHaveProperty('sessionId');
+    expect(options.reportError).not.toHaveBeenCalled();
+  });
+
+  it('批量关闭时已移除的失败会话按已关闭结算且不报错', async () => {
+    const failed = {
+      id: 'failed',
+      title: '终端 1',
+      terminalType: 'PowerShell',
+      pty: 'failed' as const,
+    };
+    const healthy = { ...failed, id: 'healthy', pty: 'running' as const };
+    vi.spyOn(api.sessions, 'list').mockResolvedValueOnce([failed, healthy]);
+    await mount();
+    vi.spyOn(api.sessions, 'close').mockImplementation(async (id) => id === healthy.id);
+    vi.spyOn(api.sessions, 'restart').mockRejectedValue(new Error('目标会话已移除或正在处理中。'));
+    await act(async () => workspace.closeAllSessions());
+    expect(api.sessions.close).toHaveBeenCalledTimes(2);
+    expect(workspace.sessions).toEqual([]);
+    expect(workspace.layout.type).toBe('pane');
+    expect(workspace.layout).not.toHaveProperty('sessionId');
+    expect(options.reportError).not.toHaveBeenCalled();
+    expect(options.refreshSharedSessions).toHaveBeenCalled();
+  });
+
   it('目标已失效时并排操作不改变布局、焦点或 Session 数量', async () => {
     await mount();
     const create = vi.spyOn(api.sessions, 'create');

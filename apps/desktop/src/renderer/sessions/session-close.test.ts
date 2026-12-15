@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { closeFailureMessageZh, settleSessionClosures } from './session-close.js';
 
 describe('settleSessionClosures', () => {
-  it('只把确认成功的会话计入 closed，并保留失败原因', async () => {
+  it('只把 reject 计为失败；已移除会话返回 false 时按幂等成功结算', async () => {
     const callOrder: string[] = [];
     const result = await settleSessionClosures(['one', 'two', 'three'], async (sessionId) => {
       callOrder.push(sessionId);
@@ -13,10 +13,9 @@ describe('settleSessionClosures', () => {
     });
 
     expect(callOrder).toEqual(['one', 'two', 'three']);
-    expect(result.closedIds).toEqual(['one']);
-    expect(result.failures.map((failure) => failure.sessionId)).toEqual(['two', 'three']);
+    expect(result.closedIds).toEqual(['one', 'three']);
+    expect(result.failures.map((failure) => failure.sessionId)).toEqual(['two']);
     expect(result.failures[0]?.reason).toMatchObject({ message: 'PTY 正在退出' });
-    expect(result.failures[1]?.reason).toMatchObject({ message: '会话关闭未被确认' });
   });
 
   it('单项失败不阻止其余会话结算', async () => {
@@ -35,7 +34,7 @@ describe('closeFailureMessageZh', () => {
     const message = closeFailureMessageZh(
       [
         { sessionId: 'a', reason: new Error('PTY 正在退出') },
-        { sessionId: 'b', reason: new Error('会话关闭未被确认') },
+        { sessionId: 'b', reason: new Error('PTY 正在退出') },
       ],
       (sessionId) => ({ a: 'build', b: 'deploy' })[sessionId],
     );

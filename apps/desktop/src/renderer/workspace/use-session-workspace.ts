@@ -150,6 +150,8 @@ export function useSessionWorkspace(
     [knownDuringRestart, sessionEntries],
   );
   const [activeSessionId, setActiveSessionId] = useState('');
+  // 显式关闭的 ID 在本窗口生命周期内不再接受状态事件新增，拦截迟到退出造成的死终端。
+  const closedSessionIds = useRef(new Set<string>());
   const [environment, setEnvironment] = useState<SessionEnvironment>({ home: '', shells: [] });
   const [isNewSessionOpen, setIsNewSessionOpen] = useState(false);
   const [preferredShellKind, setPreferredShellKind] =
@@ -228,6 +230,7 @@ export function useSessionWorkspace(
   useEffect(
     () =>
       api.sessions.onChanged((session) => {
+        if (closedSessionIds.current.has(session.id)) return;
         setSessions((current) => {
           const index = current.findIndex((item) => item.id === session.id);
           if (index < 0) return [...current, session];
@@ -583,46 +586,14 @@ export function useSessionWorkspace(
     }
   }, [api, renameState, reportError, requestTerminalFocus]);
 
-  const closeSession = useCallback(
-    async (sessionId: string): Promise<void> => {
-      try {
-        const closed = await api.sessions.close(sessionId);
-        if (!closed) throw new Error('会话关闭未被确认，请重试。');
-        outputHistoryRef.current.delete(sessionId);
-        setSessions((current) => current.filter((session) => session.id !== sessionId));
-        removeSharedSession(sessionId);
-        if (closingPaneId !== undefined && confirmClose?.id === sessionId) {
-          workspaceLayout.removePane(closingPaneId);
-        } else {
-          workspaceLayout.unbindSession(sessionId);
-        }
-        if (activeSessionId === sessionId) setActiveSessionId('');
-      } catch (error) {
-        void refreshSharedSessions();
-        reportError(errorMessageZh(error));
-      } finally {
-        setClosingPaneId(undefined);
-        setConfirmClose(undefined);
-      }
-    },
-    [
-      activeSessionId,
-      api,
-      closingPaneId,
-      confirmClose,
-      outputHistoryRef,
-      refreshSharedSessions,
-      removeSharedSession,
-      reportError,
-      workspaceLayout,
-    ],
-  );
-
   const applyClosedSessions = useCallback(
     (closedIds: readonly string[]): void => {
       if (closedIds.length === 0) return;
       const closedSet = new Set(closedIds);
-      for (const sessionId of closedIds) outputHistoryRef.current.delete(sessionId);
+      for (const sessionId of closedIds) {
+        closedSessionIds.current.add(sessionId);
+        outputHistoryRef.current.delete(sessionId);
+      }
       setSessions((current) => current.filter((session) => !closedSet.has(session.id)));
       pruneSharedSessions(closedIds);
       setActiveSessionId((current) => (closedSet.has(current) ? '' : current));
@@ -642,6 +613,42 @@ export function useSessionWorkspace(
       );
     },
     [refreshSharedSessions, reportError, sessions],
+  );
+
+  const closeSession = useCallback(
+    async (sessionId: string): Promise<void> => {
+      try {
+        const result = await settleSessionClosures([sessionId], (id) => api.sessions.close(id));
+        if (result.failures.length > 0) {
+          reportCloseFailures(result.failures);
+          return;
+        }
+        applyClosedSessions(result.closedIds);
+        if (closingPaneId !== undefined && confirmClose?.id === sessionId) {
+          workspaceLayout.removePane(closingPaneId);
+        } else {
+          workspaceLayout.unbindSession(sessionId);
+        }
+        if (activeSessionId === sessionId) setActiveSessionId('');
+      } catch (error) {
+        void refreshSharedSessions();
+        reportError(errorMessageZh(error));
+      } finally {
+        setClosingPaneId(undefined);
+        setConfirmClose(undefined);
+      }
+    },
+    [
+      activeSessionId,
+      api,
+      applyClosedSessions,
+      closingPaneId,
+      confirmClose,
+      refreshSharedSessions,
+      reportCloseFailures,
+      reportError,
+      workspaceLayout,
+    ],
   );
 
   const closeBatch = useCallback(
