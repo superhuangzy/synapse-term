@@ -21,7 +21,7 @@ describe('macOS signed update staging', () => {
       'base64url',
     ).toString('base64');
     const signature = sign(null, bytes, keys.privateKey).toString('base64');
-    const base = 'https://github.com/422511186/synapse-term/releases/download/v0.6.0/';
+    const base = 'https://github.com/superhuangzy/synapse-term/releases/download/v0.6.0/';
     const filename = 'Synapse-Term-0.6.0-arm64.dmg';
     let downloaded = bytes;
     let installations = 0;

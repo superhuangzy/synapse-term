@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Stable GitHub version discovery
-Main SHALL 从固定公开仓库 `422511186/synapse-term` 的正式 Release 发现适配 Windows x64 或 macOS arm64 的更高稳定版本，使用成熟版本比较和更新引擎。客户端 MUST NOT 需要 GitHub Token，MUST NOT 接受 Renderer 指定 feed、URL、安装路径或命令。
+Main SHALL 从固定公开仓库 `superhuangzy/synapse-term` 的正式 Release 发现适配 Windows x64 或 macOS arm64 的更高稳定版本，使用成熟版本比较和更新引擎。客户端 MUST NOT 需要 GitHub Token，MUST NOT 接受 Renderer 指定 feed、URL、安装路径或命令。
 
 #### Scenario: Discover a compatible release
 - **WHEN** 当前平台存在版本高于运行版本且更新资产完整的正式 Release

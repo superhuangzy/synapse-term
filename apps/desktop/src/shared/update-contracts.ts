@@ -1,5 +1,5 @@
 export const UPDATE_CHECK_COOLDOWN_MS = 30_000;
-export const RELEASES_URL = 'https://github.com/422511186/synapse-term/releases';
+export const RELEASES_URL = 'https://github.com/superhuangzy/synapse-term/releases';
 
 export type UpdatePhase =
   | 'idle'

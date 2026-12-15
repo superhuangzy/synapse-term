@@ -7,7 +7,7 @@
 | Windows | x64 | NSIS 安装包 | 需要受支持的 Windows x64 环境；没有 Windows arm64 正式包 |
 | macOS | arm64 | DMG | 最低 macOS 12；没有 Intel 正式包；当前没有 Apple Developer ID 与公证 |
 
-正式资产和校验文件以 [GitHub Releases](https://github.com/422511186/synapse-term/releases) 为准。不要从 `release/` 目录或 CI Artifact 推断正式支持范围。
+正式资产和校验文件以 [GitHub Releases](https://github.com/superhuangzy/synapse-term/releases) 为准。不要从 `release/` 目录或 CI Artifact 推断正式支持范围。
 
 ## 源码开发
 

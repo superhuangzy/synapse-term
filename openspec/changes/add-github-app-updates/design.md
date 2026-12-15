@@ -44,7 +44,7 @@ Settings UI --> Preload --> Main UpdateController
                NSIS installer              Sparkle installer
 ```
 
-候选版本绑定版本号、平台、架构和引擎返回的固定产物信息；Renderer 只携带不透明候选 ID，不能指定下载 URL、安装路径、命令或 feed。来源固定为 `422511186/synapse-term`，不要求客户端 GitHub Token。平台清单和下载均保持 HTTPS；发布说明按文本或受限 Markdown 展示，不执行远程 HTML 或脚本。
+候选版本绑定版本号、平台、架构和引擎返回的固定产物信息；Renderer 只携带不透明候选 ID，不能指定下载 URL、安装路径、命令或 feed。来源固定为 `superhuangzy/synapse-term`，不要求客户端 GitHub Token。平台清单和下载均保持 HTTPS；发布说明按文本或受限 Markdown 展示，不执行远程 HTML 或脚本。
 
 Windows 直接使用与现有 electron-builder 兼容并锁定的 `electron-updater`。macOS 使用锁定的 Sparkle 2.9.6 及小型原生 adapter；上游二进制与工具在构建中校验固定摘要，保留许可文件。不升级现有 Electron 或构建工具的大版本来迁就更新能力。
 

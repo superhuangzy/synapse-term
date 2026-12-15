@@ -39,7 +39,7 @@ export default async function afterSign(context) {
     info.SUEnableAutomaticChecks !== false ||
     info.SUSendProfileInfo !== false ||
     info.SUFeedURL !==
-      'https://github.com/422511186/synapse-term/releases/latest/download/appcast.xml' ||
+      'https://github.com/superhuangzy/synapse-term/releases/latest/download/appcast.xml' ||
     info.CFBundleVersion !== context.packager.appInfo.version
   )
     throw new Error('Invalid packaged Sparkle configuration');

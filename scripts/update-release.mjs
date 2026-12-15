@@ -11,7 +11,7 @@ import yaml from 'js-yaml';
 import semver from 'semver';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const base = 'https://github.com/422511186/synapse-term/releases';
+const base = 'https://github.com/superhuangzy/synapse-term/releases';
 const maxSize = 512 * 1024 * 1024;
 
 function stable(version) {

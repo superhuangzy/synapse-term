@@ -4,7 +4,7 @@
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/422511186/synapse-term/releases/latest) 下载对应平台的正式安装包。
+从 [GitHub Releases](https://github.com/superhuangzy/synapse-term/releases/latest) 下载对应平台的正式安装包。
 
 | 平台 | 正式包 | 备注 |
 | --- | --- | --- |

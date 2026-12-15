@@ -91,7 +91,7 @@ export async function discoverRelease(
   fetcher: typeof fetch = fetch,
 ): Promise<GithubRelease | null> {
   const response = await githubResponse(
-    'https://api.github.com/repos/422511186/synapse-term/releases?per_page=20',
+    'https://api.github.com/repos/superhuangzy/synapse-term/releases?per_page=20',
     signal,
     fetcher,
   );

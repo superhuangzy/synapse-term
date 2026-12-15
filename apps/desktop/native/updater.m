@@ -3,7 +3,7 @@
 #include <signal.h>
 #include <unistd.h>
 
-static NSString *const ReleaseBase = @"https://github.com/422511186/synapse-term/releases/download/v";
+static NSString *const ReleaseBase = @"https://github.com/superhuangzy/synapse-term/releases/download/v";
 
 static void Emit(NSDictionary *message) {
   NSData *data = [NSJSONSerialization dataWithJSONObject:message options:0 error:nil];

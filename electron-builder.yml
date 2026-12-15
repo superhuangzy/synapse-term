@@ -27,7 +27,7 @@ win:
   artifactName: Synapse-Term-${version}-${arch}-Setup.${ext}
   publish:
     provider: github
-    owner: '422511186'
+    owner: 'superhuangzy'
     repo: synapse-term
 nsis:
   oneClick: false

@@ -31,8 +31,8 @@ pnpm updates:keys $keyFile
 ```
 
 ```powershell
-Get-Content -LiteralPath $keyFile -Raw | gh secret set SPARKLE_PRIVATE_KEY --env release --repo 422511186/synapse-term
-gh variable set SPARKLE_PUBLIC_KEY --env release --repo 422511186/synapse-term --body ((Get-Content -LiteralPath "$keyFile.pub" -Raw).Trim())
+Get-Content -LiteralPath $keyFile -Raw | gh secret set SPARKLE_PRIVATE_KEY --env release --repo superhuangzy/synapse-term
+gh variable set SPARKLE_PUBLIC_KEY --env release --repo superhuangzy/synapse-term --body ((Get-Content -LiteralPath "$keyFile.pub" -Raw).Trim())
 ```
 
 不能随意重新生成生产密钥。密钥泄露时暂停发布并人工迁移；不要用同一失信密钥恢复信任。
