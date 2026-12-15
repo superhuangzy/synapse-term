@@ -1,6 +1,6 @@
 # 连接外部客户端
 
-本文描述如何把一个已共享 Session 交给本机外部客户端操作。它假设你已经完成[首次共享 Session](../getting-started/share-a-session.md)。
+先在桌面端启用内嵌 MCP Server，再配置本机外部客户端。首次使用时，可按[首次共享 Session](../getting-started/share-a-session.md)验证连接。
 
 ## 配置 MCP 连接
 
@@ -32,8 +32,8 @@ Authorization: Bearer <Token>
 
 1. `synapse_observe` 获取 `executionContextId`。
 2. 把该 ID 原样作为 `expectedContextId` 传给 `synapse_execute`。
-3. 从响应取得 `transactionId`，使用 `synapse_wait` 等待完成、确认中断或不确定态。
-4. 使用响应的 `nextCursor` 调用 `synapse_observe` 获取后续完整输出。
+3. 若状态为 `running`，把响应的 `transaction.id` 作为 `transactionId` 传给 `synapse_wait`，等待完成、确认中断或不确定态。
+4. 即时输出只包含有限内容。要从命令起点查看还保留的输出，把 `outputRange.startCursor` 传给 `synapse_observe` 的 `afterCursor`。要继续读取刚才的观察页，则传该页的 `nextCursor`。
 
 用户在 PTY 中输入内容、进入新的 Shell 环境或其他上下文变化后，旧 `executionContextId` 会失效。收到 `EXECUTION_CONTEXT_REQUIRED` 或 `EXECUTION_CONTEXT_STALE` 时，停止提交命令，重新观察后再判断。
 
@@ -44,10 +44,10 @@ Authorization: Bearer <Token>
 交互事务把启动、有限输入和完成确认拆开：
 
 1. 观察并取得新的 `executionContextId`。
-2. 调用 `synapse_start_interactive`，明确选择 `one_shot` 或 `bounded`。
-3. 使用返回的 `transactionId` 和 `inputGrantId` 调用 `synapse_input`；每次调用都生成新的 `inputRequestId`。
+2. 调用 `synapse_start_interactive`，把观察得到的 ID 作为 `expectedContextId` 传入，并为 `inputGrantMode` 选择 `one_shot` 或 `bounded`。
+3. 把响应的 `transaction.id` 作为 `transactionId`，连同 `inputGrantId` 传给 `synapse_input`。为每次新的逻辑输入生成独立的 `inputRequestId`。
 4. 调用 `synapse_observe`，确认程序已经回到 Shell。
-5. 把最近一次 observe 的 `nextCursor` 作为 `observedCursor` 调用 `synapse_finish_interactive`。
+5. 把最近一次 `synapse_observe` 的 `nextCursor` 作为 `observedCursor`，连同 `transactionId` 传给 `synapse_finish_interactive`。
 
 `synapse_wait` 在 finish 前不会自动发送完成 Probe。过早终结可能得到 `unknown`，系统不会自动重试。
 
@@ -56,6 +56,13 @@ Authorization: Bearer <Token>
 用户已经在 PTY 中打开交互程序或堡垒机菜单时，可以使用不绑定事务的自由模式 `synapse_input`。它必须携带当前 `expectedContextId` 和 `inputRequestId`，并且每次成功写入后都要重新 `synapse_observe`。活动交互事务期间不能使用自由输入。
 
 自由输入不是免审批通道，也不能用来启动交互事务。文本和键名都经过白名单与大小限制；不要发送原始转义序列。
+
+## 继续观察或停止等待
+
+- 想查最新内容时，调用 `synapse_observe` 并设置 `tail: true`，不要同时传 `afterCursor`。需要连续阅读时，按[观察分页规则](../reference/mcp-tools.md#synapse_observe)处理页长不足、重绘或历史截断。
+- 还在等待审批时，可让外部客户端取消这一次调用。只关闭本地等待界面未必会发出取消请求。若不确定命令是否已执行，请先观察输出。
+- 只想停止等待结果时，取消一次 `synapse_wait` 即可。要尝试中断正在进行的事务，才使用 `synapse_interrupt`。这不能证明远程进程已经退出。
+- 连接断开后，重连并重新观察当前 Session。不要复用旧连接的事务句柄，也不要因为没收到结果就重复发送输入。详见[取消请求与断开连接](../reference/mcp-tools.md#取消请求与断开连接)。
 
 ## 什么时候停止
 

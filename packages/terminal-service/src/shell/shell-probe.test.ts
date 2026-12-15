@@ -63,6 +63,40 @@ describe('ShellProbe', () => {
     actor.dispose();
   });
 
+  it('settles a failed diagnostic write immediately and permits a fresh probe', async () => {
+    vi.useFakeTimers();
+    try {
+      const { actor, backend } = await createActor('PowerShell');
+      const nonces = ['failed', 'retry'];
+      const probe = new ShellProbe(actor, { nonceFactory: () => nonces.shift()! });
+      vi.spyOn(backend, 'write').mockImplementationOnce(() => {
+        throw new Error('diagnostic write failed');
+      });
+      const settled = vi.fn();
+      void probe.run({ environmentEpoch: 0 }).then(settled);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toHaveBeenCalledExactlyOnceWith({
+        mode: 'observation_only',
+        reason: 'write_rejected',
+      });
+      expect(vi.getTimerCount()).toBe(0);
+      backend.emitData('__SYNAPSE_DIALECT_failed__:0\r\n');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(actor.snapshot.environment.verificationStatus).toBe('unverified');
+
+      const result = probe.run({ environmentEpoch: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(backend.writes).toEqual(['echo __SYNAPSE_DIALECT_retry__:$?\r']);
+      backend.emitData('__SYNAPSE_DIALECT_retry__:0\r\n');
+      await expect(result).resolves.toMatchObject({ mode: 'structured', dialect: 'posix' });
+      expect(vi.getTimerCount()).toBe(0);
+      probe.dispose();
+      actor.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('fails closed on timeout and does not send a user command', async () => {
     vi.useFakeTimers();
     try {

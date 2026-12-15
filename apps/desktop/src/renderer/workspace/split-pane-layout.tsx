@@ -1,6 +1,7 @@
 import { Columns2, Rows2, X } from 'lucide-react';
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   type JSX,
@@ -17,16 +18,17 @@ import type {
   TerminalOutputEvent,
   ThemeState,
 } from '../../preload/preload-api.js';
+import type { ShortcutPreset } from '../../shared/contracts.js';
 import type { TerminalSearchCommand, TerminalSearchResults } from '../terminal/terminal-view.js';
-import {
-  MAX_PANE_RATIO,
-  MIN_PANE_RATIO,
-  clampPaneRatio,
-  type LayoutNode,
-  type PaneDirection,
-  type PaneLeaf,
-  type SplitPath,
+import { minimumPaneSize, splitRange } from './layout/pane-geometry.js';
+import type {
+  LayoutNode,
+  PaneDirection,
+  PaneLeaf,
+  PaneSplit,
+  SplitPath,
 } from './layout/pane-tree.js';
+import { getShortcutLabel } from './shortcuts.js';
 import { TerminalPane } from './terminal-pane.js';
 import type { ViewMode } from './types.js';
 
@@ -40,6 +42,9 @@ interface PaneRenderContext {
   fitSignal: number;
   focusSignal: number;
   focusedPaneId: string;
+  hasMultiplePanes: boolean;
+  isMac: boolean;
+  shortcutPreset: ShortcutPreset;
   isSearchOpen: boolean;
   onClosePane: (paneId: string) => void;
   onCloseSession: (session: SessionSummary) => void;
@@ -74,6 +79,8 @@ export function SplitPaneLayout({
   executions,
   focusSignal,
   focusedPaneId,
+  isMac = false,
+  shortcutPreset = 'default',
   isSearchOpen,
   layout,
   onClosePane,
@@ -102,6 +109,8 @@ export function SplitPaneLayout({
   executions: Map<string, McpExecutionEvent>;
   focusSignal: number;
   focusedPaneId: string;
+  isMac?: boolean;
+  shortcutPreset?: ShortcutPreset | undefined;
   isSearchOpen: boolean;
   layout: LayoutNode;
   onClosePane: (paneId: string) => void;
@@ -124,6 +133,29 @@ export function SplitPaneLayout({
   themeState: ThemeState | undefined;
   view: ViewMode;
 }): JSX.Element {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const minimum = minimumPaneSize(layout);
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || view !== 'workspace') return;
+    const revealFocus = (): void => {
+      if (
+        viewport.scrollWidth <= viewport.clientWidth &&
+        viewport.scrollHeight <= viewport.clientHeight
+      )
+        return;
+      viewport.querySelector<HTMLElement>('[data-pane-id][data-focused="true"]')?.scrollIntoView?.({
+        block: 'nearest',
+        inline: 'nearest',
+      });
+    };
+    revealFocus();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(revealFocus);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [focusedPaneId, minimum.width, minimum.height, view]);
+
   const [fitSignal, setFitSignal] = useState(0);
   const requestFit = useCallback((): void => {
     window.requestAnimationFrame(() => setFitSignal((count) => count + 1));
@@ -137,6 +169,9 @@ export function SplitPaneLayout({
     fitSignal,
     focusSignal,
     focusedPaneId,
+    hasMultiplePanes: layout.type === 'split',
+    isMac,
+    shortcutPreset,
     isSearchOpen,
     onClosePane,
     onCloseSession,
@@ -166,9 +201,15 @@ export function SplitPaneLayout({
         aria-label="活动终端"
         className="split-pane-layout"
         id="active-terminal-panel"
+        ref={viewportRef}
         role="tabpanel"
       >
-        <LayoutBranch context={context} node={layout} path={[]} />
+        <div
+          className="split-pane-content"
+          style={{ minWidth: minimum.width, minHeight: minimum.height }}
+        >
+          <LayoutBranch context={context} node={layout} path={[]} />
+        </div>
       </div>
     </main>
   );
@@ -200,6 +241,19 @@ function SplitBranch({
   path: SplitPath;
 }): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(0);
+  const axis = node.direction === 'row' ? 'width' : 'height';
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return;
+    const measure = (): void => setSize(container.getBoundingClientRect()[axis]);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [axis]);
+  const range = splitRange(node, size);
 
   return (
     <div
@@ -207,17 +261,17 @@ function SplitBranch({
       data-split-path={path.join('.')}
       ref={containerRef}
     >
-      <div className="split-pane-slot" style={{ flexGrow: node.ratio }}>
+      <div className="split-pane-slot" style={{ flexGrow: range.ratio }}>
         <LayoutBranch context={context} node={node.first} path={[...path, 'first']} />
       </div>
       <PaneDivider
         containerRef={containerRef}
-        direction={node.direction}
+        node={node}
         onChange={(ratio) => context.onSplitRatioChange(path, ratio)}
         onCommit={context.requestFit}
-        ratio={node.ratio}
+        range={range}
       />
-      <div className="split-pane-slot" style={{ flexGrow: 1 - node.ratio }}>
+      <div className="split-pane-slot" style={{ flexGrow: 1 - range.ratio }}>
         <LayoutBranch context={context} node={node.second} path={[...path, 'second']} />
       </div>
     </div>
@@ -228,6 +282,14 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
   const session = context.sessions.find((item) => item.id === leaf.sessionId);
   const isFocused = context.focusedPaneId === leaf.paneId;
   const execution = session === undefined ? undefined : context.executions.get(session.id);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const canCollapse = isFocused && session === undefined && context.hasMultiplePanes;
+  useLayoutEffect(() => {
+    if (!canCollapse || context.view !== 'workspace') return;
+    // 切入空窗格时，旧终端不能继续接收键盘输入。
+    if (document.activeElement?.closest('[aria-modal="true"]')) return;
+    collapseRef.current?.focus({ preventScroll: true });
+  }, [canCollapse, context.focusSignal, context.view]);
 
   return (
     <section
@@ -236,6 +298,12 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
       data-focused={isFocused ? 'true' : 'false'}
       data-pane-id={leaf.paneId}
       data-session-id={session?.id ?? ''}
+      onFocusCapture={(event) => {
+        // xterm 也可在非主键按下时自行获得焦点，只同步绑定，不再触发一次聚焦。
+        if (!isFocused && event.target.classList.contains('xterm-helper-textarea')) {
+          context.onFocusPane(leaf.paneId, { focusTerminal: false });
+        }
+      }}
       onPointerDown={(event: PointerEvent<HTMLElement>) => {
         if (event.button !== 0) return;
         const target = event.target instanceof Element ? event.target : null;
@@ -246,6 +314,20 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
         context.onFocusPane(leaf.paneId, { focusTerminal: !interactive });
       }}
     >
+      {canCollapse && (
+        <div aria-label="窗格操作" className="pane-toolbar" role="toolbar">
+          <button
+            aria-label="收起空窗格"
+            className="pane-toolbar-button"
+            onClick={() => context.onClosePane(leaf.paneId)}
+            ref={collapseRef}
+            title="收起空窗格"
+            type="button"
+          >
+            <X aria-hidden="true" size={14} />
+          </button>
+        </div>
+      )}
       {session !== undefined && isFocused && (
         <div aria-label="窗格操作" className="pane-toolbar" role="toolbar">
           <button
@@ -253,7 +335,7 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
             className="pane-toolbar-button"
             disabled={context.busy}
             onClick={() => context.onSplitPane('row')}
-            title="向右拆分窗格 (Ctrl/Cmd+Shift+D)"
+            title={`向右拆分窗格 (${getShortcutLabel('splitRight', context.isMac, context.shortcutPreset)})`}
             type="button"
           >
             <Columns2 aria-hidden="true" size={14} />
@@ -263,7 +345,7 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
             className="pane-toolbar-button"
             disabled={context.busy}
             onClick={() => context.onSplitPane('column')}
-            title="向下拆分窗格 (Ctrl/Cmd+Shift+E)"
+            title={`向下拆分窗格 (${getShortcutLabel('splitDown', context.isMac, context.shortcutPreset)})`}
             type="button"
           >
             <Rows2 aria-hidden="true" size={14} />
@@ -314,18 +396,21 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
 
 function PaneDivider({
   containerRef,
-  direction,
+  node,
   onChange,
   onCommit,
-  ratio,
+  range,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
-  direction: PaneDirection;
+  node: PaneSplit;
   onChange: (ratio: number) => void;
   onCommit: () => void;
-  ratio: number;
+  range: ReturnType<typeof splitRange>;
 }): JSX.Element {
-  const dragRef = useRef<{ ratio: number; size: number; start: number } | undefined>(undefined);
+  const { direction } = node;
+  const dragRef = useRef<{ bounds: ReturnType<typeof splitRange>; start: number } | undefined>(
+    undefined,
+  );
 
   const finishDrag = (): void => {
     if (dragRef.current === undefined) return;
@@ -339,7 +424,7 @@ function PaneDivider({
     if (event.key !== decreaseKey && event.key !== increaseKey) return;
     event.preventDefault();
     const delta = event.key === increaseKey ? RATIO_STEP : -RATIO_STEP;
-    onChange(clampPaneRatio(ratio + delta));
+    onChange(range.clamp(range.ratio + delta));
     onCommit();
   };
 
@@ -347,9 +432,9 @@ function PaneDivider({
     <div
       aria-label={direction === 'row' ? '调整左右窗格比例' : '调整上下窗格比例'}
       aria-orientation={direction === 'row' ? 'vertical' : 'horizontal'}
-      aria-valuemax={Math.round(MAX_PANE_RATIO * 100)}
-      aria-valuemin={Math.round(MIN_PANE_RATIO * 100)}
-      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemax={Math.round(range.max * 100)}
+      aria-valuemin={Math.round(range.min * 100)}
+      aria-valuenow={Math.round(range.ratio * 100)}
       className={`split-pane-divider is-${direction}`}
       onKeyDown={handleKeyDown}
       onPointerCancel={finishDrag}
@@ -359,7 +444,8 @@ function PaneDivider({
         if (container === null) return;
         const rect = container.getBoundingClientRect();
         const size = direction === 'row' ? rect.width : rect.height;
-        if (size <= 0) return;
+        const bounds = splitRange(node, size);
+        if (bounds.available <= 0) return;
         event.preventDefault();
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -367,8 +453,7 @@ function PaneDivider({
           // jsdom 等环境没有指针捕获；测试直接派发指针事件。
         }
         dragRef.current = {
-          ratio,
-          size,
+          bounds,
           start: direction === 'row' ? event.clientX : event.clientY,
         };
       }}
@@ -376,7 +461,8 @@ function PaneDivider({
         const drag = dragRef.current;
         if (drag === undefined) return;
         const current = direction === 'row' ? event.clientX : event.clientY;
-        onChange(clampPaneRatio(drag.ratio + (current - drag.start) / drag.size));
+        const { bounds, start } = drag;
+        onChange(bounds.clamp(bounds.ratio + (current - start) / bounds.available));
       }}
       onPointerUp={finishDrag}
       role="separator"

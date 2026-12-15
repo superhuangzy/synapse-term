@@ -35,6 +35,8 @@ function createActions(): CommandPaletteActions {
     requestTerminalFocus: vi.fn(),
     selectSession: vi.fn(),
     setFontSize: vi.fn(),
+    splitPane: vi.fn(),
+    toggleAllSessions: vi.fn(),
     shareSession: vi.fn(),
     unshareSession: vi.fn(),
   };
@@ -44,6 +46,7 @@ function createRegistry(
   overrides: {
     activeSession?: SessionSummary | undefined;
     isMac?: boolean;
+    shortcutPreset?: 'default' | 'iterm2';
     sessions?: SessionSummary[];
     sharedSessionIds?: ReadonlySet<string>;
     view?: ViewMode;
@@ -54,6 +57,7 @@ function createRegistry(
     actions,
     activeSession: 'activeSession' in overrides ? overrides.activeSession : firstSession,
     isMac: overrides.isMac ?? false,
+    shortcutPreset: overrides.shortcutPreset ?? 'default',
     sessions: overrides.sessions ?? [firstSession],
     sharedSessionIds: overrides.sharedSessionIds ?? new Set<string>(),
     view: overrides.view ?? 'workspace',
@@ -86,6 +90,30 @@ describe('filterCommandPaletteItems', () => {
 });
 
 describe('buildCommandPaletteItems', () => {
+  it.each([
+    [true, 'default', '⌘⇧D', '⌘⇧E', '⌘⇧O'],
+    [true, 'iterm2', '⌘D', '⌘⇧D', '⌘⇧O'],
+    [false, 'iterm2', 'Ctrl+Shift+D', 'Ctrl+Shift+E', 'Ctrl+Shift+O'],
+  ] as const)(
+    '分屏与快速切换显示并执行当前键位（macOS=%s，%s）',
+    (isMac, shortcutPreset, right, down, all) => {
+      const { actions, items } = createRegistry({ isMac, shortcutPreset });
+      for (const [id, hint] of [
+        ['split-right', right],
+        ['split-down', down],
+        ['all-sessions', all],
+      ]) {
+        const command = items.find((item) => item.id === id);
+        expect(command?.shortcut).toBe(hint);
+        if (!command) throw new Error(`未找到 ${id}`);
+        expect(executeCommandPaletteItem(command)).toBe(true);
+      }
+      expect(actions.splitPane).toHaveBeenNthCalledWith(1, 'row');
+      expect(actions.splitPane).toHaveBeenNthCalledWith(2, 'column');
+      expect(actions.toggleAllSessions).toHaveBeenCalledOnce();
+    },
+  );
+
   it('提供规格要求的最小命令目录', () => {
     const { items } = createRegistry();
     expect(items.map((item) => item.id)).toEqual(

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
+import type { ShortcutPreset } from '../../shared/contracts.js';
 import {
   buildCommandPaletteItems,
   type CommandPaletteActions,
@@ -25,6 +26,7 @@ export function useCommandPalette({
   isMac,
   requestTerminalFocus,
   sessions,
+  shortcutPreset,
   sharedSessionIds,
   view,
 }: {
@@ -33,6 +35,7 @@ export function useCommandPalette({
   isMac: boolean;
   requestTerminalFocus: () => void;
   sessions: SessionSummary[];
+  shortcutPreset: ShortcutPreset;
   sharedSessionIds: ReadonlySet<string>;
   view: ViewMode;
 }): CommandPaletteState {
@@ -44,10 +47,11 @@ export function useCommandPalette({
         activeSession,
         isMac,
         sessions,
+        shortcutPreset,
         sharedSessionIds,
         view,
       }),
-    [actions, activeSession, isMac, sessions, sharedSessionIds, view],
+    [actions, activeSession, isMac, sessions, shortcutPreset, sharedSessionIds, view],
   );
 
   const open = useCallback((): void => {

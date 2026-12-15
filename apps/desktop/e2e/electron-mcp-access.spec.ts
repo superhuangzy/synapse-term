@@ -202,9 +202,11 @@ test('verifies real MCP calls, interactive input, approvals, visibility, grants,
   let executionContextId = executionContextIdOf(tailObservation);
 
   const interactiveInput = 'electron-interactive-input';
+  const interactiveReadyMarker = 'SYNAPSE_READY';
   const interactiveCommand = /powershell/i.test(runtime.terminalType ?? '')
-    ? '$synapseValue = Read-Host; Write-Output "interactive-e2e:$synapseValue"'
-    : `IFS= read -r synapse_value; printf 'interactive-e2e:%s\\n' "$synapse_value"`;
+    ? "$synapseValue = Read-Host ('SYNAPSE_'+'READY'); Write-Output \"interactive-e2e:$synapseValue\""
+    : `printf '%s%s\\n' 'SYNAPSE_' 'READY'; IFS= read -r synapse_value; printf 'interactive-e2e:%s\\n' "$synapse_value"`;
+  expect(interactiveCommand).not.toContain(interactiveReadyMarker);
   const interactiveStartPromise = callTool(client, 'synapse_start_interactive', {
     sessionId: runtime.sessionId,
     command: interactiveCommand,
@@ -231,6 +233,26 @@ test('verifies real MCP calls, interactive input, approvals, visibility, grants,
       terminalContent.evaluate((element) => Math.round(element.getBoundingClientRect().height)),
     )
     .toBe(terminalHeightBeforeExternalExecution);
+  let interactiveReadyObservation: Awaited<ReturnType<typeof callTool>> | undefined;
+  await expect
+    .poll(
+      async () => {
+        interactiveReadyObservation = await callTool(client, 'synapse_observe', {
+          sessionId: runtime.sessionId,
+          tail: true,
+        });
+        const json = interactiveReadyObservation.json as { output?: unknown } | undefined;
+        return typeof json?.output === 'string' ? json.output : '';
+      },
+      { timeout: 10_000 },
+    )
+    .toContain(interactiveReadyMarker);
+  if (interactiveReadyObservation === undefined || interactiveReadyObservation.isError) {
+    throw new Error(
+      `interactive readiness observation failed: ${interactiveReadyObservation?.text ?? ''}`,
+    );
+  }
+
   const interactiveTransactionId = transactionIdOf(interactiveStart);
   const interactiveInputResult = await callTool(client, 'synapse_input', {
     sessionId: runtime.sessionId,

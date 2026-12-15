@@ -179,6 +179,37 @@ describe('SplitPaneLayout', () => {
     expect(props.onFocusPane).toHaveBeenCalledWith('pane-2', { focusTerminal: true });
   });
 
+  it('非左键使另一终端实际获焦时更新窗格，不重新请求终端焦点', async () => {
+    const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2', 'session-2')));
+    const right = query<HTMLElement>('[data-pane-id="pane-2"]');
+    if (!right) throw new Error('缺少右窗格');
+    const input = document.createElement('textarea');
+    input.className = 'xterm-helper-textarea';
+    right.appendChild(input);
+    await dispatchPointer(right, 'pointerdown', { button: 2 });
+    expect(props.onFocusPane).not.toHaveBeenCalled();
+    await act(async () => input.focus());
+    expect(props.onFocusPane).toHaveBeenCalledWith('pane-2', { focusTerminal: false });
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('方向键切到空窗格后可从键盘收起，不终止任何 Session', async () => {
+    const layout = row(pane('pane-1', 'session-1'), pane('pane-2'));
+    await renderLayout(layout);
+    const input = document.createElement('textarea');
+    query('[data-pane-id="pane-1"]')?.appendChild(input);
+    input.focus();
+    const props = await renderLayout(layout, { focusSignal: 1, focusedPaneId: 'pane-2' });
+    const collapse = query('[aria-label="收起空窗格"]');
+    expect(collapse).not.toBeNull();
+    expect(document.activeElement).toBe(collapse);
+    await click(collapse);
+    expect(props.onClosePane).toHaveBeenCalledWith('pane-2');
+    expect(props.onCloseSession).not.toHaveBeenCalled();
+    await renderLayout(pane('pane-1'));
+    expect(query('[aria-label="收起空窗格"]')).toBeNull();
+  });
+
   it('焦点窗格工具栏提供拆分与关闭动作，非焦点窗格不显示工具栏', async () => {
     const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2', 'session-2')));
     const panes = queryAll('[data-pane-id]');
@@ -199,6 +230,20 @@ describe('SplitPaneLayout', () => {
     expect(props.onSplitPane).toHaveBeenNthCalledWith(1, 'row');
     expect(props.onSplitPane).toHaveBeenNthCalledWith(2, 'column');
     expect(props.onClosePane).toHaveBeenCalledWith('pane-1');
+  });
+
+  it('macOS 窗格快捷键提示随预设切换，其他平台保留默认键位', async () => {
+    const layout = pane('pane-1', 'session-1');
+    const titles = () =>
+      queryAll('.pane-toolbar-button')
+        .slice(0, 2)
+        .map((item) => item.title);
+    await renderLayout(layout, { isMac: true, shortcutPreset: 'iterm2' });
+    expect(titles()).toEqual(['向右拆分窗格 (⌘D)', '向下拆分窗格 (⌘⇧D)']);
+    await renderLayout(layout, { isMac: true });
+    expect(titles()).toEqual(['向右拆分窗格 (⌘⇧D)', '向下拆分窗格 (⌘⇧E)']);
+    await renderLayout(layout, { isMac: false, shortcutPreset: 'iterm2' });
+    expect(titles()).toEqual(['向右拆分窗格 (Ctrl+Shift+D)', '向下拆分窗格 (Ctrl+Shift+E)']);
   });
 
   it('嵌套布局渲染三个窗格与两个方向正确的分隔条', async () => {
@@ -250,16 +295,16 @@ describe('SplitPaneLayout', () => {
       bottom: 300,
       height: 300,
       left: 0,
-      right: 400,
+      right: 1008,
       top: 0,
-      width: 400,
+      width: 1008,
       x: 0,
       y: 0,
       toJSON: () => ({}),
     });
 
     await dispatchPointer(separator, 'pointerdown', { clientX: 200 });
-    await dispatchPointer(separator, 'pointermove', { clientX: 280 });
+    await dispatchPointer(separator, 'pointermove', { clientX: 400 });
     expect(props.onSplitRatioChange).toHaveBeenLastCalledWith([], 0.7);
 
     await dispatchPointer(separator, 'pointermove', { clientX: 1_000 });
@@ -267,6 +312,53 @@ describe('SplitPaneLayout', () => {
 
     await dispatchPointer(separator, 'pointerup', { clientX: 1_000 });
     expect(query('[data-testid="terminal-pane"]')?.dataset.fitSignal).toBe('1');
+  });
+
+  it('窄窗的拖动与键盘调整共用可操作的像素范围', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 348, 520),
+    );
+    const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2'), 0.8));
+    const divider = query<HTMLElement>('[role="separator"]');
+    if (!divider) throw new Error('缺少分隔条');
+    expect(divider.getAttribute('aria-valuemin')).toBe('42');
+    expect(divider.getAttribute('aria-valuemax')).toBe('58');
+    expect(divider.getAttribute('aria-valuenow')).toBe('58');
+    await dispatchPointer(divider, 'pointerdown', { clientX: 200 });
+    await dispatchPointer(divider, 'pointermove', { clientX: 1000 });
+    await dispatchPointer(divider, 'pointerup', { clientX: 1000 });
+    expect(props.onSplitRatioChange).toHaveBeenLastCalledWith([], 196 / 340);
+    await act(async () => {
+      divider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(props.onSplitRatioChange).toHaveBeenLastCalledWith([], 196 / 340 - 0.05);
+  });
+
+  it('缩窗后立刻拖动分隔条，以按下时实测宽度限制拖动', async () => {
+    const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2')));
+    const divider = query('[role="separator"]');
+    const split = divider?.parentElement;
+    if (!divider || !split) throw new Error('缺少分隔条');
+    vi.spyOn(split, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 348, 520));
+    await dispatchPointer(divider, 'pointerdown', { clientX: 174 });
+    await dispatchPointer(divider, 'pointermove', { clientX: 0 });
+    expect(props.onSplitRatioChange).toHaveBeenLastCalledWith([], 144 / 340);
+  });
+
+  it('窗口小于嵌套布局下限时，保留整棵树的可滚动尺寸和实际分隔范围', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 348, 500),
+    );
+    await renderLayout(
+      row(pane('pane-1'), row(pane('pane-2'), column(pane('pane-3'), pane('pane-4')))),
+    );
+    const tree = query<HTMLElement>('[role="tabpanel"]')?.firstElementChild;
+    expect(tree).toHaveProperty('style.minWidth', '448px');
+    expect(tree).toHaveProperty('style.minHeight', '368px');
+    const [root] = queryAll('[role="separator"]');
+    expect(root?.getAttribute('aria-valuemin')).toBe('33');
+    expect(root?.getAttribute('aria-valuemax')).toBe('33');
+    expect(root?.getAttribute('aria-valuenow')).toBe('33');
   });
 
   it('上下拆分使用水平分隔条与垂直方向键', async () => {

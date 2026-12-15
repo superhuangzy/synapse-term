@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { findPaneInDirection, type PaneFocusDirection } from './layout/pane-focus.js';
+import { canSplitPane } from './layout/pane-geometry.js';
 import {
   bindSession,
   closePane,
@@ -41,6 +42,8 @@ export interface WorkspaceLayout {
     newPaneId: string,
     sessionId: string,
   ) => boolean;
+  /** 显示已有 Session，不创建或关闭会话。无法新增窗格时保持原布局。 */
+  showSessionAlongside: (sessionId: string, direction: PaneDirection) => boolean;
   removePane: (paneId: string) => void;
   changeSplitRatio: (path: SplitPath, ratio: number) => void;
   replaceSessionBinding: (oldSessionId: string, newSessionId: string) => void;
@@ -168,6 +171,21 @@ export function useWorkspaceLayout(): WorkspaceLayout {
     [applyLayout],
   );
 
+  const showSessionAlongside = useCallback(
+    (sessionId: string, direction: PaneDirection): boolean => {
+      if (focusSessionPane(sessionId) !== undefined) return true;
+      const target = findPane(layoutRef.current, focusedRef.current);
+      if (target === undefined) return false;
+      if (target.sessionId === undefined) {
+        bindSessionToPane(target.paneId, sessionId);
+        return true;
+      }
+      if (!canSplitPane(target.paneId, direction)) return false;
+      return insertSplit(target.paneId, direction, createPaneId(), sessionId);
+    },
+    [bindSessionToPane, createPaneId, focusSessionPane, insertSplit],
+  );
+
   const removePane = useCallback(
     (paneId: string): void => {
       const next = closePane(layoutRef.current, paneId);
@@ -231,6 +249,7 @@ export function useWorkspaceLayout(): WorkspaceLayout {
     bindSessionToPane,
     unbindSession,
     insertSplit,
+    showSessionAlongside,
     removePane,
     changeSplitRatio,
     replaceSessionBinding: replaceSession,

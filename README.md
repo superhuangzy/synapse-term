@@ -2,7 +2,7 @@
 
 Synapse Term 是一个本地优先的桌面终端。它管理用户主动创建的 Session，并可通过只监听本机回环地址的内嵌 MCP Server，把用户明确 Sharing 的 Session 提供给本机外部客户端。
 
-[下载最新稳定版](https://github.com/422511186/synapse-term/releases/latest) · [快速开始](docs/getting-started/install.md) · [完整文档](docs/README.md) · [参与贡献](CONTRIBUTING.md)
+[下载最新稳定版](https://github.com/superhuangzy/synapse-term/releases/latest) · [快速开始](docs/getting-started/install.md) · [完整文档](docs/README.md) · [参与贡献](CONTRIBUTING.md)
 
 > [!NOTE]
 > 正式安装包目前提供 Windows x64 和 macOS arm64。源码开发需要 Node.js 24 与 pnpm；完整平台要求见[安装说明](docs/getting-started/install.md)。
@@ -18,7 +18,7 @@ Synapse Term 不运行模型，也不负责 Provider、ACP 或远程凭据管理
 
 ## 五分钟开始
 
-1. 从 [GitHub Releases](https://github.com/422511186/synapse-term/releases/latest) 下载适合当前平台的安装包并启动应用。
+1. 从 [GitHub Releases](https://github.com/superhuangzy/synapse-term/releases/latest) 下载适合当前平台的安装包并启动应用。
 2. 点击「新建终端会话」，选择系统发现的 Shell，开始使用 Session。SSH、容器或其他认证流程直接在终端内完成。
 3. 需要让外部客户端协助操作时，在「设置」→「MCP 服务」启用端点并配置 Token，再从目标 Session 的菜单选择「共享到 MCP」。
 

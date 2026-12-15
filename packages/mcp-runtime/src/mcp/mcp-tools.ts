@@ -32,6 +32,7 @@ export interface McpToolRuntime {
     input: Record<string, unknown>,
     authorizedToken: string,
     callerId?: string,
+    signal?: AbortSignal,
   ): Promise<unknown>;
 }
 
@@ -65,6 +66,7 @@ export async function runMcpTool(
   input: Record<string, unknown>,
   authorizedToken: string,
   callerId?: string,
+  signal?: AbortSignal,
 ): Promise<CallToolResult> {
   if (runtime.getSettings().token !== authorizedToken) {
     return errorResult(
@@ -80,7 +82,9 @@ export async function runMcpTool(
   const validationError = validateToolInput(name, input);
   if (validationError !== undefined) return errorResult(validationError);
   try {
-    return textResult(format(await runtime.callTool(name, input, authorizedToken, callerId)));
+    return textResult(
+      format(await runtime.callTool(name, input, authorizedToken, callerId, signal)),
+    );
   } catch (error) {
     return errorResult(serializeMcpToolError(error));
   }
@@ -95,9 +99,23 @@ export function registerMcpTools(
     (name: string) =>
     async (
       args: Record<string, unknown>,
-      extra?: { sessionId?: string },
+      extra?: { sessionId?: string | undefined; signal: AbortSignal },
     ): Promise<CallToolResult> =>
-      runMcpTool(runtime, name, args, authorizedToken, extra?.sessionId);
+      runMcpTool(runtime, name, args, authorizedToken, extra?.sessionId, extra?.signal);
+
+  // 清单继续要求执行上下文。仅把缺失值交给 validateToolInput，避免 SDK 提前
+  // 把它变成通用参数错误；未提供时仍在调用 runtime 之前拒绝。
+  const executionFields = {
+    sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+    command: z.string().min(1).max(100_000).describe('要执行的完整原文命令'),
+    expectedContextId: z
+      .string()
+      .min(1)
+      .max(256)
+      .optional()
+      .describe('最近一次 synapse_observe 返回的 executionContextId，必须原样回传'),
+  };
+  const executionRequired = Object.keys(executionFields);
 
   server.registerTool(
     'synapse_execute',
@@ -105,22 +123,18 @@ export function registerMcpTools(
       title: '执行结构化终端命令',
       description:
         '在用户共享的 Terminal Session 当前 Shell 中按原文发送结构化命令并开启事务；服务随后发送独立完成 Probe。预期会读取 stdin 的 command 必须改用 synapse_start_interactive。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        command: z.string().min(1).max(100_000).describe('要执行的完整原文命令'),
-        expectedContextId: z
-          .string()
-          .min(1)
-          .max(256)
-          .describe('最近一次 synapse_observe 返回的 executionContextId，必须原样回传'),
-        observationWindowMs: z
-          .number()
-          .int()
-          .positive()
-          .max(60_000)
-          .optional()
-          .describe('首次返回前的输出观察窗口，毫秒'),
-      },
+      inputSchema: z
+        .object({
+          ...executionFields,
+          observationWindowMs: z
+            .number()
+            .int()
+            .positive()
+            .max(60_000)
+            .optional()
+            .describe('首次返回前的输出观察窗口，毫秒'),
+        })
+        .meta({ required: executionRequired }),
     },
     call('synapse_execute'),
   );
@@ -131,18 +145,14 @@ export function registerMcpTools(
       title: '启动交互事务',
       description:
         '启动显式交互事务，只写入 command 及终止回车，不附加完成 Probe；成功后返回 transactionId 和有限 inputGrantId。调用方必须通过 synapse_input 驱动 stdin，并在观察到回到 Shell 后调用 synapse_finish_interactive。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        command: z.string().min(1).max(100_000).describe('要启动的完整原文交互命令'),
-        expectedContextId: z
-          .string()
-          .min(1)
-          .max(256)
-          .describe('最近一次 synapse_observe 返回的 executionContextId'),
-        inputGrantMode: z
-          .enum(['one_shot', 'bounded'])
-          .describe('后续输入授权档位：一次性 one_shot 或固定配额 bounded'),
-      },
+      inputSchema: z
+        .object({
+          ...executionFields,
+          inputGrantMode: z
+            .enum(['one_shot', 'bounded'])
+            .describe('后续输入授权档位：一次性 one_shot 或固定配额 bounded'),
+        })
+        .meta({ required: [...executionRequired, 'inputGrantMode'] }),
     },
     call('synapse_start_interactive'),
   );

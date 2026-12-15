@@ -1,10 +1,27 @@
 import type { SessionLaunchInput, SessionRuntime } from '@synapse-term/session-runtime';
 
+import type { DesktopLifecycle } from './desktop-lifecycle.js';
+
 export class SessionIpcAdapter {
   readonly #runtime: SessionRuntime;
+  readonly #lifecycle: DesktopLifecycle;
 
-  constructor(runtime: SessionRuntime) {
+  constructor(runtime: SessionRuntime, lifecycle: DesktopLifecycle) {
     this.#runtime = runtime;
+    this.#lifecycle = lifecycle;
+  }
+
+  getSessionIdsForInstall(): string[] {
+    if (this.#lifecycle.creatingSession)
+      throw new Error('Session 正在创建或重启，请完成后重新确认');
+    return this.activeSessionIds();
+  }
+
+  activeSessionIds(): string[] {
+    return this.#runtime
+      .listSessions()
+      .filter((session) => session.pty === 'running' || session.pty === 'starting')
+      .map((session) => session.id);
   }
 
   async handle(channel: string, args: readonly unknown[]): Promise<unknown> {
@@ -14,7 +31,13 @@ export class SessionIpcAdapter {
       case 'sessions:environment':
         return this.#runtime.environment();
       case 'sessions:create':
-        return this.#runtime.createSession(parseLaunchInput(args[0]));
+        return this.#lifecycle.createSession(() =>
+          this.#runtime.createSession(parseLaunchInput(args[0])),
+        );
+      case 'sessions:restart':
+        return this.#lifecycle.createSession(() =>
+          this.#runtime.restartSession(idArg(args[0]), parseLaunchInput(args[1])),
+        );
       case 'sessions:rename':
         return this.#runtime.renameSession(idArg(args[0]), boundedString(args[1], 128, 'alias'));
       case 'sessions:close':

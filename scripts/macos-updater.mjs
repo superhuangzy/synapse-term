@@ -119,7 +119,7 @@ export default async function afterPack(context) {
   Object.assign(info, {
     CFBundleVersion: version,
     SUPublicEDKey: key,
-    SUFeedURL: 'https://github.com/422511186/synapse-term/releases/latest/download/appcast.xml',
+    SUFeedURL: 'https://github.com/superhuangzy/synapse-term/releases/latest/download/appcast.xml',
     SUEnableAutomaticChecks: false,
     SUAutomaticallyUpdate: false,
     SUAllowsAutomaticUpdates: false,

@@ -37,7 +37,7 @@ Sharing 输出从建立时刻开始记录，不回放之前的内容。对外输
 
 ## 应用更新信任
 
-更新来源固定为 `422511186/synapse-term` 的 GitHub Releases。更新 IPC 只接受来自主窗口主 frame 的受限请求、参数类型、不透明候选 ID 和一次性确认；Renderer 不能提供 URL、feed、安装路径或命令，外部 MCP 客户端也没有应用更新能力。
+更新来源固定为 `superhuangzy/synapse-term` 的 GitHub Releases。更新 IPC 只接受来自主窗口主 frame 的受限请求、参数类型、不透明候选 ID 和一次性确认；Renderer 不能提供 URL、feed、安装路径或命令，外部 MCP 客户端也没有应用更新能力。
 
 Windows 使用固定 HTTPS 来源和 SHA-512 完整性校验；摘要不能称为发布者签名。macOS 使用内置 Ed25519 公钥验证 DMG；生产私钥只存在于受保护 CI，不进入应用。Sparkle 上游归档固定版本与摘要，构建保留其许可。Ed25519 更新签名和 ad-hoc 签名都不代表 Apple Developer ID 或公证。
 

@@ -1,9 +1,13 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it } from 'vitest';
 
 import { STABLE_EXTERNAL_ERROR_CODES } from '@synapse-term/domain';
 
 import {
   MCP_TOOL_NAMES,
+  registerMcpTools,
   runMcpTool,
   serializeMcpToolError,
   validateToolInput,
@@ -38,6 +42,52 @@ describe('MCP tool contract', () => {
       'synapse_status',
     ]);
   });
+
+  it.each(['synapse_execute', 'synapse_start_interactive'])(
+    'declares and enforces expectedContextId at the SDK entry for %s',
+    async (name) => {
+      const server = new McpServer({ name: 'test-server', version: '1' });
+      const client = new Client({ name: 'test-client', version: '1' });
+      const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+      const calls: string[] = [];
+      registerMcpTools(
+        server,
+        createRuntime(async (tool) => {
+          calls.push(tool);
+          return { ok: true };
+        }),
+        'token-1',
+      );
+      try {
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        const tool = (await client.listTools()).tools.find((entry) => entry.name === name);
+        expect(tool?.inputSchema.required).toContain('expectedContextId');
+        const args = {
+          sessionId: 'session-1',
+          command: 'pwd',
+          ...(name === 'synapse_start_interactive' ? { inputGrantMode: 'one_shot' } : {}),
+        };
+        const missing = await client.callTool({ name, arguments: args });
+        expect(missing).toMatchObject({
+          isError: true,
+          content: [
+            { text: expect.stringMatching(/^EXECUTION_CONTEXT_REQUIRED:.*synapse_observe/) },
+          ],
+        });
+        expect(calls).toEqual([]);
+        const valid = await client.callTool({
+          name,
+          arguments: { ...args, expectedContextId: 'ctx' },
+        });
+        expect(valid.isError).not.toBe(true);
+        expect(calls).toEqual([name]);
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    },
+  );
 
   it('requires an observation context before execute and does not call the runtime', async () => {
     let calls = 0;

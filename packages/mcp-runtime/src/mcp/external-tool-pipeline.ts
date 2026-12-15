@@ -42,6 +42,7 @@ import { OutputCursorError, SharingOutputHistory } from './sharing-output-histor
 export interface McpToolContext {
   caller: ExternalCaller;
   mode: McpApprovalMode;
+  signal?: AbortSignal | undefined;
 }
 
 export type ApprovalDecision = 'allow_once' | 'allow_session' | 'denied';
@@ -79,7 +80,8 @@ export interface ExternalToolPipelineOptions {
   leases?: ExternalLeaseRegistry;
   probe?: ShellProbe;
   history?: SharingOutputHistory | undefined;
-  requestApproval?: ((request: ApprovalRequest) => Promise<ApprovalDecision>) | undefined;
+  requestApproval?:
+    ((request: ApprovalRequest, signal?: AbortSignal) => Promise<ApprovalDecision>) | undefined;
   /** 与本 Session 的执行器共享的活动事务账本；缺省时采纳 `executor` 的实例。 */
   ledger?: ExternalTransactionLedger | undefined;
   /** 本层记录工具响应用的输入请求账本；缺省时自建一份。 */
@@ -372,7 +374,7 @@ export class ExternalToolPipeline {
         );
       }
       if (error instanceof RangeError) {
-        return denied('COMMAND_NOT_AUDITABLE', error.message, '请调整 observe 的分页参数。');
+        return denied('POLICY_DENIED', error.message, '请调整 observe 的分页参数。');
       }
       return denied('SESSION_NOT_READY', '无法读取当前 Sharing 输出历史。', '请稍后重试。');
     }
@@ -423,10 +425,11 @@ export class ExternalToolPipeline {
 
     let executionStarted = false;
     try {
-      const environment = await this.#probe.run({
-        environmentEpoch: initial.environment.capabilityEpoch,
-      });
-      this.#ensureContext(input.expectedContextId);
+      const environment = await this.#probeForRequest(
+        initial.environment.capabilityEpoch,
+        context.signal,
+      );
+      this.#ensureContext(input.expectedContextId, context.signal);
       if (environment.mode !== 'structured') {
         throw new ExternalToolError(
           'SESSION_NOT_READY',
@@ -440,14 +443,15 @@ export class ExternalToolPipeline {
       if (shellMismatch !== undefined)
         throw new ExternalToolError('SHELL_MISMATCH', shellMismatch, '');
       const decision = await this.#policy.classify(input.command, { terminalType });
-      this.#ensureContext(input.expectedContextId);
+      this.#ensureContext(input.expectedContextId, context.signal);
       const authorization = await this.#authorizeStructured(decision, input.command, context);
-      this.#ensureContext(input.expectedContextId);
+      this.#ensureContext(input.expectedContextId, context.signal);
       if (!authorization.allowed) {
         return denied('POLICY_DENIED', '审批模式拒绝了该命令。', '请调整命令或审批模式后再试。');
       }
 
       const result = await this.#executor.execute({
+        signal: context.signal,
         command: input.command,
         expectedContextId: input.expectedContextId,
         caller: context.caller,
@@ -522,10 +526,11 @@ export class ExternalToolPipeline {
 
     let executionStarted = false;
     try {
-      const environment = await this.#probe.run({
-        environmentEpoch: initial.environment.capabilityEpoch,
-      });
-      this.#ensureContext(input.expectedContextId);
+      const environment = await this.#probeForRequest(
+        initial.environment.capabilityEpoch,
+        context.signal,
+      );
+      this.#ensureContext(input.expectedContextId, context.signal);
       if (environment.mode !== 'structured') {
         throw new ExternalToolError(
           'SESSION_NOT_READY',
@@ -539,18 +544,19 @@ export class ExternalToolPipeline {
       if (shellMismatch !== undefined)
         throw new ExternalToolError('SHELL_MISMATCH', shellMismatch, '');
       const decision = await this.#policy.classify(input.command, { terminalType });
-      this.#ensureContext(input.expectedContextId);
+      this.#ensureContext(input.expectedContextId, context.signal);
       const authorization = await this.#authorizeInteractive(
         decision,
         input.command,
         input.inputGrantMode,
         context,
       );
-      this.#ensureContext(input.expectedContextId);
+      this.#ensureContext(input.expectedContextId, context.signal);
       if (!authorization.allowed) {
         return denied('POLICY_DENIED', '审批模式拒绝了交互启动。', '请调整审批模式后再试。');
       }
       const result = await this.#interactiveExecutor.start({
+        signal: context.signal,
         command: input.command,
         expectedContextId: input.expectedContextId,
         expectedEnvironmentEpoch: environment.capabilityEpoch,
@@ -700,6 +706,7 @@ export class ExternalToolPipeline {
     }
     try {
       const result = await this.#interactiveExecutor.finish({
+        signal: context.signal,
         transactionId: input.transactionId,
         observedCursor: input.observedCursor,
         caller: context.caller,
@@ -725,6 +732,7 @@ export class ExternalToolPipeline {
             await this.#interactiveExecutor.wait({
               transactionId: input.transactionId,
               timeoutMs: input.timeoutMs,
+              signal: context.signal,
               caller: context.caller,
             }),
           ),
@@ -736,11 +744,15 @@ export class ExternalToolPipeline {
           await this.#executor.wait({
             transactionId: input.transactionId,
             timeoutMs: input.timeoutMs,
+            signal: context.signal,
             caller: context.caller,
           }),
         ),
       };
     } catch (error) {
+      if (context.signal?.aborted) {
+        return denied('POLICY_DENIED', '本次等待已取消。', '原事务不受影响，请继续观察或等待。');
+      }
       return this.#errorResult(error);
     }
   }
@@ -763,6 +775,7 @@ export class ExternalToolPipeline {
         const interrupted = await this.#interactiveExecutor.interrupt(
           input.transactionId,
           context.caller,
+          context.signal,
         );
         if (!interrupted) {
           return denied(
@@ -787,7 +800,7 @@ export class ExternalToolPipeline {
           },
         };
       } catch (error) {
-        return this.#errorResult(error);
+        return this.#interruptError(error, context.signal);
       }
     }
     if (this.#ledger.active?.kind === 'interactive') {
@@ -812,7 +825,11 @@ export class ExternalToolPipeline {
       );
     }
     try {
-      const interrupted = await this.#executor.interrupt(input.transactionId, context.caller);
+      const interrupted = await this.#executor.interrupt(
+        input.transactionId,
+        context.caller,
+        context.signal,
+      );
       if (!interrupted) {
         return denied(
           'TRANSACTION_NOT_FOUND',
@@ -836,8 +853,15 @@ export class ExternalToolPipeline {
         },
       };
     } catch (error) {
-      return this.#errorResult(error);
+      return this.#interruptError(error, context.signal);
     }
+  }
+
+  #interruptError(error: unknown, signal?: AbortSignal) {
+    if (signal?.aborted && error === signal.reason) {
+      return denied('POLICY_DENIED', '本次中断请求已取消，未发送中断。', '请继续观察原事务。');
+    }
+    return this.#errorResult(error);
   }
 
   async #performInput(
@@ -856,6 +880,7 @@ export class ExternalToolPipeline {
       }
       try {
         const result = await this.#interactiveExecutor.input({
+          signal: context.signal,
           transactionId: input.transactionId!,
           inputGrantId: input.inputGrantId!,
           inputRequestId: input.inputRequestId,
@@ -901,7 +926,7 @@ export class ExternalToolPipeline {
     }
     try {
       const authorization = await this.#authorizeFreeInput(payload, context);
-      this.#ensureContext(expectedContextId);
+      this.#ensureContext(expectedContextId, context.signal);
       if (!authorization.allowed) {
         return denied('POLICY_DENIED', '审批模式拒绝了自由输入。', '请调整审批模式后再试。');
       }
@@ -909,6 +934,7 @@ export class ExternalToolPipeline {
       const result = await this.#actor.writeExternal({
         data: payload.data,
         premise: { precondition: 'context', executionContextId: expectedContextId },
+        cancelled: () => context.signal?.aborted === true || this.#disposed,
       });
       if (!result.ok) {
         if (result.error === 'stale-execution-context') {
@@ -969,14 +995,17 @@ export class ExternalToolPipeline {
     }
     const key = commandGrantKey(command, 'structured', undefined);
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
-    return this.#askApproval({
-      sessionId: this.#actor.snapshot.id,
-      callerId: context.caller.id,
-      command,
-      risk: decision.level,
-      reasons: decision.reasons,
-      kind: 'structured',
-    });
+    return this.#askApproval(
+      {
+        sessionId: this.#actor.snapshot.id,
+        callerId: context.caller.id,
+        command,
+        risk: decision.level,
+        reasons: decision.reasons,
+        kind: 'structured',
+      },
+      context.signal,
+    );
   }
 
   async #authorizeInteractive(
@@ -988,16 +1017,19 @@ export class ExternalToolPipeline {
     if (context.mode === 'full') return { allowed: true, grantSession: false };
     const key = commandGrantKey(command, 'interactive', inputGrantMode);
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
-    return this.#askApproval({
-      sessionId: this.#actor.snapshot.id,
-      callerId: context.caller.id,
-      command,
-      risk: decision.level,
-      reasons: decision.reasons,
-      kind: 'interactive',
-      inputGrantMode,
-      inputLimits: inputGrantLimits(inputGrantMode),
-    });
+    return this.#askApproval(
+      {
+        sessionId: this.#actor.snapshot.id,
+        callerId: context.caller.id,
+        command,
+        risk: decision.level,
+        reasons: decision.reasons,
+        kind: 'interactive',
+        inputGrantMode,
+        inputLimits: inputGrantLimits(inputGrantMode),
+      },
+      context.signal,
+    );
   }
 
   async #authorizeFreeInput(
@@ -1007,21 +1039,24 @@ export class ExternalToolPipeline {
     if (context.mode === 'full') return { allowed: true, grantSession: false };
     const key = freeInputGrantKey(payload);
     if (this.#sessionGrants.has(key)) return { allowed: true, grantSession: false };
-    return this.#askApproval({
-      sessionId: this.#actor.snapshot.id,
-      callerId: context.caller.id,
-      command: '[free_input]',
-      risk: 'mutating',
-      reasons: [{ code: 'free-input-writes-to-pty' }],
-      kind: 'free_input',
-      text: payload.normalizedText,
-      keys: payload.keys,
-    });
+    return this.#askApproval(
+      {
+        sessionId: this.#actor.snapshot.id,
+        callerId: context.caller.id,
+        command: '[free_input]',
+        risk: 'mutating',
+        reasons: [{ code: 'free-input-writes-to-pty' }],
+        kind: 'free_input',
+        text: payload.normalizedText,
+        keys: payload.keys,
+      },
+      context.signal,
+    );
   }
 
-  async #askApproval(request: ApprovalRequest): Promise<AuthorizationResult> {
+  async #askApproval(request: ApprovalRequest, signal?: AbortSignal): Promise<AuthorizationResult> {
     try {
-      const response = await this.#requestApproval(request);
+      const response = await this.#requestApproval(request, signal);
       if (response === 'denied') {
         throw new ExternalToolError(
           'APPROVAL_DENIED',
@@ -1068,7 +1103,26 @@ export class ExternalToolPipeline {
     }
   }
 
-  #ensureContext(expectedContextId: ExecutionContextId): void {
+  // 调用方持有当前 Session 的独占租约，只有本次诊断在等待时才监听取消。
+  async #probeForRequest(environmentEpoch: number, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const cancel = () => this.#probe.cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await this.#probe.run({ environmentEpoch });
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  #ensureContext(expectedContextId: ExecutionContextId, signal?: AbortSignal): void {
+    if (signal?.aborted) {
+      throw new ExternalToolError(
+        'APPROVAL_DENIED',
+        '外部请求已取消，未写入用户命令或输入。',
+        '请重新观察后再决定是否提交。',
+      );
+    }
     if (this.#disposed) {
       throw new ExternalToolError(
         'SESSION_EXPIRED',

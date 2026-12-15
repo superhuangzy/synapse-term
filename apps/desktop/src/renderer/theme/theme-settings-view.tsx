@@ -13,7 +13,6 @@ import {
   buildXtermTheme,
   getCustomThemeContrastIssues,
   resetCustomCoreColors,
-  SCHEME_ANSI_PALETTES,
   SCHEME_CORE_PALETTES,
   setCustomThemeEnabled,
 } from './theme-palette.js';
@@ -292,7 +291,7 @@ export function ThemeSettingsView({
 
           <div className="theme-color-grid">
             {ANSI_TEXT_FIELDS.map((key) => {
-              const value = terminalText?.[key] ?? SCHEME_ANSI_PALETTES[scheme][key];
+              const value = preview[key];
               return (
                 <label className="theme-color-row" key={key}>
                   <span className="theme-color-label">

@@ -55,7 +55,7 @@
 ## 版本与时效
 
 - README 和长期概念文档不写“当前版本是 X.Y.Z”。
-- Release 链接使用 `https://github.com/422511186/synapse-term/releases/latest`。
+- Release 链接使用 `https://github.com/superhuangzy/synapse-term/releases/latest`。
 - 只有兼容性或迁移确实需要时，具体页面才写适用版本，并说明删除或复核条件。
 - 一次性发布准备、某台机器尚未执行的验收和分支状态属于 OpenSpec validation、Issue 或 Release checklist，不写成长期现状。
 

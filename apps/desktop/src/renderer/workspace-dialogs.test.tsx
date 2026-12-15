@@ -1,0 +1,354 @@
+// @vitest-environment jsdom
+import { SearchAddon } from '@xterm/addon-search';
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+
+import type { DesktopApi } from '../preload/preload-api.js';
+import { createMockDesktopApi } from './mock-api.js';
+
+let App: () => JSX.Element;
+
+beforeAll(async () => {
+  vi.stubGlobal('matchMedia', () => new EventTarget());
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  ({ App } = await import('./app.js'));
+}, 20_000);
+
+let root: Root;
+let api: DesktopApi;
+
+function element(selector: string): HTMLElement {
+  const node = document.querySelector<HTMLElement>(selector);
+  if (!node) throw new Error(`找不到 ${selector}`);
+  return node;
+}
+
+async function press(
+  target: EventTarget,
+  key: string,
+  options: KeyboardEventInit = {},
+): Promise<void> {
+  await act(async () => {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...options }),
+    );
+  });
+}
+
+async function compose(input: HTMLElement): Promise<void> {
+  await act(async () => {
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  });
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'Escape', 'Process']) {
+    await press(input, key, { isComposing: true });
+    expect(input.isConnected, key).toBe(true);
+  }
+  const form = input.closest('form');
+  await act(async () => {
+    form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  });
+  await press(input, 'Escape', { keyCode: 229 });
+  expect(input.isConnected).toBe(true);
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', () =>
+    Object.assign(new EventTarget(), { addListener: vi.fn(), removeListener: vi.fn() }),
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  Element.prototype.scrollIntoView = vi.fn();
+  window.history.replaceState(null, '', '/?sessions=3');
+  api = createMockDesktopApi();
+  window.synapseTerm = api;
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root.render(<App />));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  delete window.synapseTerm;
+  window.history.replaceState(null, '', '/');
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('重命名时输入法确认与取消不提交或退出，合成后提交只重命名一次', async () => {
+  const rename = vi.spyOn(api.sessions, 'rename');
+  await press(element('[role="tab"]'), 'F2');
+  const input = element('#session-rename-input');
+  await compose(input);
+  expect(rename).not.toHaveBeenCalled();
+  await act(async () => {
+    input.closest('form')?.requestSubmit();
+  });
+  expect(rename).toHaveBeenCalledExactlyOnceWith('session-1', 'session 1');
+});
+
+it('新建会话在输入法选词期间不创建或关闭，选词后才接受正常提交', async () => {
+  const create = vi.spyOn(api.sessions, 'create');
+  await press(window, 't', { ctrlKey: true });
+  const input = element('#prototype-session-name');
+  await compose(input);
+  expect(create).not.toHaveBeenCalled();
+  await act(async () => input.closest('form')?.requestSubmit());
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it('查找框在合成时保留焦点与查询，下一次独立 Enter 才翻页', async () => {
+  await press(window, 'f', { ctrlKey: true });
+  const search = element('[aria-label="搜索终端输出"]');
+  const next = vi.spyOn(SearchAddon.prototype, 'findNext');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      search,
+      '工作区',
+    );
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  next.mockClear();
+  await compose(search);
+  expect(next).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(search);
+  await press(search, 'Enter');
+  expect(next).toHaveBeenCalledOnce();
+});
+
+it('全部会话选词时不切换或关闭，独立方向键与回车只选择下一项', async () => {
+  const write = vi.spyOn(api.terminal, 'write');
+  await act(async () => element('button[aria-label="全部会话"]').click());
+  const input = element('[aria-label="搜索会话"]');
+  const initial = input.getAttribute('aria-activedescendant');
+  await compose(input);
+  expect(input.getAttribute('aria-activedescendant')).toBe(initial);
+  await press(input, 'ArrowDown');
+  const option = document.getElementById(input.getAttribute('aria-activedescendant') ?? '');
+  if (!option) throw new Error('缺少当前候选');
+  const name = option.getAttribute('aria-label');
+  await press(input, 'Enter');
+  expect(input.isConnected).toBe(false);
+  expect(element('[role="tab"][aria-selected="true"]').getAttribute('aria-label')).toBe(name);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('关闭窗格时保留确认和原布局，直到会话实际关闭才折叠', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(2);
+  let complete!: (closed: boolean) => void;
+  const result = new Promise<boolean>((resolve) => {
+    complete = resolve;
+  });
+  const close = vi.spyOn(api.sessions, 'close').mockReturnValue(result);
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  const dialog = element('[role="alertdialog"]');
+  expect(dialog.textContent).toContain('折叠');
+  const confirm = buttonWithText('[role="alertdialog"] button', '关闭终端');
+  await act(async () => confirm.click());
+  await press(dialog, 'Escape');
+  expect(dialog.isConnected).toBe(true);
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(2);
+  await act(async () => complete(true));
+  expect(close).toHaveBeenCalledOnce();
+  expect(dialog.isConnected).toBe(false);
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
+});
+
+it('先打开关闭确认再收到审批，审批超时不改变取消按钮焦点', async () => {
+  await press(window, 'w', { ctrlKey: true });
+  const cancel = buttonWithText('[role="alertdialog"] button', '取消');
+  expect(document.activeElement).toBe(cancel);
+  await act(async () => {
+    window.__synapseMockMcpApproval?.('example');
+  });
+  expect(document.activeElement).toBe(cancel);
+  await act(async () => {
+    window.__synapseMockMcpTimeout?.();
+  });
+  expect(document.activeElement).toBe(cancel);
+  await press(cancel, 'Escape');
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
+});
+
+it.each(['取消', '关闭终端'])(
+  '审批先到，另一个会话的确认框选择%s后焦点回到待决卡片',
+  async (label) => {
+    const decide = vi.spyOn(api.mcp, 'decideApproval');
+    await act(async () => {
+      window.__synapseMockMcpApproval?.('example');
+    });
+    expect(element('[aria-label="MCP 审批"]').contains(document.activeElement)).toBe(true);
+    const second = document.querySelectorAll<HTMLElement>('.session-tab-close')[1];
+    if (!second) throw new Error('缺少第二个会话的关闭操作');
+    await act(async () => second.click());
+    const dialog = element('[aria-label="操作确认"]');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await act(async () => buttonWithText('[role="alertdialog"] button', label).click());
+    expect(element('[aria-label="MCP 审批"]').contains(document.activeElement)).toBe(true);
+    expect(decide).not.toHaveBeenCalled();
+  },
+);
+
+it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再出现', async () => {
+  let complete!: (closed: boolean) => void;
+  const result = new Promise<boolean>((resolve) => {
+    complete = resolve;
+  });
+  const decide = vi.spyOn(api.mcp, 'decideApproval');
+  vi.spyOn(api.sessions, 'close').mockReturnValue(result);
+  await chooseFromMenu(1, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const dialog = element('[role="alertdialog"]');
+  await act(async () => {
+    window.__synapseMockMcpApproval?.('example');
+  });
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await act(async () => {
+    window.__synapseMockMcpTimeout?.();
+  });
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await act(async () => complete(true));
+  expect(dialog.isConnected).toBe(false);
+  expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
+  expect(decide).not.toHaveBeenCalled();
+});
+
+it('单独审批超时仅在卡片仍占用焦点时归还原焦点', async () => {
+  const original = element('.xterm-helper-textarea');
+  original.focus();
+  await act(async () => {
+    window.__synapseMockMcpApproval?.('example');
+  });
+  expect(element('.approval-card').contains(document.activeElement)).toBe(true);
+  await act(async () => {
+    window.__synapseMockMcpTimeout?.();
+  });
+  expect(document.activeElement).toBe(original);
+  await act(async () => {
+    window.__synapseMockMcpApproval?.('example');
+  });
+  const tab = element('[role="tab"]');
+  tab.focus();
+  await act(async () => {
+    window.__synapseMockMcpTimeout?.();
+  });
+  expect(document.activeElement).toBe(tab);
+});
+
+it.each([
+  ['read_only', '只读'],
+  ['managed', '托管'],
+  ['full', '完全权限'],
+] as const)(
+  '共享窗口显示%s及只读核对步骤，不自动发起操作，只有取消共享会清除徽标',
+  async (mode, label) => {
+    await api.mcp.updateSettings({
+      approvalMode: mode,
+      token: 'test-value-private',
+      enabled: true,
+    });
+    const unshare = vi.spyOn(api.mcp, 'unshareSession');
+    const settings = vi.spyOn(api.mcp, 'updateSettings');
+    const write = vi.spyOn(api.terminal, 'write');
+    await chooseFromMenu(1, '共享到 MCP');
+    const dialog = element('[aria-label="共享终端会话"]');
+    expect(dialog.textContent).toContain(`审批模式：${label}`);
+    expect(dialog.textContent).toContain('内嵌 MCP Server 可连接');
+    expect(dialog.textContent).not.toContain('test-value-private');
+    const guide = element('[aria-label="首次只读核对"]');
+    expect(guide.textContent).toMatch(
+      /共享后.*本地.*echo SYNAPSE_OK.*synapse_status.*synapse_observe.*SYNAPSE_OK/,
+    );
+    expect(guide.textContent).not.toContain('synapse_execute');
+    expect(write).not.toHaveBeenCalled();
+    expect(settings).not.toHaveBeenCalled();
+    const close = element('[aria-label="关闭共享信息窗口"]');
+    expect(dialog.textContent).toContain('保留共享');
+    await act(async () => close.click());
+    expect(unshare).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('.session-tab .session-shared-indicator')).toHaveLength(1);
+    await chooseFromMenu(1, '查看共享信息');
+    await act(async () => buttonWithText('.share-dialog-actions button', '取消共享').click());
+    expect(unshare).toHaveBeenCalledExactlyOnceWith('session-2');
+    expect(document.querySelector('.session-tab .session-shared-indicator')).toBeNull();
+  },
+);
+
+it('无法读取审批模式时仍显示已共享与未运行警告，Escape 只关信息窗口', async () => {
+  vi.spyOn(api.mcp, 'getSettings').mockRejectedValueOnce(new Error('读取失败'));
+  await chooseFromMenu(0, '共享到 MCP');
+  const dialog = element('[aria-label="共享终端会话"]');
+  expect(dialog.textContent).toContain('审批模式：未知');
+  expect(dialog.textContent).toContain('已共享');
+  expect(dialog.textContent).toContain('内嵌 MCP Server 当前未运行');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  expect(dialog.isConnected).toBe(false);
+  expect(document.querySelector('.session-tab .session-shared-indicator')).not.toBeNull();
+  expect((await api.mcp.listSharedSessions()).map((session) => session.id)).toEqual(['session-1']);
+});
+
+function buttonWithText(selector: string, text: string): HTMLElement {
+  const button = [...document.querySelectorAll<HTMLElement>(selector)].find(
+    (node) => node.textContent?.trim() === text,
+  );
+  if (!button) throw new Error(`找不到操作 ${text}`);
+  return button;
+}
+
+async function chooseFromMenu(index: number, action: string): Promise<void> {
+  const tab = document.querySelectorAll('[role="tab"]')[index];
+  if (!tab) throw new Error(`找不到标签 ${index + 1}`);
+  await press(tab, 'F10', { shiftKey: true });
+  await act(async () => buttonWithText('[role="menuitem"]', action).click());
+}
+
+it.each([
+  ['关闭当前', '关闭终端', ['session-2']],
+  ['关闭左侧所有', '关闭所选', ['session-1']],
+  ['关闭右侧所有', '关闭所选', ['session-3']],
+  ['关闭所有', '全部关闭', ['session-1', 'session-2', 'session-3']],
+] as const)('从第二个同名标签选择%s，实际关闭返回前只提交一次', async (action, label, ids) => {
+  await act(async () => {
+    await api.sessions.rename('session-2', 'session 1');
+  });
+  let complete!: () => void;
+  const result = new Promise<void>((resolve) => {
+    complete = resolve;
+  });
+  const close = vi.spyOn(api.sessions, 'close').mockImplementation(async (id) => {
+    await result;
+    if (action === '关闭所有' && id === 'session-2') throw new Error('关闭超时');
+    return true;
+  });
+  await chooseFromMenu(1, action);
+  const dialog = element('[role="alertdialog"]');
+  if (action !== '关闭所有') expect(dialog.textContent).toContain('第 2 个标签');
+  const confirm = buttonWithText('[role="alertdialog"] button', label);
+  await act(async () => confirm.click());
+  expect(dialog.isConnected).toBe(true);
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  await act(async () => confirm.click());
+  await press(dialog, 'Enter');
+  await press(dialog, 'Escape');
+  expect(dialog.isConnected).toBe(true);
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await act(async () => complete());
+  expect(close.mock.calls.map(([id]) => id)).toEqual(ids);
+  expect(dialog.isConnected).toBe(false);
+  if (action === '关闭所有') {
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(element('[role="alertdialog"]').textContent).toContain('关闭超时');
+  }
+});

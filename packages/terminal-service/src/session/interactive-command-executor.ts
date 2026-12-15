@@ -59,6 +59,7 @@ export interface InteractiveInputPayload {
 
 export interface StartInteractiveInput {
   command: string;
+  signal?: AbortSignal | undefined;
   expectedContextId: ExecutionContextId;
   expectedEnvironmentEpoch?: number | undefined;
   inputGrantMode: InputGrantMode;
@@ -70,6 +71,7 @@ export interface StartInteractiveInput {
 }
 
 export interface InteractiveInputRequest {
+  signal?: AbortSignal | undefined;
   transactionId: TransactionId;
   inputGrantId: InputGrantId;
   inputRequestId: InputRequestId;
@@ -79,12 +81,14 @@ export interface InteractiveInputRequest {
 }
 
 export interface FinishInteractiveInput {
+  signal?: AbortSignal | undefined;
   transactionId: TransactionId;
   observedCursor: OutputCursor;
   caller?: ExternalCaller | undefined;
 }
 
 export interface InteractiveWaitInput {
+  signal?: AbortSignal | undefined;
   transactionId: TransactionId;
   timeoutMs?: number | undefined;
   /** 发起等待的调用方；提供时只能等待自己发起的事务。 */
@@ -358,8 +362,9 @@ export class InteractiveCommandExecutor {
       run.finishPromise = deferred.promise;
       run.finishResolve = deferred.resolve;
       run.finishReject = deferred.reject;
-      void this.#sendFinish(run).catch((error: unknown) => {
-        void this.#settle(run, {
+      // 在队列内等到发送结果确定，再让后续请求判断是否仍处于终结阶段。
+      await this.#sendFinish(run, input.signal).catch((error: unknown) => {
+        return this.#settle(run, {
           status: 'unknown',
           reason: error instanceof Error ? error.message : String(error),
         });
@@ -375,8 +380,21 @@ export class InteractiveCommandExecutor {
     if (active?.transaction.id === input.transactionId) {
       if (active.phase === 'settled') return this.#snapshotResult(active);
       if (timeoutMs === 0) return this.#snapshotResult(active, true);
-      return new Promise((resolve) => {
-        const waiter: PendingWaiter = { resolve };
+      const { signal } = input;
+      signal?.throwIfAborted();
+      return new Promise((resolve, reject) => {
+        const waiter: PendingWaiter = {
+          resolve: (result) => {
+            signal?.removeEventListener('abort', cancel);
+            resolve(result);
+          },
+        };
+        const cancel = () => {
+          if (!active.waiters.delete(waiter)) return;
+          clearTimeout(waiter.timer);
+          reject(signal?.reason);
+        };
+        signal?.addEventListener('abort', cancel, { once: true });
         waiter.timer = setTimeout(() => {
           if (!active.waiters.delete(waiter)) return;
           waiter.resolve(this.#snapshotResult(active, true));
@@ -398,7 +416,11 @@ export class InteractiveCommandExecutor {
     return structuredClone(this.#history.get(transactionId));
   }
 
-  async interrupt(transactionId: TransactionId, caller?: ExternalCaller): Promise<boolean> {
+  async interrupt(
+    transactionId: TransactionId,
+    caller?: ExternalCaller,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     return this.#enqueue(async () => {
       const run = this.#active;
       if (run === undefined || run.transaction.id !== transactionId) return false;
@@ -423,7 +445,7 @@ export class InteractiveCommandExecutor {
       }
       run.phase = 'interrupting';
       try {
-        await this.#actor.interrupt();
+        await this.#actor.interrupt(signal);
         if (
           run.environmentInvalidated ||
           this.#actor.snapshot.pty !== 'running' ||
@@ -440,6 +462,10 @@ export class InteractiveCommandExecutor {
           });
         }
       } catch (error) {
+        if (signal?.aborted && error === signal.reason) {
+          run.phase = 'running';
+          throw error;
+        }
         await this.#settle(run, {
           status: 'unknown',
           reason: error instanceof Error ? error.message : String(error),
@@ -594,7 +620,7 @@ export class InteractiveCommandExecutor {
         environmentEpoch: run.environmentEpoch,
         executionContextId: run.executionContextIdBeforeStart,
       },
-      cancelled: () => this.#disposed || run.phase === 'settled',
+      cancelled: () => this.#disposed || run.phase === 'settled' || input.signal?.aborted === true,
     });
     if (!write.ok) {
       if (write.error === 'write-unknown') {
@@ -735,17 +761,40 @@ export class InteractiveCommandExecutor {
     };
     this.#inputLedger.register(caller, request.inputRequestId, record);
     void record.promise.catch(() => undefined);
-    run.grant.callsUsed += 1;
-    run.grant.bytesUsed += request.payload.payloadBytes;
-    run.grant.lastInputAt = Date.now();
-    this.#armIdleTimer(run);
 
     const write = await this.#actor.writeExternal({
       data: request.payload.data,
       premise: { precondition: 'environment' },
-      cancelled: () => this.#disposed || run.phase !== 'running' || run.environmentInvalidated,
+      cancelled: () =>
+        this.#disposed ||
+        run.phase !== 'running' ||
+        run.environmentInvalidated ||
+        request.signal?.aborted === true,
     });
+    // 输入在执行器内串行处理。只在实际发起写入后扣减配额，排队时取消不延长空闲期限。
+    if (write.ok || write.error === 'write-unknown') {
+      run.grant.callsUsed += 1;
+      run.grant.bytesUsed += request.payload.payloadBytes;
+      run.grant.lastInputAt = Date.now();
+      this.#armIdleTimer(run);
+    }
     if (!write.ok) {
+      if (
+        write.error === 'external-write-cancelled' &&
+        request.signal?.aborted &&
+        !this.#disposed &&
+        run.phase === 'running' &&
+        !run.environmentInvalidated
+      ) {
+        const error = new InteractiveCommandExecutorError(
+          'POLICY_DENIED',
+          'input request was cancelled before the PTY write',
+          '本次请求已取消，未消耗输入授权。请重新观察后再决定是否提交新的输入。',
+        );
+        record.error = error;
+        deferred.reject(error);
+        throw error;
+      }
       const error = inputWriteError(write.error, run.environmentInvalidated);
       record.error = error;
       deferred.reject(error);
@@ -778,7 +827,7 @@ export class InteractiveCommandExecutor {
     return result;
   }
 
-  async #sendFinish(run: ActiveRun): Promise<void> {
+  async #sendFinish(run: ActiveRun, signal?: AbortSignal): Promise<void> {
     const nonce = this.#options.nonceFactory();
     run.finishNonce = nonce;
     run.finishEchoPattern = run.driver.buildCompletionEchoPattern(nonce);
@@ -790,9 +839,32 @@ export class InteractiveCommandExecutor {
         this.#disposed ||
         run.phase !== 'finishing' ||
         run.environmentInvalidated ||
+        signal?.aborted === true ||
         this.#actor.snapshot.environment.verificationStatus !== 'verified',
     });
     if (!write.ok) {
+      if (
+        write.error === 'external-write-cancelled' &&
+        signal?.aborted &&
+        !this.#disposed &&
+        !run.environmentInvalidated
+      ) {
+        await this.#actor.releaseInputEcho(run.finishEchoPattern);
+        run.phase = 'running';
+        run.finishNonce = undefined;
+        run.finishEchoPattern = undefined;
+        run.finishReject?.(
+          new InteractiveCommandExecutorError(
+            'POLICY_DENIED',
+            'finish request was cancelled before the PTY write',
+            '本次终结请求已取消，未发送终结 Probe。请继续观察原事务。',
+          ),
+        );
+        run.finishResolve = undefined;
+        run.finishReject = undefined;
+        run.finishPromise = undefined;
+        return;
+      }
       if (write.error === 'write-unknown') run.environmentInvalidated = true;
       await this.#settle(run, {
         status: 'unknown',

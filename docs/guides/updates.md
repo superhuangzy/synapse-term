@@ -2,9 +2,11 @@
 
 ## 获取更新
 
-正式安装包会从固定的 [GitHub Releases](https://github.com/422511186/synapse-term/releases) 检查稳定版本。开发模式不联网更新；预发布、草稿和缺少当前平台完整资产的发布不会被应用接受。
+正式安装包会从固定的 [GitHub Releases](https://github.com/superhuangzy/synapse-term/releases) 检查稳定版本。开发模式不联网更新；预发布、草稿和缺少当前平台完整资产的发布不会被应用接受。
 
 你可以在通用设置中开启或关闭自动检查，也可以手动检查。发现更新不会立即安装：应用会先下载并校验固定的更新候选，再等待你的明确安装确认。
+
+如果「检查更新」或「重试检查」显示剩余等待时间，等倒计时结束再试。详见[检查更新暂不可用](troubleshooting.md)。
 
 ## 安装会发生什么
 
@@ -25,6 +27,6 @@ Session 不会在更新后恢复。普通退出、关闭窗口或仅完成下载
 - macOS 使用项目更新签名校验来源，但当前没有 Apple Developer ID 与公证；系统仍可能显示 Gatekeeper 或目录权限提示。
 - 更新器不会自动移除 quarantine 或绕过系统授权。
 
-安装失败时，以重启后显示的实际版本为准；不要把 Session 已结束描述为已恢复。需要手动安装时回到 [Releases](https://github.com/422511186/synapse-term/releases) 下载完整安装包。
+安装失败时，以重启后显示的实际版本为准；不要把 Session 已结束描述为已恢复。需要手动安装时回到 [Releases](https://github.com/superhuangzy/synapse-term/releases) 下载完整安装包。
 
 维护者的密钥、资产和验收流程见[应用更新维护](../maintainers/application-updates.md)。

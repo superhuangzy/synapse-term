@@ -4,6 +4,8 @@ import type { JSX, RefObject } from 'react';
 import type { McpExecutionEvent, SessionSummary } from '../../preload/preload-api.js';
 import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
 import { SessionTabList } from '../sessions/session-tab-list.js';
+import type { LayoutNode, PaneDirection } from './layout/pane-tree.js';
+import { getShortcutLabel } from './shortcuts.js';
 import { SessionStripOverlays } from './workspace-overlays.js';
 import type { CloseRangeDirection, ContextMenuState } from './types.js';
 
@@ -18,6 +20,8 @@ export function WorkspaceHeader({
   executions,
   hasUpdate,
   isAllSessionsOpen,
+  isMac,
+  layout,
   menuRef,
   onCloseAllFromPopover,
   onCloseAllRequest,
@@ -34,11 +38,13 @@ export function WorkspaceHeader({
   onSelectSession,
   onSessionQueryChange,
   onShareFromContextMenu,
+  onShowSessionAlongside,
   onToggleAllSessions,
   onUnshareSession,
   sessionQuery,
   sessions,
   sharedSessionIds,
+  unseenSessionIds,
 }: {
   activeSession: SessionSummary | undefined;
   activeSessionId: string;
@@ -46,6 +52,8 @@ export function WorkspaceHeader({
   executions: Map<string, McpExecutionEvent>;
   hasUpdate: boolean;
   isAllSessionsOpen: boolean;
+  isMac: boolean;
+  layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
   onCloseAllRequest: () => void;
@@ -62,11 +70,13 @@ export function WorkspaceHeader({
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
   onSessionQueryChange: (query: string) => void;
   onShareFromContextMenu: () => Promise<void>;
+  onShowSessionAlongside: (sessionId: string, direction: PaneDirection) => void;
   onToggleAllSessions: () => void;
   onUnshareSession: (sessionId: string) => Promise<void>;
   sessionQuery: string;
   sessions: SessionSummary[];
   sharedSessionIds: Set<string>;
+  unseenSessionIds: ReadonlySet<string>;
 }): JSX.Element {
   return (
     <header className="prototype-header flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
@@ -95,13 +105,14 @@ export function WorkspaceHeader({
           onRename={onRequestRename}
           onSelect={onSelectSession}
           sessions={sessions}
+          unseenSessionIds={unseenSessionIds}
         />
         <div className="session-tab-tools flex shrink-0 items-center" role="group">
           <button
             aria-label="新建终端会话"
             className="session-tab-tool"
             onClick={onOpenNewSession}
-            title="新建终端会话 (Ctrl+T)"
+            title={`新建终端会话 (${getShortcutLabel('newSession', isMac)})`}
             type="button"
           >
             <Plus size={16} />
@@ -111,7 +122,7 @@ export function WorkspaceHeader({
             aria-label="全部会话"
             className="session-tab-tool session-tab-tool-wide"
             onClick={onToggleAllSessions}
-            title="全部会话"
+            title={`全部会话 (${getShortcutLabel('allSessions', isMac)})`}
             type="button"
           >
             <List aria-hidden="true" size={15} />
@@ -145,6 +156,7 @@ export function WorkspaceHeader({
           activeSessionId={activeSessionId}
           contextMenu={contextMenu}
           isAllSessionsOpen={isAllSessionsOpen}
+          layout={layout}
           menuRef={menuRef}
           onCloseAllFromPopover={onCloseAllFromPopover}
           onCloseAllRequest={onCloseAllRequest}
@@ -157,10 +169,12 @@ export function WorkspaceHeader({
           onSelectSession={onSelectSession}
           onSessionQueryChange={onSessionQueryChange}
           onShareFromContextMenu={onShareFromContextMenu}
+          onShowSessionAlongside={onShowSessionAlongside}
           onUnshareSession={onUnshareSession}
           sessionQuery={sessionQuery}
           sessions={sessions}
           sharedSessionIds={sharedSessionIds}
+          unseenSessionIds={unseenSessionIds}
         />
       </div>
 

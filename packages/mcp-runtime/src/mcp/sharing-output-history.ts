@@ -59,6 +59,9 @@ export class SharingOutputHistory {
   readonly #sanitizer = new TerminalTextSanitizer();
   #text = '';
   #cursor = 0;
+  #earliestPosition = 0;
+  // 只记录保留窗口内的重绘断点。两端对应同一个文本偏移，区间内部的位置已被改写。
+  #redraws: Array<{ before: number; after: number }> = [];
   #redacted = false;
   #disposed = false;
 
@@ -93,16 +96,12 @@ export class SharingOutputHistory {
     return this.#encodeCursor(this.#earliestPosition);
   }
 
-  get #earliestPosition(): number {
-    return this.#cursor - Buffer.byteLength(this.#text, 'utf8');
-  }
-
   append(data: string): void {
     if (this.#disposed || data.length === 0) return;
     const clean = this.#sanitizer.pushWithEdits(data);
-    for (let index = 0; index < clean.backspaces; index += 1) {
-      if (!this.#redactor.backspace()) this.#removePreviousVisibleCharacters(1);
-    }
+    let remaining = clean.backspaces;
+    while (remaining > 0 && this.#redactor.backspace()) remaining--;
+    if (remaining > 0) this.#removePreviousVisibleCharacters(remaining);
     if (clean.text.length === 0) return;
     const redacted = this.#redactor.push(clean.text);
     this.#redacted ||= redacted.redacted;
@@ -141,20 +140,25 @@ export class SharingOutputHistory {
 
     if (input.tail === true) {
       const output = takeFromEnd(this.#text, maxBytes);
+      ensureCharacterFits(this.#text, output);
       return this.#page(output, this.#cursor, false, false);
     }
 
-    const startCursor = Math.max(earliestPosition, Math.min(requestedPosition, this.#cursor));
-    const offset = startCursor - earliestPosition;
+    const offset = this.#byteOffset(Math.max(earliestPosition, requestedPosition));
     const available = sliceByBytes(this.#text, offset);
     const output = takeFromStart(available, maxBytes);
-    const nextCursor = startCursor + Buffer.byteLength(output, 'utf8');
-    return this.#page(output, nextCursor, nextCursor < this.#cursor, historyTruncated);
+    ensureCharacterFits(available, output);
+    const hasMore = output.length < available.length;
+    const nextCursor = hasMore
+      ? this.#positionAt(offset + Buffer.byteLength(output, 'utf8'))
+      : this.#cursor;
+    return this.#page(output, nextCursor, hasMore, historyTruncated);
   }
 
   /** 验证 finish 使用的游标属于当前 Sharing，且不早于指定输入边界。 */
   assertCursorAtOrAfter(cursor: OutputCursor, minimumCursor?: OutputCursor): void {
     const position = this.#decodeCursor(cursor);
+    this.#byteOffset(position);
     if (minimumCursor === undefined) return;
     const minimumPosition = this.#decodeCursor(minimumCursor);
     if (position < minimumPosition) {
@@ -167,23 +171,59 @@ export class SharingOutputHistory {
     this.flush();
     this.#disposed = true;
     this.#text = '';
+    this.#redraws = [];
+    this.#earliestPosition = this.#cursor;
+  }
+
+  #byteOffset(position: number): number {
+    let offset = position - this.#earliestPosition;
+    for (const { before, after } of this.#redraws) {
+      if (position <= before) break;
+      if (position < after) {
+        throw new OutputCursorError('该位置的输出已重绘，请重新观察当前 Session。');
+      }
+      offset -= after - before;
+    }
+    return offset;
+  }
+
+  #positionAt(byteOffset: number): number {
+    let position = this.#earliestPosition + byteOffset;
+    for (const { before, after } of this.#redraws) {
+      if (position <= before) break;
+      position += after - before;
+    }
+    return position;
   }
 
   #appendRedacted(data: string): void {
     if (data.length === 0) return;
     this.#cursor += Buffer.byteLength(data, 'utf8');
     this.#text += data;
-    if (Buffer.byteLength(this.#text, 'utf8') > this.#maxBytes) {
+    const byteLength = Buffer.byteLength(this.#text, 'utf8');
+    if (byteLength > this.#maxBytes) {
       this.#text = takeFromEnd(this.#text, this.#maxBytes);
+      this.#earliestPosition = this.#positionAt(byteLength - Buffer.byteLength(this.#text, 'utf8'));
+      this.#redraws = this.#redraws.filter(({ before }) => before >= this.#earliestPosition);
     }
   }
 
   #removePreviousVisibleCharacters(count: number): void {
+    const characters = [...this.#text];
+    let end = this.#text.length;
     for (let index = 0; index < count; index += 1) {
-      const previous = lastCharacter(this.#text);
-      if (previous === undefined || previous === '\r' || previous === '\n') return;
-      this.#text = this.#text.slice(0, -previous.length);
+      const previous = characters.pop();
+      if (previous === undefined || previous === '\r' || previous === '\n') break;
+      end -= previous.length;
     }
+    if (end === this.#text.length) return;
+    this.#text = this.#text.slice(0, end);
+    const before = this.#positionAt(Buffer.byteLength(this.#text, 'utf8'));
+    while (this.#redraws.length > 0 && this.#redraws.at(-1)!.before >= before) {
+      this.#redraws.pop();
+    }
+    // 即使只有删除也分配新位置，防止旧尾部的游标指向新输出。
+    this.#redraws.push({ before, after: ++this.#cursor });
   }
 
   #page(
@@ -267,6 +307,14 @@ export class SharingOutputHistory {
   }
 }
 
+function ensureCharacterFits(available: string, output: string): void {
+  if (available.length > 0 && output.length === 0) {
+    throw new RangeError(
+      '分页字节数不足以容纳一个完整的 UTF-8 字符，请调大 maxBytes（建议至少 4 字节）。',
+    );
+  }
+}
+
 function positiveSafeInteger(value: number, name: string): number {
   if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`${name} must be positive`);
   return value;
@@ -275,10 +323,6 @@ function positiveSafeInteger(value: number, name: string): number {
 function requireNonEmpty(value: string, name: string): string {
   if (value.length === 0) throw new RangeError(`${name} must not be empty`);
   return value;
-}
-
-function lastCharacter(value: string): string | undefined {
-  return [...value].at(-1);
 }
 
 function takeFromStart(value: string, maxBytes: number): string {

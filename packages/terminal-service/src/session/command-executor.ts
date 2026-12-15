@@ -58,6 +58,7 @@ export interface CommandExecutionResult {
 
 export interface ExecuteCommandInput {
   command: string;
+  signal?: AbortSignal | undefined;
   risk?: CommandRisk | undefined;
   riskEvidence?: CommandRiskEvidence | undefined;
   observationWindowMs?: number | undefined;
@@ -67,6 +68,7 @@ export interface ExecuteCommandInput {
 }
 
 export interface WaitCommandInput {
+  signal?: AbortSignal | undefined;
   transactionId: string;
   timeoutMs?: number | undefined;
   /** 发起等待的调用方；提供时只能等待自己发起的事务。 */
@@ -339,7 +341,7 @@ export class CommandExecutor {
     run.finishing = false;
     run.settled = false;
     this.#active = run;
-    void this.#dispatch(run);
+    void this.#dispatch(run, input.signal);
     return initialPromise;
   }
 
@@ -350,8 +352,21 @@ export class CommandExecutor {
     if (active !== undefined && active.transaction.id === input.transactionId) {
       if (active.settled) return this.#result(active);
       if (timeoutMs === 0) return this.#result(active, true);
-      return new Promise((resolve) => {
-        const waiter: PendingWaiter = { resolve };
+      const { signal } = input;
+      signal?.throwIfAborted();
+      return new Promise((resolve, reject) => {
+        const waiter: PendingWaiter = {
+          resolve: (result) => {
+            signal?.removeEventListener('abort', cancel);
+            resolve(result);
+          },
+        };
+        const cancel = () => {
+          if (!active.waiters.delete(waiter)) return;
+          clearTimeout(waiter.timer);
+          reject(signal?.reason);
+        };
+        signal?.addEventListener('abort', cancel, { once: true });
         waiter.timer = setTimeout(() => {
           if (!active.waiters.delete(waiter)) return;
           waiter.resolve(this.#result(active, true));
@@ -377,7 +392,11 @@ export class CommandExecutor {
     return structuredClone(this.#history.get(transactionId));
   }
 
-  async interrupt(transactionId: string, caller?: ExternalCaller): Promise<boolean> {
+  async interrupt(
+    transactionId: string,
+    caller?: ExternalCaller,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     if (!this.#isOwner(transactionId, caller)) return false;
     const active = this.#active;
     if (active === undefined || active.transaction.id !== transactionId || active.settled) {
@@ -386,8 +405,9 @@ export class CommandExecutor {
     if (!active.sent) return false;
     if (active.completionExitCode === undefined) {
       try {
-        await this.#actor.interrupt();
+        await this.#actor.interrupt(signal);
       } catch (error) {
+        if (signal?.aborted && error === signal.reason) throw error;
         this.#finish(active, {
           status: 'unknown',
           reason: error instanceof Error ? error.message : String(error),
@@ -459,7 +479,7 @@ export class CommandExecutor {
     );
   }
 
-  async #dispatch(run: ActiveRun): Promise<void> {
+  async #dispatch(run: ActiveRun, signal?: AbortSignal): Promise<void> {
     if (run.settled) return;
     try {
       this.#actor.suppressInputEcho(run.dispatch.echoPattern);
@@ -471,7 +491,7 @@ export class CommandExecutor {
           environmentEpoch: run.environmentEpoch,
           executionContextId: run.executionContextId,
         },
-        cancelled: () => run.settled,
+        cancelled: () => run.settled || signal?.aborted === true,
       });
       if (run.settled) return;
       if (!write.ok) {

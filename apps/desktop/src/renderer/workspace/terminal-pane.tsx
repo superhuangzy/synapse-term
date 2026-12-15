@@ -18,6 +18,7 @@ import {
   type TerminalSearchCommand,
   type TerminalSearchResults,
 } from '../terminal/terminal-view.js';
+import { isImeKey } from './ime.js';
 import type { ViewMode } from './types.js';
 
 const EMPTY_OUTPUT_EVENTS: readonly TerminalOutputEvent[] = [];
@@ -203,6 +204,7 @@ export function TerminalPane({
                 aria-label="搜索终端输出"
                 onChange={(event) => onSearchQueryChange(event.target.value)}
                 onKeyDown={(event) => {
+                  if (isImeKey(event.nativeEvent)) return;
                   if (event.key === 'Enter') {
                     event.preventDefault();
                     onSearchStep(event.shiftKey ? 'prev' : 'next');

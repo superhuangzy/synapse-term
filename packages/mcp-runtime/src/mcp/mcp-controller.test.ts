@@ -2,14 +2,21 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createFakeTerminalBackend } from '@synapse-term/test-kit';
 import { SessionActor } from '@synapse-term/terminal-service';
 
 import { ApprovalQueue } from './approval-queue.js';
+import { EmbeddedMcpServer } from './embedded-mcp-server.js';
 import { McpController, type McpSessionSource } from './mcp-controller.js';
 import { generateMcpToken } from './mcp-settings.js';
+import { registerMcpTools } from './mcp-tools.js';
 
 function createSource() {
   const actors = new Map<string, SessionActor>();
@@ -29,7 +36,14 @@ function createSource() {
       const actor = new SessionActor(id, backend, { title: id, terminalType: 'bash' });
       await actor.markPtyRunning();
       actors.set(id, actor);
-      return { actor, backend, remove: () => listeners.forEach((listener) => listener(id)) };
+      return {
+        actor,
+        backend,
+        remove: () => {
+          actors.delete(id);
+          listeners.forEach((listener) => listener(id));
+        },
+      };
     },
   };
 }
@@ -121,6 +135,21 @@ describe('McpController', () => {
     await expect(
       harness.controller.callTool('synapse_status', { sessionId: 'session-1' }),
     ).resolves.toMatchObject({ status: 'expired', guidance: '请在桌面端重新共享会话 ID。' });
+  });
+
+  it('does not publish a Sharing if its Session closes while subscribing', async () => {
+    const { controller, sessions } = await createController();
+    const session = await sessions.add('closing');
+    try {
+      const sharing = controller.share('closing');
+      session.remove();
+      await expect(sharing).rejects.toThrow(/^SESSION_EXPIRED:/);
+      expect(controller.listShared()).toEqual([]);
+      expect(session.actor.snapshot.pty).toBe('running');
+    } finally {
+      await controller.unshareAll();
+      session.actor.dispose();
+    }
   });
 
   it('cleans pipelines when the terminal source reports removal', async () => {
@@ -628,6 +657,216 @@ describe('McpController', () => {
       ),
     ).rejects.toThrow(/^TRANSACTION_NOT_FOUND:/);
     session.actor.dispose();
+  });
+
+  it('cleans up two independent HTTP callers by their respective connection ids', async () => {
+    const { controller, sessions, queue } = await createController(true);
+    const a = await sessions.add('first');
+    const b = await sessions.add('second');
+    const closed: string[] = [];
+    const server = new EmbeddedMcpServer({
+      getSettings: () => controller.getSettingsSnapshot(),
+      callTool: (name, input, _token, callerId, signal) =>
+        controller.callTool(name, input, callerId, signal),
+      onCallerClosed: (id) => {
+        closed.push(id);
+        void controller.releaseCaller(id);
+      },
+    });
+    await server.start(0);
+    const connect = async (name: string) => {
+      const client = new Client({ name, version: '1' });
+      const transport = new StreamableHTTPClientTransport(
+        new URL(server.status.connectionString!),
+        {
+          requestInit: {
+            headers: { authorization: `Bearer ${controller.getSettingsSnapshot().token}` },
+          },
+        },
+      );
+      // SDK 的 sessionId 在初始化前为 undefined，Transport 将其声明为可选属性。
+      await client.connect(transport as Transport);
+      return { client, transport, id: transport.sessionId };
+    };
+    const first = await connect('first-client');
+    const second = await connect('second-client');
+    const run = (client: Client, actor: SessionActor) =>
+      client.callTool({
+        name: 'synapse_execute',
+        arguments: {
+          sessionId: actor.snapshot.id,
+          command: 'deploy-production.sh',
+          expectedContextId: actor.snapshot.executionContextId,
+          observationWindowMs: 1,
+        },
+      });
+    try {
+      for (const { actor } of [a, b]) {
+        await actor.verifyEnvironment('posix', 'unix');
+        await controller.share(actor.snapshot.id);
+      }
+      expect(first.id).toBeTypeOf('string');
+      expect(second.id).toBeTypeOf('string');
+      expect(first.id).not.toBe(second.id);
+      const firstRequest = run(first.client, a.actor).catch(() => undefined);
+      await vi.waitFor(() => expect(queue.current?.callerId).toBe(first.id));
+      const staleId = queue.current!.id;
+      const secondRequest = run(second.client, b.actor);
+      await vi.waitFor(() => expect(queue.current?.pendingCount).toBe(1));
+      await first.transport.terminateSession();
+      await first.client.close();
+      await firstRequest;
+      await vi.waitFor(() => expect(queue.current?.callerId).toBe(second.id));
+      expect(closed).toEqual([first.id]);
+      expect(controller.decideApproval(staleId, 'allow_once')).toBe(false);
+      expect(controller.decideApproval(queue.current!.id, 'allow_once')).toBe(true);
+      expect((await secondRequest).isError).not.toBe(true);
+      expect(a.backend.writes).toHaveLength(0);
+      expect(b.backend.writes).toHaveLength(1);
+      await second.transport.terminateSession();
+      await vi.waitFor(() => expect(closed).toEqual([first.id, second.id]));
+    } finally {
+      queue.cancelAll();
+      await Promise.all([first.client.close(), second.client.close()]);
+      await server.stop();
+      await controller.unshareAll();
+      a.actor.dispose();
+      b.actor.dispose();
+    }
+  });
+
+  it('withdraws only the cancelled SDK request and advances the approval queue', async () => {
+    const { controller, sessions, queue } = await createController(true);
+    const first = await sessions.add('first');
+    const second = await sessions.add('second');
+    const server = new McpServer({ name: 'test-server', version: '1' });
+    const client = new Client({ name: 'test-client', version: '1' });
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    registerMcpTools(
+      server,
+      {
+        getSettings: () => controller.getSettingsSnapshot(),
+        callTool: (name, input, _token, callerId, signal) =>
+          controller.callTool(name, input, callerId, signal),
+      },
+      controller.getSettingsSnapshot().token!,
+    );
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      for (const { actor } of [first, second]) {
+        await actor.verifyEnvironment('posix', 'unix');
+        await controller.share(actor.snapshot.id);
+      }
+      const run = (actor: SessionActor, signal?: AbortSignal) =>
+        client.callTool(
+          {
+            name: 'synapse_execute',
+            arguments: {
+              sessionId: actor.snapshot.id,
+              command: 'deploy-production.sh',
+              expectedContextId: actor.snapshot.executionContextId,
+              observationWindowMs: 1,
+            },
+          },
+          undefined,
+          signal ? { signal } : {},
+        );
+      const cancel = new AbortController();
+      const pending = run(first.actor, cancel.signal);
+      await vi.waitFor(() => expect(queue.current?.sessionId).toBe('first'));
+      const oldId = queue.current!.id;
+      const other = run(second.actor);
+      await vi.waitFor(() => expect(queue.current?.pendingCount).toBe(1));
+      cancel.abort();
+      await expect(pending).rejects.toThrow();
+      await vi.waitFor(() => expect(queue.current?.sessionId).toBe('second'));
+      expect(controller.decideApproval(oldId, 'allow_once')).toBe(false);
+      expect(controller.decideApproval(queue.current!.id, 'allow_once')).toBe(true);
+      expect((await other).isError).not.toBe(true);
+      expect(first.backend.writes).toEqual([]);
+      expect(second.backend.writes).toHaveLength(1);
+      const retry = run(first.actor);
+      await vi.waitFor(() => expect(queue.current?.sessionId).toBe('first'));
+      controller.decideApproval(queue.current!.id, 'denied');
+      expect((await retry).isError).toBe(true);
+    } finally {
+      queue.cancelAll();
+      await controller.unshareAll();
+      await client.close();
+      await server.close();
+      first.actor.dispose();
+      second.actor.dispose();
+    }
+  });
+
+  it.each(['synapse_execute', 'synapse_start_interactive', 'synapse_input'])(
+    'checks cancellation after approving %s before dispatch',
+    async (name) => {
+      const { controller, sessions, queue } = await createController();
+      const { actor, backend } = await sessions.add('approved');
+      try {
+        await actor.verifyEnvironment('posix', 'unix');
+        await controller.share('approved');
+        const expectedContextId = actor.snapshot.executionContextId;
+        const cancel = new AbortController();
+        const pending = controller.callTool(
+          name,
+          {
+            sessionId: 'approved',
+            expectedContextId,
+            ...(name === 'synapse_input'
+              ? { inputRequestId: 'input', text: 'x' }
+              : name === 'synapse_execute'
+                ? { command: 'deploy-production.sh', observationWindowMs: 1 }
+                : { command: 'bash -i', inputGrantMode: 'one_shot' }),
+          },
+          'connection',
+          cancel.signal,
+        );
+        await vi.waitFor(() => expect(queue.current?.sessionId).toBe('approved'));
+        expect(controller.decideApproval(queue.current!.id, 'allow_session')).toBe(true);
+        cancel.abort();
+        await expect(pending).rejects.toThrow(/取消/);
+        expect(backend.writes).toHaveLength(0);
+        expect(actor.snapshot.executionContextId).toBe(expectedContextId);
+      } finally {
+        await controller.unshareAll();
+        actor.dispose();
+      }
+    },
+  );
+
+  it('releases the current Probe and lease when its request is cancelled', async () => {
+    const { controller, sessions, queue } = await createController();
+    const { actor, backend } = await sessions.add('probing');
+    try {
+      await controller.share('probing');
+      const input = {
+        sessionId: 'probing',
+        command: 'pwd',
+        expectedContextId: actor.snapshot.executionContextId,
+      };
+      const abort = new AbortController();
+      const result = controller.callTool('synapse_execute', input, 'connection', abort.signal);
+      const outcome = vi.fn();
+      void result.then(outcome, outcome);
+      await vi.waitFor(() => expect(backend.writes).toHaveLength(1));
+      abort.abort();
+      await vi.waitFor(() => expect(outcome).toHaveBeenCalledOnce());
+      await expect(result).rejects.toThrow(/取消/);
+      expect(queue.current).toBeUndefined();
+      expect(backend.writes).toHaveLength(1);
+      const next = new AbortController();
+      const retry = controller.callTool('synapse_execute', input, 'connection', next.signal);
+      const rejected = expect(retry).rejects.toThrow(/取消/);
+      await vi.waitFor(() => expect(backend.writes).toHaveLength(2));
+      next.abort();
+      await rejected;
+    } finally {
+      await controller.unshareAll();
+      actor.dispose();
+    }
   });
 
   it('cancels a pending approval when its MCP connection closes', async () => {

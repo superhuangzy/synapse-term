@@ -27,7 +27,7 @@ Electron Main（Composition Root）
 | Preload | 暴露白名单限制的 `window.synapseTerm` API | 任意 IPC 转发、文件系统和网络 |
 | Electron Main | 创建 runtime、BrowserWindow、IPC adapter、事件广播和退出清理 | Renderer 业务状态、远程主机与凭据模型 |
 
-Renderer 崩溃或窗口关闭不会直接终止活动 Session；显式退出应用时 Main 终止全部 Session。Session 不跨应用重启存活。
+Renderer 崩溃或关闭最后一个窗口时，Main 保留启动中、运行中和创建或重启尚未结算的 Session。Windows 托盘、二次启动与 macOS 激活可唤起窗口，Windows 托盘不可用时由原生对话框提供关窗选择。新 Renderer 重新订阅实时输出，不回放之前的终端内容。显式退出或确认安装后的清理阶段不再接受唤起请求，Main 会停止内嵌 MCP Server 并终止全部 Session。
 
 ## Workspace packages
 
@@ -57,7 +57,7 @@ session-runtime     mcp-runtime
 
 Renderer 与 Main 通过 Electron IPC 通信，通道与共享类型位于 `apps/desktop/src/shared/`。当前请求通道分为：
 
-- Session/终端：`sessions:list`、`sessions:environment`、`sessions:create`、`sessions:rename`、`sessions:close`、`terminal:write`、`terminal:resize`、`app:status`；
+- Session/终端：`sessions:list`、`sessions:environment`、`sessions:create`、`sessions:restart`、`sessions:rename`、`sessions:close`、`terminal:write`、`terminal:resize`、`app:status`；
 - 通用设置与主题：`settings:get-general`、`settings:update-general`、`theme:get-state`；
 - 应用更新：`updates:get-state`、`updates:set-automatic-checks`、`updates:check`、`updates:download`、`updates:cancel`、`updates:install-impact`、`updates:install`；
 - MCP：`mcp:get-settings`、`mcp:update-settings`、`mcp:regenerate-token`、`mcp:revoke-token`、`mcp:get-status`、`mcp:list-shared`、`mcp:share-session`、`mcp:unshare-session`、`mcp:get-pending-approval`、`mcp:decide-approval`。
@@ -69,6 +69,10 @@ Renderer 与 Main 通过 Electron IPC 通信，通道与共享类型位于 `apps
 ## Session 运行模型
 
 Session 状态描述本地 PTY 生命周期：`starting`、`running`、`exited`、`failed`、`interrupted`。`SessionActor` 串行处理 PTY 输出、用户输入、resize、外部写入和退出事件；Renderer 只接收受限的实时输出事件。
+
+`SessionManager` 在异步创建前预留名额。桌面端的 `sessions:restart` 只允许替换终态项，与创建共用启动参数校验、退出与安装约束。新 PTY 启动成功后才在原位置换入新 ID，失败保留原项。此能力仅供本机桌面端使用。
+
+主动关闭 Session 时立即撤销 Sharing，收到 PTY 退出通知后才报告关闭成功。等待超时仍保留监听和重试能力。自然退出的条目可留在列表供查看，重复通知不重复清理。
 
 Shell environment 通过运行时 Probe 验证。进入 SSH、容器、WSL 或嵌套 Shell 后，应用仍管理同一个本地 PTY；当前环境、能力代际和执行上下文由运行时事实更新，不建立远程连接对象。
 

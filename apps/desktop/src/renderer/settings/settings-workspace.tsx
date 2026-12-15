@@ -4,6 +4,7 @@ import { useEffect, useState, type JSX } from 'react';
 import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
 import { GeneralSettingsView, McpSettingsView } from '../mcp/mcp-settings-section.js';
 import { ThemeSettingsView } from '../theme/theme-settings-view.js';
+import { getShortcutLabel } from '../workspace/shortcuts.js';
 import { TerminalAppearanceSettingsView } from './terminal-appearance-settings-view.js';
 import { UpdateSettings } from './update-settings.js';
 import type {
@@ -12,6 +13,7 @@ import type {
   McpRuntimeStatus,
   McpSettings,
   SharedMcpSession,
+  ShortcutPreset,
 } from '../../shared/contracts.js';
 import type { DesktopApi } from '../../preload/preload-api.js';
 
@@ -26,6 +28,42 @@ const SETTINGS_CATEGORIES: ReadonlyArray<{
   { id: 'mcp', label: 'MCP 服务', icon: Server },
   { id: 'general', label: '通用', icon: Settings2 },
 ];
+
+function SplitShortcutSettings({
+  busy,
+  preset,
+  onChange,
+}: {
+  busy: boolean;
+  preset: ShortcutPreset;
+  onChange: (preset: ShortcutPreset) => void;
+}): JSX.Element {
+  return (
+    <section className="mcp-settings-card general-settings-card" aria-labelledby="split-keys-title">
+      <div className="general-settings-copy">
+        <h2 id="split-keys-title">分屏快捷键</h2>
+      </div>
+      <label className="mcp-switch-control general-settings-toggle">
+        <input
+          aria-label="使用 iTerm2 分屏快捷键"
+          aria-describedby="split-keys-description"
+          checked={preset === 'iterm2'}
+          disabled={busy}
+          onChange={(event) => onChange(event.target.checked ? 'iterm2' : 'default')}
+          type="checkbox"
+        />
+        <span aria-hidden="true" className="mcp-switch-track">
+          <span className="mcp-switch-thumb" />
+        </span>
+        <span className="mcp-switch-label">使用 iTerm2 分屏快捷键</span>
+      </label>
+      <p className="general-settings-safety-note" id="split-keys-description">
+        向右拆分 {getShortcutLabel('splitRight', true, preset)}，向下拆分{' '}
+        {getShortcutLabel('splitDown', true, preset)}。其他快捷键保持不变。
+      </p>
+    </section>
+  );
+}
 
 export function SettingsWorkspace({
   api,
@@ -217,6 +255,18 @@ export function SettingsWorkspace({
                       }
                       settings={generalSettings}
                     />
+                    {isMac && api && (
+                      <SplitShortcutSettings
+                        busy={busy}
+                        preset={generalSettings.shortcutPreset ?? 'default'}
+                        onChange={(shortcutPreset) =>
+                          void applyGeneral(
+                            api.general.updateSettings({ shortcutPreset }),
+                            '未能保存分屏快捷键，请重试。',
+                          )
+                        }
+                      />
+                    )}
                   </>
                 )}
                 {activeCategory === 'appearance' && (

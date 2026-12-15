@@ -3,6 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { createDesktopApi, type RendererIpc } from './preload-api.js';
 
 describe('preload desktop API', () => {
+  it('restarts a Session via one restricted request and returns the replacement', async () => {
+    const launch = {
+      title: 'a',
+      terminalType: 'Zsh',
+      executable: '/bin/zsh',
+      cwd: '/',
+      args: [],
+      env: {},
+    };
+    const replacement = { id: 'new-id', title: 'a', terminalType: 'Zsh', pty: 'running' };
+    const calls: unknown[] = [];
+    const api = createDesktopApi({
+      invoke: async (channel, ...args) => {
+        calls.push({ channel, args });
+        return replacement;
+      },
+      on: () => () => undefined,
+    });
+    await expect(api.sessions.restart('old-id', launch)).resolves.toEqual(replacement);
+    expect(calls).toEqual([{ channel: 'sessions:restart', args: ['old-id', launch] }]);
+  });
+
   it('passes update confirmation through only the declared update channel', async () => {
     const calls: unknown[] = [];
     const api = createDesktopApi({

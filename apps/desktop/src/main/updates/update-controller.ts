@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import semver from 'semver';
 
-import type { InstallationImpact, UpdateState } from '../../shared/update-contracts.js';
+import {
+  UPDATE_CHECK_COOLDOWN_MS,
+  type InstallationImpact,
+  type UpdateState,
+} from '../../shared/update-contracts.js';
 import { UpdateVerificationError, type UpdateAdapter } from './update-adapter.js';
 
 export interface UpdateControllerOptions {
@@ -21,7 +25,6 @@ export class UpdateController {
   #checking: Promise<UpdateState> | null = null;
   #abort: AbortController | null = null;
   #disposed = false;
-  #nextCheckAt = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #preferences = Promise.resolve();
   readonly #listeners = new Set<(state: UpdateState) => void>();
@@ -38,6 +41,7 @@ export class UpdateController {
       currentVersion: options.currentVersion,
       automaticChecks: options.automaticChecks,
       lastCheckedAt: null,
+      nextCheckAt: null,
       candidate: null,
       progress: null,
       error: null,
@@ -94,14 +98,14 @@ export class UpdateController {
     if (
       this.#disposed ||
       !this.#options.adapter ||
-      Date.now() < this.#nextCheckAt ||
+      (this.#state.nextCheckAt !== null && Date.now() < this.#state.nextCheckAt) ||
       this.#downloading ||
       this.#installing ||
       this.#state.phase === 'ready'
     ) {
       return Promise.resolve(this.getState());
     }
-    this.#nextCheckAt = Date.now() + 30_000;
+    this.#state.nextCheckAt = Date.now() + UPDATE_CHECK_COOLDOWN_MS;
     this.#checking = this.#check().finally(() => {
       this.#checking = null;
     });

@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import type { SessionSummary } from '../../preload/preload-api.js';
+import { AllSessionsPopover } from './all-sessions-popover.js';
+
+const entries: SessionSummary[] = Array.from({ length: 20 }, (_, index) => ({
+  id: `session-${index + 1}`,
+  title: '构建日志',
+  terminalType: 'Git Bash',
+  pty: index === 19 ? 'exited' : 'running',
+}));
+const select = vi.fn<(session: SessionSummary) => void>();
+let root: Root;
+let container: HTMLDivElement;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  select.mockClear();
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+function render(
+  sessions = entries,
+  query = '',
+  unseenSessionIds = new Set<string>(),
+): HTMLInputElement {
+  act(() => {
+    root.render(
+      <AllSessionsPopover
+        activeSessionId="session-1"
+        onClose={vi.fn()}
+        onCloseAll={vi.fn()}
+        onQueryChange={vi.fn()}
+        onSelect={select}
+        query={query}
+        sessions={sessions}
+        unseenSessionIds={unseenSessionIds}
+      />,
+    );
+  });
+  const search = container.querySelector('input');
+  if (search === null) throw new Error('缺少会话搜索框');
+  return search;
+}
+
+function press(input: HTMLInputElement, key: string, options: KeyboardEventInit = {}): void {
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+  });
+}
+
+it('同名的 20 个 Session 中用方向键循环到已退出的末项，提交才切换', () => {
+  const search = render();
+  const options = container.querySelectorAll('[role="option"]');
+  expect(options).toHaveLength(20);
+  press(search, 'ArrowUp');
+  expect(document.activeElement).toBe(search);
+  expect(document.getElementById(search.getAttribute('aria-activedescendant') ?? '')).toBe(
+    options[19],
+  );
+  expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+  expect(options[19]?.getAttribute('aria-selected')).toBe('false');
+  expect(select).not.toHaveBeenCalled();
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(entries[19]);
+});
+
+it('候选消失时回车不选择替代项，按方向键重新定位', () => {
+  const search = render();
+  press(search, 'ArrowDown');
+  render(entries.filter(({ id }) => id !== 'session-2'));
+  expect(search.hasAttribute('aria-activedescendant')).toBe(false);
+  press(search, 'Enter');
+  expect(select).not.toHaveBeenCalled();
+  press(search, 'ArrowDown');
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(entries[0]);
+});
+
+it('同名项仅为有新输出的 Session 提供独立标记及可读说明', () => {
+  const search = render(entries, '', new Set(['session-2']));
+  const options = container.querySelectorAll('[role="option"]');
+  expect(container.querySelectorAll('[aria-label="有新输出"]')).toHaveLength(1);
+  expect(options[1]?.getAttribute('aria-description')).toContain('有新输出');
+  expect(options[1]?.getAttribute('aria-description')).toContain('终端运行中');
+  expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(search);
+  render();
+  expect(container.querySelector('[aria-label="有新输出"]')).toBeNull();
+});
+
+it('没有匹配项时方向键和回车不切换 Session', () => {
+  const search = render(entries, '没有匹配');
+  press(search, 'ArrowUp');
+  press(search, 'ArrowDown');
+  press(search, 'Enter');
+  expect(search.hasAttribute('aria-activedescendant')).toBe(false);
+  expect(select).not.toHaveBeenCalled();
+});
+
+it('合成中的按键交给输入法，确认文字后另按回车才选择', () => {
+  const search = render();
+  press(search, 'ArrowDown', { isComposing: true });
+  press(search, 'Enter', { isComposing: true });
+  press(search, 'ArrowUp', { keyCode: 229 });
+  press(search, 'Enter', { keyCode: 229 });
+  press(search, 'Process');
+  expect(select).not.toHaveBeenCalled();
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(entries[0]);
+});

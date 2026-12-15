@@ -49,7 +49,7 @@ test('shows check failures and keeps the narrow light settings layout within the
   await expect(updates).toContainText('检查更新失败');
   await expect(updates.getByRole('link', { name: /GitHub Releases/ })).toHaveAttribute(
     'href',
-    'https://github.com/422511186/synapse-term/releases',
+    'https://github.com/superhuangzy/synapse-term/releases',
   );
   expect(await updates.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
     true,

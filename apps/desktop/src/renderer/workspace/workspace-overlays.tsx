@@ -1,5 +1,5 @@
 import { Pencil, Share2, Unlink, X } from 'lucide-react';
-import type { JSX, RefObject } from 'react';
+import { useCallback, useRef, type JSX, type RefObject } from 'react';
 
 import type {
   DesktopApi,
@@ -11,7 +11,10 @@ import { ConfirmDialog } from '../feedback/index.js';
 import { ApprovalCard } from '../mcp/approval-card.js';
 import { ShareDialog } from '../mcp/share-dialog.js';
 import { AllSessionsPopover, NewSessionModal } from '../sessions/index.js';
+import { SessionPaneMenuItems } from '../sessions/session-pane-menu-items.js';
 import { SettingsWorkspace, type SettingsCategoryId } from '../settings/settings-workspace.js';
+import { isImeKey } from './ime.js';
+import { findSessionPane, type LayoutNode, type PaneDirection } from './layout/pane-tree.js';
 import type { McpWorkspace } from './use-mcp-workspace.js';
 import type { SessionWorkspace } from './use-session-workspace.js';
 import type { CloseRangeDirection, ContextMenuState, ViewMode } from './types.js';
@@ -24,6 +27,7 @@ export function SessionStripOverlays({
   activeSessionId,
   contextMenu,
   isAllSessionsOpen,
+  layout,
   menuRef,
   onCloseAllFromPopover,
   onCloseAllRequest,
@@ -36,14 +40,17 @@ export function SessionStripOverlays({
   onSelectSession,
   onSessionQueryChange,
   onShareFromContextMenu,
+  onShowSessionAlongside,
   onUnshareSession,
   sessionQuery,
   sessions,
   sharedSessionIds,
+  unseenSessionIds,
 }: {
   activeSessionId: string;
   contextMenu: ContextMenuState | undefined;
   isAllSessionsOpen: boolean;
+  layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
   onCloseAllRequest: () => void;
@@ -56,10 +63,12 @@ export function SessionStripOverlays({
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
   onSessionQueryChange: (query: string) => void;
   onShareFromContextMenu: () => Promise<void>;
+  onShowSessionAlongside: (sessionId: string, direction: PaneDirection) => void;
   onUnshareSession: (sessionId: string) => Promise<void>;
   sessionQuery: string;
   sessions: SessionSummary[];
   sharedSessionIds: Set<string>;
+  unseenSessionIds: ReadonlySet<string>;
 }): JSX.Element {
   const contextMenuIndex =
     contextMenu === undefined
@@ -112,6 +121,12 @@ export function SessionStripOverlays({
               <Unlink size={14} /> 取消共享
             </button>
           )}
+          <SessionPaneMenuItems
+            activeSessionId={activeSessionId}
+            layout={layout}
+            onShowSessionAlongside={onShowSessionAlongside}
+            sessionId={contextMenu.sessionId}
+          />
           <div className="session-menu-separator" />
           <button onClick={onCloseCurrentFromContextMenu} role="menuitem" type="button">
             关闭当前
@@ -157,6 +172,7 @@ export function SessionStripOverlays({
           }}
           query={sessionQuery}
           sessions={sessions}
+          unseenSessionIds={unseenSessionIds}
         />
       )}
     </>
@@ -207,6 +223,11 @@ export function WorkspaceOverlays({
   themeScheme: 'light' | 'dark' | undefined;
   view: ViewMode;
 }): JSX.Element {
+  const composingRename = useRef(false);
+  const readApprovalMode = useCallback(
+    async () => (await api.mcp.getSettings()).approvalMode,
+    [api],
+  );
   const {
     approvalRequest,
     decideApproval,
@@ -237,6 +258,24 @@ export function WorkspaceOverlays({
     updateRenameValue,
   } = session;
 
+  // 关闭确认位于独立的顶层 Portal。审批保留在 Main 的队列中，原截止时间不变。
+  const confirmingClose =
+    confirmClose !== undefined || confirmCloseAll || confirmCloseRange !== undefined;
+  const describeTab = (sessionId: string): string => {
+    const index = sessions.findIndex((item) => item.id === sessionId);
+    const target = sessions[index];
+    return target ? `第 ${index + 1} 个标签「${target.title}」` : '已移除的标签';
+  };
+  const closeEffect = (): string => {
+    if (sessions.length === 1) return '工作区将回到空状态。';
+    if (session.layout.type !== 'split') return '工作区将显示其他会话。';
+    if (session.closingPane) return '该窗格将折叠。';
+    if (confirmClose && findSessionPane(session.layout, confirmClose.id)) {
+      return '保留窗格布局，其他窗格仍有会话时，此处将保留空窗格。';
+    }
+    return '当前窗格布局不变。';
+  };
+
   return (
     <>
       {view === 'settings' && (
@@ -257,7 +296,10 @@ export function WorkspaceOverlays({
           environment={environment}
           onClose={closeNewSessionModal}
           onCreate={(title, shellKind) => createSession(title, shellKind)}
+          preferredShellKind={session.preferredShellKind}
+          retryShellDetection={session.retryShellDetection}
           sessions={sessions}
+          shellDetection={session.shellDetection}
         />
       )}
 
@@ -286,7 +328,7 @@ export function WorkspaceOverlays({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void submitRename();
+                if (!composingRename.current && !busy) void submitRename();
               }}
             >
               <label htmlFor="session-rename-input">名称</label>
@@ -294,7 +336,17 @@ export function WorkspaceOverlays({
                 autoFocus
                 id="session-rename-input"
                 onChange={(event) => updateRenameValue(event.target.value)}
+                onCompositionStart={() => {
+                  composingRename.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRename.current = false;
+                }}
+                onBlur={() => {
+                  composingRename.current = false;
+                }}
                 onKeyDown={(event) => {
+                  if (isImeKey(event.nativeEvent)) return;
                   if (event.key === 'Escape') {
                     cancelRename();
                   }
@@ -318,9 +370,9 @@ export function WorkspaceOverlays({
         <ConfirmDialog
           confirmLabel="关闭终端"
           danger
-          description={`确定关闭「${confirmClose.title}」吗？关闭后该会话的 PTY 将被终止。`}
+          description={`确定关闭${describeTab(confirmClose.id)}吗？该会话的 PTY 将被终止。${closeEffect()}`}
           onCancel={cancelCloseSession}
-          onConfirm={() => void closeSession(confirmClose.id)}
+          onConfirm={() => closeSession(confirmClose.id)}
           open
           title="关闭终端会话"
         />
@@ -330,9 +382,9 @@ export function WorkspaceOverlays({
         <ConfirmDialog
           confirmLabel="全部关闭"
           danger
-          description={`确定关闭全部 ${sessions.length} 个终端会话吗？关闭后所有 PTY 将被终止。`}
+          description={`确定关闭全部 ${sessions.length} 个终端会话吗？所有 PTY 将被终止，工作区将回到空状态。`}
           onCancel={cancelCloseAllSessions}
-          onConfirm={() => void closeAllSessions()}
+          onConfirm={closeAllSessions}
           open
           title="关闭全部终端会话"
         />
@@ -342,13 +394,9 @@ export function WorkspaceOverlays({
         <ConfirmDialog
           confirmLabel="关闭所选"
           danger
-          description={
-            confirmCloseRange.direction === 'left'
-              ? '确定关闭该标签左侧的所有终端会话吗？'
-              : '确定关闭该标签右侧的所有终端会话吗？'
-          }
+          description={`确定关闭${describeTab(confirmCloseRange.sessionId)}${confirmCloseRange.direction === 'left' ? '左侧' : '右侧'}的所有终端会话吗？这些会话的 PTY 将被终止，保留窗格布局。`}
           onCancel={cancelCloseRangeSessions}
-          onConfirm={() => void closeRangeSessions()}
+          onConfirm={closeRangeSessions}
           open
           title={confirmCloseRange.direction === 'left' ? '关闭左侧终端会话' : '关闭右侧终端会话'}
         />
@@ -356,17 +404,19 @@ export function WorkspaceOverlays({
 
       {shareDialog !== undefined && (
         <ShareDialog
+          key={shareDialog.sessionId}
           mcpStatus={shareDialog.mcpStatus}
+          readApprovalMode={readApprovalMode}
           onClose={onCloseShareDialog}
           onOpenMcpSettings={onOpenMcpSettings}
-          onUnshare={() => void unshareSessionById(shareDialog.sessionId)}
+          onUnshare={() => unshareSessionById(shareDialog.sessionId)}
           sessionId={shareDialog.sessionId}
           terminalType={shareDialog.terminalType}
           title={shareDialog.title}
         />
       )}
 
-      {approvalRequest !== undefined && (
+      {approvalRequest !== undefined && !confirmingClose && (
         <ApprovalCard
           onDecide={(decision) => void decideApproval(decision)}
           request={approvalRequest}

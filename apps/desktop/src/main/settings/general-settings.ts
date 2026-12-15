@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type {
   CustomThemePalette,
+  GeneralSettings,
   TerminalAppearance,
   TerminalCursorStyle,
   TerminalFontFamily,
@@ -20,12 +21,7 @@ import {
 } from '../../shared/contracts.js';
 import { createSettingsFileStore } from './settings-file-store.js';
 
-export interface GeneralSettings {
-  hideCompletionProbeEcho: boolean;
-  themeMode: ThemeMode;
-  customTheme: CustomThemePalette;
-  terminalAppearance: TerminalAppearance;
-}
+export type { GeneralSettings };
 
 export const DEFAULT_CUSTOM_THEME: CustomThemePalette = Object.freeze({
   enabled: false,
@@ -36,6 +32,7 @@ export const DEFAULT_CUSTOM_THEME: CustomThemePalette = Object.freeze({
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = Object.freeze({
   hideCompletionProbeEcho: true,
+  shortcutPreset: 'default',
   themeMode: 'system',
   customTheme: DEFAULT_CUSTOM_THEME,
   terminalAppearance: DEFAULT_TERMINAL_APPEARANCE,
@@ -161,6 +158,7 @@ export function sanitizeGeneralSettings(value: unknown): GeneralSettings {
       typeof record.hideCompletionProbeEcho === 'boolean'
         ? record.hideCompletionProbeEcho
         : DEFAULT_GENERAL_SETTINGS.hideCompletionProbeEcho,
+    shortcutPreset: record.shortcutPreset === 'iterm2' ? 'iterm2' : 'default',
     themeMode: THEME_MODES.includes(record.themeMode as ThemeMode)
       ? (record.themeMode as ThemeMode)
       : DEFAULT_GENERAL_SETTINGS.themeMode,

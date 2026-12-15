@@ -61,6 +61,34 @@ function input(transactionId: string, inputGrantId: string, inputRequestId: stri
   return { transactionId, inputGrantId, inputRequestId, text };
 }
 
+const cancellationPhases = ['before', 'submitted', 'queued', 'delivered'] as const;
+
+// 用真实队列和同步后端区分入队与交付，避免靠微任务数量猜测写入时点。
+function cancelWriteAt(
+  phase: (typeof cancellationPhases)[number],
+  actor: SessionActor,
+  backend: ReturnType<typeof createFakeTerminalBackend>,
+  onDelivery?: (data: string) => void,
+) {
+  const cancel = new AbortController();
+  if (phase === 'before') cancel.abort();
+  if (phase === 'queued') {
+    const enqueue = actor.writeExternal.bind(actor);
+    vi.spyOn(actor, 'writeExternal').mockImplementationOnce((write) => {
+      const delivery = enqueue(write);
+      cancel.abort();
+      return delivery;
+    });
+  }
+  const deliver = backend.write.bind(backend);
+  vi.spyOn(backend, 'write').mockImplementationOnce((data) => {
+    deliver(data);
+    if (phase === 'delivered') cancel.abort();
+    onDelivery?.(data);
+  });
+  return cancel;
+}
+
 describe('ExternalToolPipeline interactive input', () => {
   it('runs start, transactional input, observe, and finish without sending a startup Probe', async () => {
     const { backend, actor, pipeline } = await createHarness();
@@ -121,6 +149,161 @@ describe('ExternalToolPipeline interactive input', () => {
     expect(actor.snapshot.environment.verificationStatus).toBe('unverified');
     await pipeline.clear();
     actor.dispose();
+  });
+
+  it.each(cancellationPhases)(
+    'preserves the one-shot grant until delivery when input is cancelled (%s)',
+    async (phase) => {
+      const { backend, actor, pipeline } = await createHarness();
+      try {
+        const start = await pipeline.startInteractive(
+          {
+            command: 'bash -i',
+            expectedContextId: actor.snapshot.executionContextId,
+            inputGrantMode: 'one_shot',
+          },
+          fullContext,
+        );
+        if (!start.ok) throw new Error('expected start');
+        const transactionId = pipeline.activeTransactionId;
+        const grant = start.result.inputGrantId;
+        if (!transactionId || typeof grant !== 'string') throw new Error('expected input grant');
+        const cancel = cancelWriteAt(phase, actor, backend);
+        const request = input(transactionId, grant, 'original', 'x');
+        const pending = pipeline.input(request, { ...fullContext, signal: cancel.signal });
+        if (phase === 'submitted') cancel.abort();
+        const result = await pending;
+        expect(cancel.signal.aborted).toBe(true);
+        expect(result.ok).toBe(phase === 'delivered');
+        expect(pipeline.activeTransactionId).toBe(transactionId);
+        expect(backend.writes).toEqual(phase === 'delivered' ? ['bash -i\r', 'x'] : ['bash -i\r']);
+        await expect(pipeline.input(request, fullContext)).resolves.toEqual(result);
+        const next = await pipeline.input(input(transactionId, grant, 'next', 'y'), fullContext);
+        if (phase === 'delivered')
+          expect(next).toMatchObject({ ok: false, error: 'INPUT_GRANT_EXHAUSTED' });
+        else expect(next.ok).toBe(true);
+        expect(backend.writes).toEqual(['bash -i\r', phase === 'delivered' ? 'x' : 'y']);
+        expect(backend.interrupted).toBe(0);
+      } finally {
+        await pipeline.clear();
+        actor.dispose();
+      }
+    },
+  );
+
+  it.each(cancellationPhases)('cancels finish only before Probe delivery (%s)', async (phase) => {
+    const { actor, backend, pipeline } = await createHarness();
+    try {
+      const start = await pipeline.startInteractive(
+        {
+          command: 'bash -i',
+          expectedContextId: actor.snapshot.executionContextId,
+          inputGrantMode: 'one_shot',
+        },
+        fullContext,
+      );
+      const transactionId = pipeline.activeTransactionId;
+      const observed = await pipeline.observe({}, fullContext);
+      if (
+        !start.ok ||
+        !transactionId ||
+        !observed.ok ||
+        typeof observed.result.nextCursor !== 'string'
+      )
+        throw new Error('expected active transaction');
+      const request = { transactionId, observedCursor: observed.result.nextCursor };
+      const cancel = cancelWriteAt(phase, actor, backend, (data) => {
+        backend.emitData(`\x1b]777;TA;${completionNonce(data)};0\x07`);
+      });
+      const pending = pipeline.finishInteractive(request, {
+        ...fullContext,
+        signal: cancel.signal,
+      });
+      if (phase === 'submitted') cancel.abort();
+      const result = await pending;
+      expect(cancel.signal.aborted).toBe(true);
+      if (phase === 'delivered') {
+        expect(result).toMatchObject({ ok: true, result: { status: 'completed' } });
+      } else {
+        expect(backend.writes).toHaveLength(1);
+        expect(result).toMatchObject({ ok: false, message: expect.stringContaining('取消') });
+        await expect(
+          pipeline.wait({ transactionId, timeoutMs: 0 }, fullContext),
+        ).resolves.toMatchObject({ ok: true, result: { status: 'running' } });
+        await expect(pipeline.finishInteractive(request, fullContext)).resolves.toMatchObject({
+          ok: true,
+          result: { status: 'completed' },
+        });
+      }
+      expect(backend.writes).toHaveLength(2);
+      expect(backend.interrupted).toBe(0);
+    } finally {
+      await pipeline.clear();
+      actor.dispose();
+    }
+  });
+
+  describe.each(['structured', 'interactive'])('%s interrupt', (kind) => {
+    it.each(cancellationPhases)('cancels an interrupt only before delivery (%s)', async (phase) => {
+      const { actor, backend, pipeline } = await createHarness();
+      try {
+        const expectedContextId = actor.snapshot.executionContextId;
+        const start =
+          kind === 'structured'
+            ? await pipeline.execute(
+                { command: 'pwd', expectedContextId, observationWindowMs: 1 },
+                fullContext,
+              )
+            : await pipeline.startInteractive(
+                { command: 'bash -i', expectedContextId, inputGrantMode: 'one_shot' },
+                fullContext,
+              );
+        const transactionId = pipeline.activeTransactionId;
+        if (!start.ok || !transactionId) throw new Error('expected active transaction');
+        const cancel = new AbortController();
+        if (phase === 'before') cancel.abort();
+        if (phase === 'queued') {
+          const enqueue = actor.interrupt.bind(actor);
+          vi.spyOn(actor, 'interrupt').mockImplementationOnce((...args) => {
+            const delivery = enqueue(...args);
+            cancel.abort();
+            return delivery;
+          });
+        }
+        if (phase === 'delivered') {
+          const deliver = backend.interrupt.bind(backend);
+          vi.spyOn(backend, 'interrupt').mockImplementationOnce(() => {
+            deliver();
+            cancel.abort();
+          });
+        }
+        const pending = pipeline.interrupt(
+          { transactionId },
+          { ...fullContext, signal: cancel.signal },
+        );
+        if (phase === 'submitted') cancel.abort();
+        const result = await pending;
+        expect(cancel.signal.aborted).toBe(true);
+        if (phase === 'delivered') {
+          expect(result).toMatchObject({ ok: true, result: { status: 'interrupted' } });
+        } else {
+          expect(backend.interrupted).toBe(0);
+          expect(result).toMatchObject({ ok: false, message: expect.stringContaining('取消') });
+          await expect(
+            pipeline.wait({ transactionId, timeoutMs: 0 }, fullContext),
+          ).resolves.toMatchObject({ ok: true, result: { status: 'running' } });
+          await expect(pipeline.interrupt({ transactionId }, fullContext)).resolves.toMatchObject({
+            ok: true,
+            result: { status: 'interrupted' },
+          });
+        }
+        expect(backend.interrupted).toBe(1);
+        expect(backend.writes).toHaveLength(1);
+      } finally {
+        await pipeline.clear();
+        actor.dispose();
+      }
+    });
   });
 
   it('replays the same request id without writing twice and rejects payload conflicts', async () => {

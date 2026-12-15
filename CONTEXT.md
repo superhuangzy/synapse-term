@@ -38,6 +38,14 @@ _Avoid_: 标签页、连接
 工作区中显示一个 Session 的独立视口；每个窗格最多绑定一个 Session，每个 Session 最多出现在一个窗格，绑定关系只存在于 Renderer 运行期内存。窗格是显示位置而不是 Session 所有者，切换窗格绑定不关闭 Session，关闭窗格才显式终止其 Session。
 _Avoid_: 面板、分栏、标签页
 
+**隐藏会话（Hidden Session）**:
+当前工作区内没有绑定到任何窗格的 Session。隐藏不改变 PTY 生命周期或 Sharing，已显示但未获焦的 Session 仍属于可见会话。
+_Avoid_: 断开连接、挂起会话、隐藏窗格
+
+**新输出提示（Unseen Output Indicator）**:
+一个隐藏会话在本次隐藏期间收到实时输出的标记。它只表示有新输出，不表示命令完成、执行结果或待审批状态。
+_Avoid_: 完成通知、消息计数、审批提醒
+
 **布局树（Layout Tree）**:
 Renderer 内存中由窗格叶子与水平/垂直 split 节点组成的可判别联合树，描述窗格的空间划分与分隔比例；它不写入设置、不跨应用重启恢复，也不改变 Session 身份、PTY 生命周期、Sharing 边界或外部访问语义。
 _Avoid_: 会话拓扑、持久化布局、窗口布局

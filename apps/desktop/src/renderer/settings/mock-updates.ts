@@ -1,4 +1,8 @@
-import type { UpdateApi, UpdateState } from '../../shared/update-contracts.js';
+import {
+  UPDATE_CHECK_COOLDOWN_MS,
+  type UpdateApi,
+  type UpdateState,
+} from '../../shared/update-contracts.js';
 
 export function createMockUpdates(
   scenario: string | null,
@@ -21,7 +25,8 @@ export function createMockUpdates(
             : 'idle',
     currentVersion: '0.5.1',
     automaticChecks: true,
-    lastCheckedAt: null,
+    lastCheckedAt: scenario === 'error' ? new Date().toISOString() : null,
+    nextCheckAt: scenario === 'error' ? Date.now() + UPDATE_CHECK_COOLDOWN_MS : null,
     candidate: ['available', 'ready'].includes(scenario ?? '') ? candidate : null,
     progress: null,
     unsupportedReason: null,
@@ -43,6 +48,8 @@ export function createMockUpdates(
       return emit();
     },
     check: async () => {
+      if (state.nextCheckAt !== null && Date.now() < state.nextCheckAt) return snapshot();
+      state.nextCheckAt = Date.now() + UPDATE_CHECK_COOLDOWN_MS;
       state.phase = 'checking';
       emit();
       await new Promise((resolve) => setTimeout(resolve, 150));

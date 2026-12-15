@@ -1,7 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
-import { TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN } from '../../shared/contracts.js';
+import {
+  TERMINAL_FONT_SIZE_MAX,
+  TERMINAL_FONT_SIZE_MIN,
+  type ShortcutPreset,
+} from '../../shared/contracts.js';
+import type { PaneDirection } from './layout/pane-tree.js';
 import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import { getShortcutLabel, type WorkspaceShortcutKey } from './shortcuts.js';
 import type { ViewMode } from './types.js';
@@ -29,6 +34,8 @@ export interface CommandPaletteActions {
   requestTerminalFocus: () => void;
   selectSession: (sessionId: string) => void;
   setFontSize: Dispatch<SetStateAction<number>>;
+  splitPane: (direction: PaneDirection) => void;
+  toggleAllSessions: () => void;
   shareSession: (session: SessionSummary) => void | Promise<void>;
   unshareSession: (sessionId: string) => void | Promise<void>;
 }
@@ -38,6 +45,7 @@ export interface BuildCommandPaletteOptions {
   activeSession: SessionSummary | undefined;
   isMac: boolean;
   sessions: SessionSummary[];
+  shortcutPreset: ShortcutPreset;
   sharedSessionIds: ReadonlySet<string>;
   view: ViewMode;
 }
@@ -83,19 +91,17 @@ export function buildCommandPaletteItems({
   activeSession,
   isMac,
   sessions,
+  shortcutPreset,
   sharedSessionIds,
   view,
 }: BuildCommandPaletteOptions): CommandPaletteItem[] {
-  const shortcut = (key: WorkspaceShortcutKey): string => getShortcutLabel(key, isMac);
+  const shortcut = (key: WorkspaceShortcutKey): string =>
+    getShortcutLabel(key, isMac, shortcutPreset);
   const sessionRequiredReason = activeSession === undefined ? '当前没有活动 Session' : undefined;
   const adjacencyReason = sessions.length < 2 ? '至少需要两个会话' : undefined;
   const closeAllReason = sessions.length === 0 ? '当前没有可关闭的会话' : undefined;
-  const searchReason =
-    view !== 'workspace'
-      ? '请先返回工作区'
-      : sessions.length === 0
-        ? '当前没有活动 Session'
-        : undefined;
+  const requiresWorkspace = view !== 'workspace' ? '请先返回工作区' : undefined;
+  const requiresActivePane = requiresWorkspace ?? sessionRequiredReason;
   const settingsReason = view === 'settings' ? '当前已在设置' : undefined;
   const workspaceReason = view === 'workspace' ? '当前已在工作区' : undefined;
   const isShared = activeSession !== undefined && sharedSessionIds.has(activeSession.id);
@@ -156,13 +162,40 @@ export function buildCommandPaletteItems({
       ...(sessionRequiredReason === undefined ? {} : { disabledReason: sessionRequiredReason }),
     },
     {
-      enabled: searchReason === undefined,
+      enabled: requiresActivePane === undefined,
       id: 'search-terminal',
       keywords: ['搜索', '查找', '终端', '输出', 'search', 'find', 'terminal'],
       label: '搜索终端',
       run: actions.openSearch,
-      ...(searchReason === undefined ? {} : { disabledReason: searchReason }),
+      ...(requiresActivePane === undefined ? {} : { disabledReason: requiresActivePane }),
       shortcut: shortcut('searchTerminal'),
+    },
+    {
+      enabled: requiresWorkspace === undefined,
+      id: 'all-sessions',
+      keywords: ['全部会话', '快速切换', '查找会话', 'sessions', 'switch'],
+      label: '全部会话',
+      run: actions.toggleAllSessions,
+      ...(requiresWorkspace === undefined ? {} : { disabledReason: requiresWorkspace }),
+      shortcut: shortcut('allSessions'),
+    },
+    {
+      enabled: requiresActivePane === undefined,
+      id: 'split-right',
+      keywords: ['分屏', '左右', '拆分', 'split', 'right'],
+      label: '向右拆分窗格',
+      run: () => actions.splitPane('row'),
+      ...(requiresActivePane === undefined ? {} : { disabledReason: requiresActivePane }),
+      shortcut: shortcut('splitRight'),
+    },
+    {
+      enabled: requiresActivePane === undefined,
+      id: 'split-down',
+      keywords: ['分屏', '上下', '拆分', 'split', 'down'],
+      label: '向下拆分窗格',
+      run: () => actions.splitPane('column'),
+      ...(requiresActivePane === undefined ? {} : { disabledReason: requiresActivePane }),
+      shortcut: shortcut('splitDown'),
     },
   ];
 

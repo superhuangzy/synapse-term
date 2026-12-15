@@ -69,6 +69,8 @@ export class SessionRuntime {
   #hideCompletionProbeEcho: boolean;
   readonly #sessionListeners = new Set<(session: SessionSummary) => void>();
   readonly #outputListeners = new Set<(event: TerminalOutputEvent) => void>();
+  readonly #removedListeners = new Set<(sessionId: string) => void>();
+  readonly #removedFromSource = new WeakSet<SessionActor>();
 
   constructor(options: SessionRuntimeOptions = {}) {
     this.#manager = new SessionManager(
@@ -89,28 +91,39 @@ export class SessionRuntime {
     return { home: this.#home, shells: this.#shellLocator.list() };
   }
 
-  async createSession(input: SessionLaunchInput): Promise<SessionSummary> {
+  createSession(input: SessionLaunchInput): Promise<SessionSummary> {
+    return this.#launchSession(input);
+  }
+
+  restartSession(sessionId: string, input: SessionLaunchInput): Promise<SessionSummary> {
+    return this.#launchSession(input, sessionId);
+  }
+
+  async #launchSession(input: SessionLaunchInput, replaceId?: string): Promise<SessionSummary> {
     const id = randomUUID();
     const env = {
       ...process.env,
       ...input.env,
       TERM: input.env.TERM ?? process.env.TERM ?? 'xterm-256color',
     };
-    const actor = await this.#manager.create({
-      id,
-      title: input.title,
-      terminalType: input.terminalType,
-      hideCompletionProbeEcho: this.#hideCompletionProbeEcho,
-      launch: {
-        executable: input.executable,
-        args: input.args,
-        cwd: input.cwd.trim().length > 0 ? input.cwd : this.#home,
-        env,
-        columns: input.columns ?? 80,
-        rows: input.rows ?? 24,
+    const actor = await this.#manager.create(
+      {
+        id,
+        title: input.title,
+        terminalType: input.terminalType,
+        hideCompletionProbeEcho: this.#hideCompletionProbeEcho,
+        launch: {
+          executable: input.executable,
+          args: input.args,
+          cwd: input.cwd.trim().length > 0 ? input.cwd : this.#home,
+          env,
+          columns: input.columns ?? 80,
+          rows: input.rows ?? 24,
+        },
+        onEvent: (actor, event) => this.#handleActorEvent(actor, event),
       },
-      onEvent: (actor, event) => this.#handleActorEvent(actor, event),
-    });
+      replaceId,
+    );
     const summary = toSummary(actor);
     this.#emitSessionChanged(summary);
     return summary;
@@ -125,6 +138,8 @@ export class SessionRuntime {
   }
 
   async closeSession(sessionId: string): Promise<boolean> {
+    const actor = this.#manager.get(sessionId);
+    if (actor) this.#removeFromSource(actor);
     return this.#manager.close(sessionId);
   }
 
@@ -161,13 +176,15 @@ export class SessionRuntime {
     return {
       get: (sessionId) => {
         const actor = this.#manager.get(sessionId);
-        return actor?.snapshot.pty === 'running' ? actor : undefined;
+        return actor?.snapshot.pty === 'running' && !this.#removedFromSource.has(actor)
+          ? actor
+          : undefined;
       },
       titleOf: (sessionId) => this.#manager.get(sessionId)?.snapshot.title ?? sessionId,
-      onRemoved: (listener) =>
-        this.onSessionChanged((session) => {
-          if (session.pty !== 'running') listener(session.id);
-        }),
+      onRemoved: (listener) => {
+        this.#removedListeners.add(listener);
+        return () => this.#removedListeners.delete(listener);
+      },
     };
   }
 
@@ -177,7 +194,16 @@ export class SessionRuntime {
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all(this.#manager.list().map((actor) => this.#manager.close(actor.snapshot.id)));
+    const results = await Promise.allSettled(
+      this.#manager.list().map((actor) => this.closeSession(actor.snapshot.id)),
+    );
+    const failures = results.filter((result) => result.status === 'rejected');
+    if (failures.length > 0) {
+      throw new AggregateError(
+        failures.map((failure) => failure.reason),
+        `${failures.length} 个会话未确认退出。`,
+      );
+    }
   }
 
   #requireSession(sessionId: string): SessionActor {
@@ -194,7 +220,22 @@ export class SessionRuntime {
       return;
     }
     if (event.type === 'pty_exit') {
+      this.#removeFromSource(actor);
       this.#emitSessionChanged(toSummary(actor));
+    }
+  }
+
+  // 显式关闭先撤销 Sharing。即使 PTY 退出迟到，或用户重试，也只通知一次。
+  #removeFromSource(actor: SessionActor): void {
+    if (this.#removedFromSource.has(actor)) return;
+    this.#removedFromSource.add(actor);
+    const { id } = actor.snapshot;
+    for (const listener of this.#removedListeners) {
+      try {
+        listener(id);
+      } catch (error) {
+        console.error(`[session-runtime] Session ${id} 的移除监听器抛出异常`, error);
+      }
     }
   }
 

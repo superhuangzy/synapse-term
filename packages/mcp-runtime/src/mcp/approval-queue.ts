@@ -96,13 +96,19 @@ export class ApprovalQueue {
     return () => this.#resolutionListeners.delete(listener);
   }
 
-  request(input: ApprovalRequest): Promise<ApprovalResolution> {
+  request(input: ApprovalRequest, signal?: AbortSignal): Promise<ApprovalResolution> {
+    if (signal?.aborted) return Promise.resolve({ decision: 'denied', reason: 'cancelled' });
     return new Promise((resolve) => {
       const item: PendingItem = {
         ...input,
         id: this.#idFactory(),
-        resolve,
+        resolve: (resolution) => {
+          signal?.removeEventListener('abort', cancel);
+          resolve(resolution);
+        },
       };
+      const cancel = () => this.#finish(item, 'denied', 'cancelled');
+      signal?.addEventListener('abort', cancel, { once: true });
       this.#pending.push(item);
       this.#showNext();
     });
@@ -143,10 +149,7 @@ export class ApprovalQueue {
     const item = this.#pending.shift()!;
     this.#current = item;
     item.expiresAt = Date.now() + this.#timeoutMs;
-    item.timer = setTimeout(
-      () => this.#finish(this.#current, 'denied', 'timeout'),
-      this.#timeoutMs,
-    );
+    item.timer = setTimeout(() => this.#finish(item, 'denied', 'timeout'), this.#timeoutMs);
     const visible = this.current;
     if (visible !== undefined) {
       for (const listener of this.#listeners) listener(visible);

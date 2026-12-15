@@ -213,7 +213,7 @@ export class McpController {
       history,
       ledger,
       leases: new ExternalLeaseRegistry(),
-      requestApproval: (request) => this.#requestApproval(request),
+      requestApproval: (request, signal) => this.#requestApproval(request, signal),
     });
     const shared: SharedSession = {
       id: sessionId,
@@ -238,7 +238,8 @@ export class McpController {
         phase: event.type,
       });
     });
-    if (actor.snapshot.pty !== 'running') {
+    // 订阅期间可能已经发起关闭，退出回调到达前 PTY 快照仍会显示 running。
+    if (this.#sessions.get(sessionId) !== actor || actor.snapshot.pty !== 'running') {
       await this.unshare(sessionId);
       throw new Error('SESSION_EXPIRED: 会话已退出，无法共享。');
     }
@@ -290,6 +291,7 @@ export class McpController {
     name: string,
     rawInput: Record<string, unknown>,
     callerId?: string,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     const sessionId = typeof rawInput.sessionId === 'string' ? rawInput.sessionId : '';
     const shared = this.#shared.get(sessionId);
@@ -300,6 +302,7 @@ export class McpController {
       }
       throw new Error(`SESSION_EXPIRED: 会话不存在或未共享。请在桌面端重新复制并共享会话 ID。`);
     }
+    const context = this.#context(callerId, signal);
     switch (name) {
       case 'synapse_status': {
         const result = shared.pipeline.status();
@@ -310,61 +313,53 @@ export class McpController {
         return result.ok ? result.result : { status: 'expired', guidance: '请重新共享会话。' };
       }
       case 'synapse_observe':
-        return unwrap(await shared.pipeline.observe(rawInput, this.#context(callerId)));
+        return unwrap(await shared.pipeline.observe(rawInput, context));
       case 'synapse_execute':
         return unwrap(
           await shared.pipeline.execute(
             rawInput as unknown as Parameters<ExternalToolPipeline['execute']>[0],
-            this.#context(callerId),
+            context,
           ),
         );
       case 'synapse_start_interactive':
         return unwrap(
           await shared.pipeline.startInteractive(
             rawInput as unknown as Parameters<ExternalToolPipeline['startInteractive']>[0],
-            this.#context(callerId),
+            context,
           ),
         );
       case 'synapse_input':
         return unwrap(
           await shared.pipeline.input(
             rawInput as unknown as Parameters<ExternalToolPipeline['input']>[0],
-            this.#context(callerId),
+            context,
           ),
         );
       case 'synapse_finish_interactive':
         return unwrap(
           await shared.pipeline.finishInteractive(
             rawInput as unknown as Parameters<ExternalToolPipeline['finishInteractive']>[0],
-            this.#context(callerId),
+            context,
           ),
         );
       case 'synapse_wait':
-        return unwrap(
-          await shared.pipeline.wait(
-            rawInput as { transactionId: string },
-            this.#context(callerId),
-          ),
-        );
+        return unwrap(await shared.pipeline.wait(rawInput as { transactionId: string }, context));
       case 'synapse_interrupt':
         return unwrap(
-          await shared.pipeline.interrupt(
-            rawInput as { transactionId: string },
-            this.#context(callerId),
-          ),
+          await shared.pipeline.interrupt(rawInput as { transactionId: string }, context),
         );
       default:
         throw new Error('POLICY_DENIED: 请求的工具不存在。仅提供八个 synapse_* 工具。');
     }
   }
 
-  #context(callerId?: string) {
+  #context(callerId?: string, signal?: AbortSignal) {
     const caller: ExternalCaller = {
       kind: 'mcp',
       id: callerId ?? DEFAULT_CALLER_ID,
       displayName: MCP_CALLER_DISPLAY_NAME,
     };
-    return { caller, mode: this.#settings.approvalMode };
+    return { caller, mode: this.#settings.approvalMode, signal };
   }
 
   #requireLiveSession(sessionId: string): SessionActor {
@@ -375,15 +370,19 @@ export class McpController {
     return actor;
   }
 
-  async #requestApproval(request: Omit<VisibleApprovalRequest, 'id'>) {
-    const resolution = await this.#approvals.request({
-      ...request,
-      sessionAlias: this.#sessions.titleOf(request.sessionId),
-    });
+  async #requestApproval(request: Omit<VisibleApprovalRequest, 'id'>, signal?: AbortSignal) {
+    const resolution = await this.#approvals.request(
+      {
+        ...request,
+        sessionAlias: this.#sessions.titleOf(request.sessionId),
+      },
+      signal,
+    );
     if (resolution.reason === 'timeout') {
       throw new Error('APPROVAL_TIMEOUT: 审批卡片已超时拒绝。可重新发起调用。');
     }
     if (resolution.reason === 'cancelled') {
+      if (signal?.aborted) throw new Error('APPROVAL_DENIED: 请求已取消，未写入用户命令。');
       throw new Error('SESSION_EXPIRED: MCP 服务已关闭或 token 已吊销，审批已取消。');
     }
     return resolution.decision;

@@ -1,10 +1,21 @@
 /** 全部会话弹层（自 app.tsx 拆分）：搜索与切换会话 */
-import type { JSX } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { Search, Share2, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
+import { isImeKey } from '../workspace/ime.js';
+import { UnseenOutputIndicator } from './unseen-output-indicator.js';
+
+function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
+  const term = query.trim().toLocaleLowerCase();
+  return sessions.filter((session) =>
+    [session.title, session.terminalType, session.pty].some((value) =>
+      value.toLocaleLowerCase().includes(term),
+    ),
+  );
+}
 
 export function AllSessionsPopover({
   activeSessionId,
@@ -15,6 +26,7 @@ export function AllSessionsPopover({
   onSelect,
   query,
   sessions,
+  unseenSessionIds,
 }: {
   activeSessionId: string | undefined;
   isShared?: (sessionId: string) => boolean;
@@ -24,38 +36,76 @@ export function AllSessionsPopover({
   onSelect: (session: SessionSummary) => void;
   query: string;
   sessions: SessionSummary[];
+  unseenSessionIds?: ReadonlySet<string>;
 }): JSX.Element {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visibleSessions = sessions.filter((session) =>
-    [session.title, session.terminalType, session.pty].some((value) =>
-      (value ?? '').toLocaleLowerCase().includes(normalizedQuery),
-    ),
+  const listId = useId();
+  const visibleSessions = filterSessions(sessions, query);
+  const [highlightedId, setHighlightedId] = useState(
+    () => visibleSessions.find((item) => item.id === activeSessionId)?.id ?? visibleSessions[0]?.id,
   );
+  // 目标消失时保留空候选，避免 Enter 误选同一位置的另一个 Session。
+  const index = visibleSessions.findIndex((session) => session.id === highlightedId);
+  const candidate = visibleSessions[index];
+  const highlightedRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    highlightedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [highlightedId, index, query]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (isImeKey(event.nativeEvent)) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (candidate !== undefined) onSelect(candidate);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const count = visibleSessions.length;
+    if (count === 0) return;
+    const down = event.key === 'ArrowDown';
+    const next = down ? (index + 1) % count : ((index < 0 ? 0 : index) - 1 + count) % count;
+    setHighlightedId(visibleSessions[next]?.id);
+  }
 
   return (
     <div aria-label="全部会话" className="session-all-popover" role="dialog">
       <div className="session-all-search">
         <Search size={15} />
         <input
+          aria-activedescendant={candidate && `${listId}-${candidate.id}`}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-expanded="true"
           aria-label="搜索会话"
           autoFocus
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            setHighlightedId(filterSessions(sessions, value)[0]?.id);
+            onQueryChange(value);
+          }}
+          onKeyDown={handleKeyDown}
           placeholder="搜索会话"
+          role="combobox"
           value={query}
         />
       </div>
-      <div aria-label="会话列表" className="session-all-list" role="listbox">
+      <div aria-label="会话列表" className="session-all-list" id={listId} role="listbox">
         {visibleSessions.map((session) => {
           const availability = getSessionAvailability(session);
           const interactive = isInteractiveSession(session);
           const shared = isShared?.(session.id) === true;
+          const unseen = unseenSessionIds?.has(session.id);
           return (
             <div className={`session-all-row ${interactive ? '' : 'is-inactive'}`} key={session.id}>
               <button
                 aria-label={`${session.title} ${session.terminalType}`}
                 aria-selected={session.id === activeSessionId}
+                aria-description={unseen ? `${availability.label}，有新输出` : availability.label}
                 className="session-all-select"
+                data-highlighted={session.id === highlightedId}
+                id={`${listId}-${session.id}`}
                 onClick={() => onSelect(session)}
+                ref={session.id === highlightedId ? highlightedRef : undefined}
                 role="option"
                 type="button"
               >
@@ -67,6 +117,7 @@ export function AllSessionsPopover({
                   />
                   <span className="session-all-title">{session.title}</span>
                   <span className="session-all-type">{session.terminalType}</span>
+                  {unseen && <UnseenOutputIndicator />}
                   {shared && (
                     <span
                       aria-label="已共享到 MCP"

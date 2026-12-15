@@ -11,6 +11,7 @@ describe('desktop IPC contract', () => {
       'sessions:list',
       'sessions:environment',
       'sessions:create',
+      'sessions:restart',
       'sessions:rename',
       'sessions:close',
       'terminal:write',
