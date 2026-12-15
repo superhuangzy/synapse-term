@@ -21,7 +21,7 @@
 
 1. 确认要发布的 SHA 对应 `master` 上已通过 CI 的合并结果。在该提交上创建稳定标签 `git tag -a vX.Y.Z <已验证的SHA> -m "Synapse Term vX.Y.Z"`，只推送该标签 `git push origin refs/tags/vX.Y.Z`。
 2. `release.yml` 验证版本和生产密钥，在 Windows x64 与 macOS arm64 环境构建并检查包内版本、公钥、清单、摘要和 DMG 签名。
-3. 工作流创建 draft，上传完整资产并发布为不可变 Release；当前更新链不接受预发布 tag。
+3. 工作流创建草稿，上传完整资产后发布为 Latest。当前更新链只接受稳定版本标签。
 4. 用临时文件覆盖自动生成的占位说明：
 
    ```bash
@@ -30,6 +30,8 @@
 
 5. 用 `gh release view vX.Y.Z` 验收正文和资产，确认 EXE、EXE.blockmap、`latest.yml`、DMG、`appcast.xml`、`mac-update-build.json` 与 `SHA256SUMS.txt` 均就位；资产清单和平台动作见[发布与更新验收](release-validation.md)。
 
-已发布安装包和更新清单不可覆盖上传。工作流遇到已有 Release 会失败；检查并删除从未公开的失败草稿后可以重跑，已公开版本的问题应发布更高版本。测试密钥构建只能作为 GitHub Actions Artifact，不能用于正式 Release。
+工作流遇到同一标签的已有 Release 会停止。只有确认失败草稿从未公开后，才能删除草稿并重跑。测试密钥构建只能作为 GitHub Actions Artifact，不能用于正式 Release。
+
+用 `gh release view vX.Y.Z --json isImmutable` 可核对 GitHub 是否已锁定该版本的标签和资产。无论结果如何，都禁止覆盖已发布资产。
 
 发布说明不替代 README，也不把未完成规划写成变化。首次发布（没有上一 tag）时，从仓库首个有意义的里程碑起梳理，并在说明中标注这是首个正式版本。下载与校验中的固定签名提示、包括 macOS 的 `xattr` 操作，必须按[发布说明写作](release-notes.md)要求原样保留；只有正式配置产品签名证书后才能移除。
