@@ -32,6 +32,8 @@ pnpm start
 
 ## 提交改动
 
+开始改动前，按[Git 与 PR 约定](docs/development/conventions.md#git-与-pr)从最新 `origin/master` 新建 `fix/`、`perf/` 或 `feat/` 分支。提交后从该分支向 `master` 发起 PR。
+
 - 每个提交和 PR 只解决一个清晰问题，保留已有模块边界和公共出口。
 - 新行为应补充对应单元、集成或 E2E 测试；提交前至少运行 `pnpm verify`。
 - UI 改动应验证关键桌面/窄窗口状态，并在 PR 中提供必要截图。

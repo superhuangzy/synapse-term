@@ -10,21 +10,22 @@
 
 ## 发布前
 
-1. 确认 develop 及合并后的 master 上 CI 通过；本地执行 `pnpm verify`。
+1. 按[Git 与 PR 约定](../development/conventions.md#git-与-pr)在本次变更的短期分支准备发布。
 2. 首个可更新版本发布前，按[应用更新维护](application-updates.md)备份生产 Ed25519 密钥，并配置 `release` 环境的 `SPARKLE_PRIVATE_KEY` Secret 与 `SPARKLE_PUBLIC_KEY` Variable。没有 Apple Developer ID 与公证不影响这组更新密钥的配置。
-3. 同步根 `package.json` 与 `apps/desktop/package.json` 的版本号，提交独立的版本变更，例如 `chore: 同步 vX.Y.Z 版本号`。
-4. 使用 `git log <上一tag>..HEAD`（排除 merge 提交）收集发布区间，并结合归档 OpenSpec 和 ADR 判断破坏性变化。
-5. 按[发布说明写作](release-notes.md)中的结构起草发布说明，保存为本地临时文件（例如 `.tmp-release-notes-vX.Y.Z.md`）；该文件由 `.gitignore` 排除，不提交入库。
+3. 在该分支同步根 `package.json` 与 `apps/desktop/package.json` 的版本号，提交独立的版本变更，例如 `chore: 同步 vX.Y.Z 版本号`。
+4. 本地执行 `pnpm verify`，向 `master` 提交 PR。PR 的 CI 通过后合并，确认合并后的 `master` 提交通过 CI，记录该提交的 SHA。
+5. 执行 `git fetch origin`，使用 `git log --no-merges <上一tag>..<已验证的SHA>` 收集发布区间，并结合归档 OpenSpec 和 ADR 判断破坏性变化。
+6. 按[发布说明写作](release-notes.md)中的结构起草发布说明，保存到仓库外的本地临时文件，不提交入库。
 
 ## 发布
 
-1. 在 master 上创建稳定的 `vX.Y.Z` tag 并推送。
+1. 确认要发布的 SHA 对应 `master` 上已通过 CI 的合并结果。在该提交上创建稳定标签 `git tag -a vX.Y.Z <已验证的SHA> -m "Synapse Term vX.Y.Z"`，只推送该标签 `git push origin refs/tags/vX.Y.Z`。
 2. `release.yml` 验证版本和生产密钥，在 Windows x64 与 macOS arm64 环境构建并检查包内版本、公钥、清单、摘要和 DMG 签名。
 3. 工作流创建 draft，上传完整资产并发布为不可变 Release；当前更新链不接受预发布 tag。
 4. 用临时文件覆盖自动生成的占位说明：
 
    ```bash
-   gh release edit vX.Y.Z --notes-file .tmp-release-notes-vX.Y.Z.md
+   gh release edit vX.Y.Z --notes-file "<发布说明临时文件路径>"
    ```
 
 5. 用 `gh release view vX.Y.Z` 验收正文和资产，确认 EXE、EXE.blockmap、`latest.yml`、DMG、`appcast.xml`、`mac-update-build.json` 与 `SHA256SUMS.txt` 均就位；资产清单和平台动作见[发布与更新验收](release-validation.md)。

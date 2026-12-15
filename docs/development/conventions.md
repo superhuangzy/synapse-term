@@ -9,7 +9,13 @@
 
 ## Git 与 PR
 
-- Commit 使用简洁中文动宾短句，采用 `fix:`、`feat:`、`docs:`、`chore:` 等前缀；每个提交只解决一个问题。
+每次独立变更都从最新的 `origin/master` 新建短期分支。修复使用 `fix/<主题>`，性能优化使用 `perf/<主题>`，新功能使用 `feat/<主题>`。文档和发布准备随所属变更提交，独立更正流程或文档时使用 `fix/<主题>`。
+
+1. 先运行 `git fetch origin`，再按变更类型建分支，例如 `git switch --no-track -c fix/session-focus origin/master`。
+2. 在新分支上提交并同步受影响的文档，运行 `pnpm verify`。用 `git push -u origin HEAD` 推送当前分支，再用 `gh pr create --base master` 发起 PR。
+3. PR 的 CI 通过后通过 GitHub 合并到 `master`。合并后清理已合并的短期分支，下一次变更重新建分支。禁止直接在 `master` 提交或向其推送代码。
+
+- Commit 使用简洁中文动宾短句，采用 `fix:`、`perf:`、`feat:`、`docs:`、`chore:` 等前缀；每个提交只解决一个问题。
 - PR 说明背景、变更内容、影响/风险和验证方式，并关联 Issue 或 OpenSpec Change。
 - UI 改动提供关键状态的截图或录屏，尤其是窄窗口和主题状态。
 - 合并前确认格式、Lint、类型检查和测试通过。
