@@ -1,0 +1,14 @@
+# 第 2 轮过程记录
+
+2026-12-28 04:06（北京时间）起，`auto/round-2`，轮初 `c5de3e0dbcf78cd48eada4df3c04587bb972befc`。参数见[状态](../STATE.md)。
+
+## P1 调研
+
+- 已核实 `round-1-done` 合入 `auto/iteration`，工作树干净，台账、调研、待办与提交一致。分派 Volta 使用 research 查证共享目标的辨认与撤销，仅写本轮报告，要求一手资料、反馈与局限。Codex 核对Sharing 指南、入口、工作区标识与管理列表。
+- 轮初代码、测试、依赖、工具链与第 1 轮末一致，沿用[轮末实测](round-1.md)。
+
+- 04:07–04:13 · 走查[首次共享](../../getting-started/share-a-session.md)、[连接指南](../../guides/connect-external-client.md)和[设置](../../../openspec/specs/settings-workspace/spec.md)。隔离的真实 Electron 中创建两个「构建日志」，分别在菜单选择「共享到 MCP」，直接按 Escape。工作区有两个共享徽标。设置的两行各列完整 UUID 和时间，但两个按钮的无障碍名称都是「取消共享 构建日志」。按行点击第 2 项只移除该 ID，仍有第 1 项。主进程、连接和外部权限无需变更。
+- Chromium 开发预览使用两条仅末位不同的合成 UUID。360–1280 宽度抽样均可读完整 ID，按钮名称只得 1 种。预览拦截剪贴板写入，始终 0 次。将 Mock 的 unshareSession 延迟 2 秒，设置和共享信息窗口分别双击「取消共享」，两处各发起 2 次，均可点击且缺少 aria-busy。首版延迟插在其他删除入口，改为直接拦截 Mock 方法后复现。只涉及轮初测量。
+- 冲突已告知用户。CONTEXT.md 以复制描述共享时点，[实际入口](../../../apps/desktop/src/renderer/workspace/use-mcp-workspace.ts)先登记，复制为后续动作，Escape 仍保留共享，符合[生效场景](../../../openspec/specs/mcp-session-sharing/spec.md)。[交互反馈](../../../openspec/specs/interaction-feedback/spec.md)已要求等待状态和防重复点击。两处均交 P5 查证。`git diff --exit-code round-1-p5 -- apps packages scripts pnpm-lock.yaml package.json` 为 0，`gh issue list --state open` 为空。
+
+04:23 · 复核 Volta 的[三产品对照](../RESEARCH/round-2.md)。Live Share 指南有逐项撤销，Warp 源码区分当前窗格和整个标签，Zellij 独立呈现服务与当前会话状态。核对 #109348、#9736、#6127 原帖。均未量化同名误操作。[W3C APG](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/) 建议同角色不同对象使用可区分的短名称。项目自身障碍以本地真实 Electron 复现为准。结果 DONE。 Codex 验收通过。
