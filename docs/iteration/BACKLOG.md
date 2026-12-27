@@ -2,9 +2,9 @@
 
 ## REQ-001 · 在「全部会话」找到正确的同名终端
 
-**用户体验与可访问性 · 已实现，待整轮验收**
+**用户体验与可访问性 · 已交付**
 
-第 1 轮 `identify-sessions-in-quick-switch` 已通过开工审查。[方案决策](../../openspec/changes/identify-sessions-in-quick-switch/design.md) · [增量场景](../../openspec/changes/identify-sessions-in-quick-switch/specs/desktop-terminal/spec.md)
+第 1 轮 `identify-sessions-in-quick-switch` 已验收，见[入口与回归](FEATURES.md)。[方案决策](../../openspec/changes/archive/2026-12-28-identify-sessions-in-quick-switch/design.md) · [增量场景](../../openspec/changes/archive/2026-12-28-identify-sessions-in-quick-switch/specs/desktop-terminal/spec.md)
 
 - 在多个同名 Shell 间工作的用户只能逐个切换核对或预先重命名。用户拿着审批卡片中的 Session ID，或想找列表中显示「终端启动失败」的项，也无法用这两条线索缩小范围。
 - [本地复现](ROUNDS/round-1.md)和[同任务对照及原帖](RESEARCH/round-1.md)指向同一结果。历史[导航讨论](https://github.com/superhuangzy/synapse-term/issues/17#issuecomment-6245172337)有类似设想，轮初只有名称、终端类型和 PTY 原值能匹配。缺少误选率数据。

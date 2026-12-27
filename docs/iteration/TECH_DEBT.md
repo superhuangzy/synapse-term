@@ -3,3 +3,7 @@
 ## TD-001 · 工作区键盘路由
 
 [工作区快捷键](../../apps/desktop/src/renderer/workspace/use-workspace-shortcuts.ts)的事件处理复杂度为 83，包含窗口级分派、焦点和输入法优先级。拆分前须证明分派顺序等价。第 1 轮用[基线指标](ROUNDS/round-1.md)跟踪，出现同源回归或到第 3 轮评估。
+
+## TD-002 · 主规格严格校验警告
+
+第 1 轮 `openspec validate --specs --strict --no-interactive --json` 退出 1。[mcp-access](../../openspec/specs/mcp-access/spec.md) 有 7 条、[mcp-session-sharing](../../openspec/specs/mcp-session-sharing/spec.md) 有 3 条，均为用途占位和长段落警告。两份文件与轮初相同。普通校验 17/17，本轮修改的 desktop-terminal 严格校验通过。P5 核实占位文案，P6 评估能否等价整理场景。
