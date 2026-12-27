@@ -108,7 +108,13 @@ describe('EmbeddedMcpServer', () => {
       ]);
       const statusTool = tools.tools.find((tool) => tool.name === 'synapse_status');
       expect(statusTool?.description).toContain('不会触发 Probe');
-      expect(statusTool?.description).toContain('synapse_execute');
+      expect(statusTool?.description).toContain('只读核对到此为止');
+      expect(statusTool?.description).toMatch(/executionContextId.*expectedContextId/);
+      expect(statusTool?.description?.match(/synapse_\w+/g)).toEqual([
+        'synapse_observe',
+        'synapse_execute',
+        'synapse_start_interactive',
+      ]);
       const startTool = tools.tools.find((tool) => tool.name === 'synapse_start_interactive');
       expect(startTool?.description).toContain('不附加完成 Probe');
       expect(startTool?.inputSchema).toHaveProperty('properties.inputGrantMode');

@@ -33,7 +33,7 @@
 - `readinessReason`、`guidance`：只描述本地 PTY environment 就绪事实；
 - `activeTransactionId`、`activeTransactionKind`：存在活动外部事务时返回。
 
-这是只读快照，不触发 Probe。`not_ready` 时不要循环调用；等待提示符稳定后直接观察并提交合适的入口。
+这是只读快照，不触发 Probe。`not_ready` 时避免轮询。等 Shell 提示符稳定后调用 `synapse_observe`，核对当前输出。若要执行，把返回的 `executionContextId` 原样作为 `expectedContextId` 传给 `synapse_execute` 或 `synapse_start_interactive`。只读核对到观察为止。
 
 ## `synapse_observe`
 

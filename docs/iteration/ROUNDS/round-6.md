@@ -28,3 +28,14 @@ P2 `63f0ca0` 与 `round-6-p2` 已核对。
 
 - 按 grilling 和 domain-modeling 核对[执行上下文 ID](../../../CONTEXT.md)、[只读边界](../../security/security.md)、[ADR-0018](../../adr/0018-mcp-execution-context-guard.md)和两条启动路径。只读、已就绪、需退出交互、失效与上下文冲突均有既定行为。`openspec show` 读取两能力，共 37 条要求。既有术语、权限与架构适用。回退与跨草案处理见 [design](../../../openspec/changes/clarify-first-execution-after-status/design.md)。不需要跨会话决策。
 - `openspec new change clarify-first-execution-after-status --json`。按指令逐项编写、回读 proposal/specs/design/tasks。修订 2 条要求的完整 12 个场景，新增 1 条独立要求及场景。状态和先观察约束对应 1.1，Share Text 与用户指南对应 1.2，三档实测、文档、工程和规格对应 2.1。`status --change` 返回 isPlanningComplete=true、4/4 done，`validate --type change --strict --no-interactive` 为 valid=true，`instructions apply` 返回 ready、0/3、无缺件，均带 `--json`，退出 0。全库严格 20/20，待实施仅本轮 3 项。 Codex 验收通过。
+
+P3 `802ffe3` 与 `round-6-p3` 已核对。
+
+## P4 开发
+
+07:24–07:39 · 结果 DONE。现有 SDK 清单与运行时测试先红，替换两处指引后 4 份文件 85 项通过。Share Text 同目录用例与浏览器先红，去掉状态步骤中的直接启动，观察后才传参。只读止于观察，冲突与 Probe 失败后重新观察。桌面预览和复制使用同一文本。更新[连接指南](../../guides/connect-external-client.md)、[工具参考](../../reference/mcp-tools.md)和[测试矩阵](../../development/testing.md)。核对 CONTEXT、ADR-0015/0017/0018/0023、架构与安全边界。
+
+- 600px 浅深色各验证 Tab 到设置、预览与复制，Esc 关闭、取消共享仍可操作。Windows 剪贴板换行转换为 CRLF，等价比较前归一化。应用主题由设置驱动。针对两项验证差异修正测试夹具，9 项 MCP 浏览器测试通过，自愈 +1。
+- `pnpm verify` 退出 0，812/5，格式、链接、ESLint、类型通过。已有 Canvas 与一次 ConPTY 辅助进程提示，退出码和测试结果正常。`pnpm docs:check` 83 份，`pnpm build` 退出 0（已有体积提示），`pnpm test:e2e` 71/3。3 项 opt-in Electron 单独开启全通过。`git diff --check` 退出 0。
+- 隔离 Windows Electron 验证三档模式。状态首次 not_ready、无执行上下文、三个入口均先指向观察，两种启动缺参返回 EXECUTION_CONTEXT_REQUIRED，用户 PTY 输入后用旧 ID 触发 EXECUTION_CONTEXT_STALE。只读允许观察，两种启动给出 POLICY_DENIED、状态维持 not_ready。托管允许一次后 pwd 退出 0，完全权限下无审批卡片、pwd 退出 0，两者转为 ready。撤销后均为 expired，八个工具，页面错误 0。
+- OpenSpec 完成 3/3，目标严格有效，全库 20/20。按要求名模拟与文件传输草案合并，输出可用时保留先观察，无输出时保留新建 Session 的恢复方式。独立工具指引仍单列。核验脚本修正一次过严的文案断言，自愈 +1。已实现，待整轮验收。 Codex 验收通过。

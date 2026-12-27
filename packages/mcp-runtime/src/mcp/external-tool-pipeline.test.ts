@@ -124,7 +124,15 @@ describe('ExternalToolPipeline authorization matrix', () => {
     const status = pipeline.status();
     if (!status.ok) throw new Error('expected status response');
     expect(status.result.guidance).toContain('不会触发 Probe');
-    expect(status.result.guidance).toContain('synapse_execute');
+    expect(status.result.guidance).toContain('只读核对到此为止');
+    expect(status.result.guidance).toMatch(/执行上下文 ID.*expectedContextId/);
+    expect(status.result.guidance?.match(/synapse_\w+/g)).toEqual([
+      'synapse_status',
+      'synapse_observe',
+      'synapse_execute',
+      'synapse_start_interactive',
+    ]);
+    expect(status.result).not.toHaveProperty('executionContextId');
     expect(backend.writes).toEqual([]);
     actor.dispose();
   });
