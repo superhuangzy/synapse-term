@@ -119,7 +119,7 @@ test('全部会话：辨认同名目标，取消关闭后按 ID 切换', async (
 
 test('固定入口汇总屏幕外的新输出，查看和移除后逐项清除', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 640 });
-  await page.goto('/?sessions=20');
+  await page.goto('/?sessions=20&updates=available');
   const all = page.getByRole('button', { name: '全部会话', exact: true });
   const terminal = page.locator('[data-focused="true"] .xterm-helper-textarea');
   await expect(terminal).toBeFocused();
@@ -133,7 +133,9 @@ test('固定入口汇总屏幕外的新输出，查看和移除后逐项清除',
   });
   await expect(page.getByRole('tab').last()).not.toBeInViewport();
   const indicator = all.locator('.session-activity-dot');
+  const update = page.getByLabel('有可用更新');
   await expect(indicator).toBeInViewport({ ratio: 1 });
+  await expect(update).toBeInViewport({ ratio: 1 });
   await expect(all).toHaveAccessibleDescription(/1 个会话有新输出/);
   await expect(all).toHaveAttribute('title', /1 个会话有新输出/);
   await expect(all).toContainText('20');
@@ -158,6 +160,7 @@ test('固定入口汇总屏幕外的新输出，查看和移除后逐项清除',
   await page.getByRole('alertdialog').getByRole('button', { name: '关闭终端' }).click();
   await expect(all).toHaveAccessibleDescription(originalTitle);
   await expect(indicator).toHaveCount(0);
+  await expect(update).toBeInViewport({ ratio: 1 });
   await expect(all).toHaveAttribute('title', originalTitle);
   await expect(all).toContainText('19');
 });
