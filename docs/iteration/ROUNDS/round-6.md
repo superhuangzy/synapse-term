@@ -19,3 +19,12 @@ P1 `9aaad6e` 与 `round-6-p1` 已核对。
 07:18–07:20 · 结果 DONE。OpenSpec 2.4.2 本地规划库，`context`、`list`、`list --specs`、`list --archived` 均退出 0。17 项能力中 `mcp-access` 已强制首次观察，`mcp-session-sharing` 的两条状态场景及一条 Share Text 场景却要求直接执行。覆盖普通执行和交互启动的自足指引合并为 [REQ-004](../BACKLOG.md)。原文矛盾交 P5 复查。
 
 - 同名要求在[文件传输增量](../../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)中已有“输出可用时先观察”的分支，需保留其场景名和专属失同步恢复。计划 0/49。应用更新 15/17，与本次无重叠。现行失效错误、等待、脱敏、首次只读核对都已有入口。自动轮询或自动提交会改变执行前提，不进入需求池。 Codex 验收通过。
+
+P2 `63f0ca0` 与 `round-6-p2` 已核对。
+
+## P3 评审
+
+07:20–07:24 · 结果 DONE。唯一入选 [REQ-004](../BACKLOG.md)。已有 SDK 必填参数、连接指南和缺参提示，外部客户端可以检查参数或在首次错误后自纠。但工具发现、状态响应和 Share Text 都能独立触发同一个错误。在首次接触的入口先说明观察，再指导传参，最多省去这次失败往返。实际节省次数取决于客户端。历史别名、目录和活动筛选均无新增证据。
+
+- 按 grilling 和 domain-modeling 核对[执行上下文 ID](../../../CONTEXT.md)、[只读边界](../../security/security.md)、[ADR-0018](../../adr/0018-mcp-execution-context-guard.md)和两条启动路径。只读、已就绪、需退出交互、失效与上下文冲突均有既定行为。`openspec show` 读取两能力，共 37 条要求。既有术语、权限与架构适用。回退与跨草案处理见 [design](../../../openspec/changes/clarify-first-execution-after-status/design.md)。不需要跨会话决策。
+- `openspec new change clarify-first-execution-after-status --json`。按指令逐项编写、回读 proposal/specs/design/tasks。修订 2 条要求的完整 12 个场景，新增 1 条独立要求及场景。状态和先观察约束对应 1.1，Share Text 与用户指南对应 1.2，三档实测、文档、工程和规格对应 2.1。`status --change` 返回 isPlanningComplete=true、4/4 done，`validate --type change --strict --no-interactive` 为 valid=true，`instructions apply` 返回 ready、0/3、无缺件，均带 `--json`，退出 0。全库严格 20/20，待实施仅本轮 3 项。 Codex 验收通过。

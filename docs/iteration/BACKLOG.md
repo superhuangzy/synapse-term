@@ -40,7 +40,7 @@
 
 ## REQ-004 · 从首次状态查询找到可用的执行前提
 
-**外部客户端流程 · 待评审** · [第 6 轮](ROUNDS/round-6.md) · [一手对照](RESEARCH/round-6.md)
+**外部客户端流程 · 已入选** · [第 6 轮](ROUNDS/round-6.md) · [一手对照](RESEARCH/round-6.md) · [clarify-first-execution-after-status](../../openspec/changes/clarify-first-execution-after-status/design.md)
 
 - 已连接内嵌 MCP Server 的外部客户端收到 `not_ready`。只有工具清单或这条响应时，用户希望知道下一次只读调用、如何核对现场，以及普通命令或交互启动需要的入参。现需另读[工具参考](../reference/mcp-tools.md)或先触发错误再重试。
 - [实际流程](ROUNDS/round-6.md)两种启动都缺执行上下文。两个状态入口指向执行，Share Text 先写执行、再写观察。GitHub MCP 的 #191 和 Playwright MCP 的 #1797 提供同类障碍，本项目的发生率未知。
