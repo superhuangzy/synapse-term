@@ -37,3 +37,12 @@
 - 同时观察多个后台任务时，当前标签保持焦点，想知道是否需要去看其他 Session。在 420×640 的 20 项工作区，只有第 20 项收到输出时，标签标记和列表里的标记都位于初始可视区之外。需定期水平滚动或打开列表逐项浏览。[复现](ROUNDS/round-5.md) · [tmux #5599 与 kitty #5881](RESEARCH/round-5.md)
 - [现行规格](../../openspec/specs/desktop-terminal/spec.md)要求逐项标记并在显示时清除。固定入口仅显示 Session 总数。希望无需滚动即可感知后台活动，保留逐项标记、顺序和焦点。查看一项后其他项仍应可察觉。
 - [隐藏会话与新输出提示](../../CONTEXT.md)已有定义。依赖原工作区实时状态。[终端工作区](../guides/terminal-workspace.md)和[测试矩阵](../development/testing.md)需核对。现有搜索定位名称、ID 和状态，按提示检索的实际使用频率未知。
+
+## REQ-004 · 从首次状态查询找到可用的执行前提
+
+**外部客户端流程 · 待评审** · [第 6 轮](ROUNDS/round-6.md) · [一手对照](RESEARCH/round-6.md)
+
+- 已连接内嵌 MCP Server 的外部客户端收到 `not_ready`。只有工具清单或这条响应时，用户希望知道下一次只读调用、如何核对现场，以及普通命令或交互启动需要的入参。现需另读[工具参考](../reference/mcp-tools.md)或先触发错误再重试。
+- [实际流程](ROUNDS/round-6.md)两种启动都缺执行上下文。两个状态入口指向执行，Share Text 先写执行、再写观察。GitHub MCP 的 #191 和 Playwright MCP 的 #1797 提供同类障碍，本项目的发生率未知。
+- [mcp-access](../../openspec/specs/mcp-access/spec.md)、[ADR-0018](../adr/0018-mcp-execution-context-guard.md)已要求先观察。[mcp-session-sharing](../../openspec/specs/mcp-session-sharing/spec.md)同时要求提示直接执行。要把完整步骤落实到工具描述、只读响应与 Share Text，需修订现行场景。先观察再提交的正常路径、失效拒绝、等待和撤销均纳入回归。
+- [文件传输草案](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)已区分输出可用与失同步，当前恢复顺序仅覆盖前者。状态里自动补发 ID 与[观察边界](../adr/0017-mcp-share-boundary-output-history.md)冲突。另查[连接指南](../guides/connect-external-client.md)和实际提示的偏差，交 P5 复验。
