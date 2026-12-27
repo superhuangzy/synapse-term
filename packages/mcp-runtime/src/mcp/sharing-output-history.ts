@@ -58,6 +58,7 @@ export class SharingOutputHistory {
   readonly #redactor: RedactionStream;
   readonly #sanitizer = new TerminalTextSanitizer();
   #text = '';
+  #textBytes = 0;
   #cursor = 0;
   #earliestPosition = 0;
   // 只记录保留窗口内的重绘断点。两端对应同一个文本偏移，区间内部的位置已被改写。
@@ -198,27 +199,39 @@ export class SharingOutputHistory {
 
   #appendRedacted(data: string): void {
     if (data.length === 0) return;
-    this.#cursor += Buffer.byteLength(data, 'utf8');
+    const bytes = Buffer.byteLength(data);
+    this.#cursor += bytes;
+    this.#textBytes += bytes;
     this.#text += data;
-    const byteLength = Buffer.byteLength(this.#text, 'utf8');
-    if (byteLength > this.#maxBytes) {
-      this.#text = takeFromEnd(this.#text, this.#maxBytes);
-      this.#earliestPosition = this.#positionAt(byteLength - Buffer.byteLength(this.#text, 'utf8'));
-      this.#redraws = this.#redraws.filter(({ before }) => before >= this.#earliestPosition);
+    const overflow = this.#textBytes - this.#maxBytes;
+    if (overflow <= 0) return;
+    let dropped = 0;
+    let start = 0;
+    for (const character of this.#text) {
+      dropped += Buffer.byteLength(character);
+      start += character.length;
+      if (dropped >= overflow) break;
     }
+    this.#text = this.#text.slice(start);
+    this.#textBytes -= dropped;
+    this.#earliestPosition = this.#positionAt(dropped);
+    if (this.#redraws.length)
+      this.#redraws = this.#redraws.filter(({ before }) => before >= this.#earliestPosition);
   }
 
   #removePreviousVisibleCharacters(count: number): void {
-    const characters = [...this.#text];
     let end = this.#text.length;
-    for (let index = 0; index < count; index += 1) {
-      const previous = characters.pop();
-      if (previous === undefined || previous === '\r' || previous === '\n') break;
-      end -= previous.length;
+    while (count-- > 0 && end > 0) {
+      const last = this.#text.charCodeAt(end - 1);
+      if (last === 13 || last === 10) break;
+      end--;
+      if (last >= 0xdc00 && last <= 0xdfff && end > 0 && this.#text.codePointAt(end - 1)! > 0xffff)
+        end--;
     }
     if (end === this.#text.length) return;
+    this.#textBytes -= Buffer.byteLength(this.#text.slice(end));
     this.#text = this.#text.slice(0, end);
-    const before = this.#positionAt(Buffer.byteLength(this.#text, 'utf8'));
+    const before = this.#positionAt(this.#textBytes);
     while (this.#redraws.length > 0 && this.#redraws.at(-1)!.before >= before) {
       this.#redraws.pop();
     }
@@ -326,38 +339,19 @@ function requireNonEmpty(value: string, name: string): string {
 }
 
 function takeFromStart(value: string, maxBytes: number): string {
-  let bytes = 0;
-  let output = '';
-  for (const character of value) {
-    const size = Buffer.byteLength(character, 'utf8');
-    if (bytes + size > maxBytes) break;
-    output += character;
-    bytes += size;
-  }
-  return output;
+  const bytes = Buffer.from(value.slice(0, maxBytes + 1));
+  let end = Math.min(maxBytes, bytes.length);
+  while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+  return bytes.toString('utf8', 0, end);
 }
 
 function takeFromEnd(value: string, maxBytes: number): string {
-  let bytes = 0;
-  let output = '';
-  for (const character of [...value].reverse()) {
-    const size = Buffer.byteLength(character, 'utf8');
-    if (bytes + size > maxBytes) break;
-    output = character + output;
-    bytes += size;
-  }
-  return output;
+  const bytes = Buffer.from(value.slice(-maxBytes));
+  let start = Math.max(0, bytes.length - maxBytes);
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+  return bytes.toString('utf8', start);
 }
 
 function sliceByBytes(value: string, byteOffset: number): string {
-  if (byteOffset <= 0) return value;
-  let bytes = 0;
-  let index = 0;
-  for (const character of value) {
-    const size = Buffer.byteLength(character, 'utf8');
-    if (bytes + size > byteOffset) break;
-    bytes += size;
-    index += character.length;
-  }
-  return value.slice(index);
+  return byteOffset <= 0 ? value : Buffer.from(value).toString('utf8', byteOffset);
 }

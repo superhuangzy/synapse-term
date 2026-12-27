@@ -7,6 +7,36 @@ import {
 } from './sharing-output-history.js';
 
 describe('SharingOutputHistory', () => {
+  it('wraps the retention window on whole UTF-8 characters across writes and redraws', () => {
+    const history = new SharingOutputHistory({ sessionId: 'wrap', maxBytes: 10 });
+    const original = history.cursor;
+    history.append('x🚀中文');
+    history.append('y');
+    expect(history.read({ afterCursor: original })).toMatchObject({
+      output: '中文y',
+      historyTruncated: true,
+    });
+    history.append('\b😀');
+    expect(history.read({ tail: true, maxBytes: 7 }).output).toBe('文😀');
+    const page = history.read({ maxBytes: 6 });
+    expect(page.output).toBe('中文');
+    expect(history.read({ afterCursor: page.nextCursor }).output).toBe('😀');
+    history.append('longer than window\n🚀');
+    expect(history.read().output).toBe('indow\n🚀');
+  });
+
+  it('shows complete prompt labels without releasing a following value', () => {
+    const history = new SharingOutputHistory({ sessionId: 'prompt' });
+    history.append('token\r\nthe secret\r\nPassword: ');
+    const page = history.read();
+    expect(page.output).toBe('token\r\nthe secret\r\nPassword: ');
+    expect(history.read()).toEqual(page);
+    history.append('sample-value\r\n');
+    const next = history.read({ afterCursor: page.nextCursor });
+    expect(next.output).not.toContain('sample-value');
+    expect(next.redacted).toBe(true);
+  });
+
   it('reads a bounded history repeatedly without consuming it', () => {
     const history = new SharingOutputHistory({
       sessionId: 'session-1',

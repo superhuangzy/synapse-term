@@ -16,7 +16,40 @@ interface RedactionPattern {
 
 const PEM_BEGIN_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 const PEM_END_PATTERN = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
-const PEM_PARTIAL_PATTERN = /-{5}(?:B(?:E(?:G(?:I(?:N)?)?)?)?(?: [A-Z0-9]*)?)?$/;
+const PEM_PARTIAL_PATTERN = /-----BEGIN [A-Z0-9 ]*-{0,4}$/;
+const PREFIXES = [
+  '-----BEGIN ',
+  'AKIA',
+  'ASIA',
+  'ghp_',
+  'gho_',
+  'ghu_',
+  'ghs_',
+  'ghr_',
+  'github_pat_',
+  'sk-',
+  'xoxb-',
+  'xoxp-',
+  'xoxo-',
+  'xoxa-',
+  'eyJ',
+  'bearer',
+  'authorization:',
+  'api_key',
+  'api-key',
+  'apikey',
+  'token',
+  'secret',
+  'password',
+  'passwd',
+  '--password',
+  '-p',
+];
+const PARTIAL_PREFIXES = new Set(
+  PREFIXES.flatMap((prefix) =>
+    Array.from({ length: prefix.length - 1 }, (_, i) => prefix.slice(0, i + 1).toLowerCase()),
+  ),
+);
 
 const PATTERNS: readonly RedactionPattern[] = [
   {
@@ -34,17 +67,18 @@ const PATTERNS: readonly RedactionPattern[] = [
   { pattern: /\bgithub_pat_[A-Za-z0-9_]{8,}\b/g, replacement: '[REDACTED]' },
   { pattern: /\bsk-[A-Za-z0-9_-]{8,}\b/g, replacement: '[REDACTED]' },
   { pattern: /\bxox[bpoa]-[A-Za-z0-9-]{8,}\b/g, replacement: '[REDACTED]' },
-  { pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, replacement: '[REDACTED]' },
+  { pattern: /\bBearer[ \t]+[A-Za-z0-9._~+/=-]{8,}/gi, replacement: '[REDACTED]' },
   {
     pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]{10,}\.[A-Za-z0-9._-]{10,}\b/g,
     replacement: '[REDACTED]',
   },
   {
-    pattern: /((?:Proxy-)?Authorization:\s*Basic\s+)[A-Za-z0-9+/=]{4,}/gi,
+    pattern: /((?:Proxy-)?Authorization:[ \t]*Basic[ \t]+)[A-Za-z0-9+/=]{4,}/gi,
     replacement: '$1[REDACTED]',
   },
   {
-    pattern: /(?<=^|[\s&,])(?:api[_-]?key|apikey|token|secret|password|passwd)\s*[:=]\s*[^\s&;]+/gi,
+    pattern:
+      /(?<=^|[\s&,_?"'])(?:api[_-]?key|token|secret|password|passwd)["']?[ \t]*[:=][ \t]*(?:'[^'\r\n]*'?|"[^"\r\n]*"?|[^\s&;]+)/gi,
     replacement: '[REDACTED]',
   },
   {
@@ -75,6 +109,8 @@ export class SecretRedactor {
 
 class StreamingRedactor implements RedactionStream {
   #pending = '';
+  #published = 0;
+  #discardUntil: RegExp | undefined;
   readonly #redactor: SecretRedactor;
 
   constructor(redactor: SecretRedactor) {
@@ -83,36 +119,59 @@ class StreamingRedactor implements RedactionStream {
 
   push(value: string): RedactionResult {
     if (value.length === 0) return { text: '', redacted: false };
-    const combined = `${this.#pending}${value}`;
-    const openStart = findOpenSecretStart(combined);
-    if (openStart === undefined) {
-      this.#pending = '';
-      return this.#redactor.redact(combined);
+    let combined = this.#pending + value;
+    if (this.#discardUntil) {
+      const end = this.#discardUntil.exec(combined);
+      if (!end) {
+        this.#pending = combined.slice(-128);
+        return { text: '', redacted: true };
+      }
+      combined = combined.slice(end.index + end[0].length);
+      this.#discardUntil = undefined;
     }
-    const pending = combined.slice(openStart);
-    if (Buffer.byteLength(pending, 'utf8') > MAX_STREAM_CARRY_BYTES) {
-      this.#pending = '';
-      const prefix = this.#redactor.redact(combined.slice(0, openStart));
-      return {
-        text: `${prefix.text}[REDACTED]`,
-        redacted: true,
-      };
+    const start = findOpenSecretStart(combined) ?? combined.length;
+    const prefix = this.#redactor.redact(combined.slice(0, start));
+    if (
+      this.#published &&
+      start > 0 &&
+      prefix.text.startsWith(combined.slice(0, this.#published))
+    ) {
+      prefix.text = prefix.text.slice(this.#published);
     }
-    this.#pending = pending;
-    return this.#redactor.redact(combined.slice(0, openStart));
+    if (start > 0) this.#published = 0;
+    this.#pending = combined.slice(start);
+    if (Buffer.byteLength(this.#pending) > MAX_STREAM_CARRY_BYTES) {
+      this.#discardUntil = this.#pending.startsWith('-----BEGIN ') ? PEM_END_PATTERN : /(?=[\r\n])/;
+      this.#pending = this.#pending.slice(-128);
+      this.#published = 0;
+      return { text: prefix.text + '[REDACTED]', redacted: true };
+    }
+    if (/^(?:password|passwd):[ \t]*$/i.test(this.#pending)) {
+      prefix.text += this.#pending.slice(this.#published);
+      this.#published = this.#pending.length;
+    }
+    return prefix;
   }
 
   flush(): RedactionResult {
-    const pending = this.#pending;
+    const result = this.#discardUntil
+      ? { text: '', redacted: true }
+      : this.#redactor.redact(this.#pending);
+    if (!result.redacted) result.text = result.text.slice(this.#published);
+    this.#discardUntil = undefined;
+    this.#published = 0;
     this.#pending = '';
-    return this.#redactor.redact(pending);
+    return result;
   }
 
   backspace(): boolean {
+    if (this.#discardUntil) return true;
     const previous = [...this.#pending].at(-1);
     if (previous === undefined) return false;
     this.#pending = this.#pending.slice(0, -previous.length);
-    return true;
+    if (this.#published <= this.#pending.length) return true;
+    this.#published = this.#pending.length;
+    return false;
   }
 }
 
@@ -138,19 +197,23 @@ function findOpenSecretStart(value: string): number | undefined {
     /github_pat_[A-Za-z0-9_]*$/,
     /sk-[A-Za-z0-9_-]*$/,
     /xox[bpoa]-[A-Za-z0-9-]*$/,
-    /Bearer\s+[A-Za-z0-9._~+/=-]*$/i,
-    /eyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9._-]*){0,2}$/,
-    /(?:Proxy-)?Authorization:\s*(?:Basic\s+)?[A-Za-z0-9+/=]*$/i,
-    /(?:api[_-]?key|apikey|token|secret|password|passwd)\s*[:=]\s*[^\s&;]*$/i,
-    /(?:api[_-]?key|apikey|token|secret|password|passwd)\s*$/i,
-    /Bearer\s*$/i,
-    /(?:^|[\s;|&])-p\s*$/,
-    /(?:^|[\s;|&])-p['"][^'"]*$/,
-    /--password(?:=|\s+)[^\s;|&]*$/,
+    /Bearer[ \t]+[A-Za-z0-9._~+/=-]*$/i,
+    /eyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9._-]*)?$/,
+    /(?:Proxy-)?Authorization:[ \t]*(?:Basic[ \t]+)?[A-Za-z0-9+/=]*$/i,
+    /(?:api[_-]?key|token|secret|password|passwd)["']?[ \t]*[:=][ \t]*(?:'[^'\r\n]*|"[^"\r\n]*|[^\s&;"']*)$/i,
+    /(?:api[_-]?key|token|secret|password|passwd)["']?[ \t]*$/i,
+    /Bearer[ \t]*$/i,
+    /(?:^|[\s;|&])(?:-p|--password)(?:(?:=|[ \t]+)(?:'[^'\r\n]*|"[^"\r\n]*|[^\s;|&"']*)|"[^"\r\n]*|'[^'\r\n]*)?$/,
   ];
+  let start = value.length;
   for (const candidate of candidates) {
     const match = candidate.exec(value);
-    if (match !== null) return match.index;
+    if (match) start = Math.min(start, match.index);
+  }
+  if (start < value.length) return start;
+  for (let i = Math.max(0, value.length - 13); i < value.length; i++) {
+    if (i > 0 && !/[\s&,_?"':;|=]/.test(value[i - 1]!) && value[i] !== '-') continue;
+    if (PARTIAL_PREFIXES.has(value.slice(i).toLowerCase())) return i;
   }
   return undefined;
 }
