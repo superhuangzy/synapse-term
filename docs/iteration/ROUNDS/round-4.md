@@ -23,3 +23,9 @@ P2 `51a30f1` 与 `round-4-p2` 已核对。
 ## P3 评审
 
 05:55 · 结果 NO-CANDIDATE。直接恢复上个输入框可省一次 Ctrl+F，但从 Shell 发起时自动恢复会改变后续按键去向，且[参考](../../reference/shortcuts.md)和[两平台测试](../../../apps/desktop/src/renderer/workspace/workspace-keyboard.test.tsx)均明确返回活动标签。无误选或无法返回的项目复现。保留 Enter 回终端、Ctrl+F 回搜索的明确选择。旧名、目录检索和即时预览无新增依据。单一上下文与 ADR 边界无变化，17 项主规格严格通过，无新变更或决策依赖。 Codex 验收通过。
+
+P3 `3685490` 与 `round-4-p3` 已核对。
+
+## P4 开发
+
+结果 NO-CHANGE。核对本轮对 `round-3-done` 的差异，应用、依赖、工具、规格均相同。无本轮待执行任务。[终端指南](../../guides/terminal-workspace.md)与快捷键参考符合实测。引用[上一轮最终工程结果](round-3.md)，本轮格式、文档链接和差异检查退出 0。 Codex 验收通过。
