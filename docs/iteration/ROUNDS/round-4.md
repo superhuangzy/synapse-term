@@ -17,3 +17,9 @@ P1 `26b5753` 与 `round-4-p1` 已核对。
 ## P2 收集
 
 05:55 · 结果 DONE。合并 [REQ-001](../BACKLOG.md) 补证 1 项，新增需求 0。对照 `openspec context/list/list --specs`、[主规格](../../../openspec/specs/desktop-terminal/spec.md)的终端搜索、键盘选择和输入法场景，更新和文件传输两项在途变更均未涉及。焦点、查询保留和指针干扰交 P5 回归。 Codex 验收通过。
+
+P2 `51a30f1` 与 `round-4-p2` 已核对。
+
+## P3 评审
+
+05:55 · 结果 NO-CANDIDATE。直接恢复上个输入框可省一次 Ctrl+F，但从 Shell 发起时自动恢复会改变后续按键去向，且[参考](../../reference/shortcuts.md)和[两平台测试](../../../apps/desktop/src/renderer/workspace/workspace-keyboard.test.tsx)均明确返回活动标签。无误选或无法返回的项目复现。保留 Enter 回终端、Ctrl+F 回搜索的明确选择。旧名、目录检索和即时预览无新增依据。单一上下文与 ADR 边界无变化，17 项主规格严格通过，无新变更或决策依赖。 Codex 验收通过。
