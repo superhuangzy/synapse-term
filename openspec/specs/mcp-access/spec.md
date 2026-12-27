@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD：内嵌 MCP Server 为本机外部客户端提供已共享 Session 的受控访问、工具调用与审批能力。
+内嵌 MCP Server 为本机外部客户端提供已共享 Session 的受控访问、工具调用与审批能力。
 
 ## Requirements
 
@@ -22,23 +22,23 @@ MCP Server MUST 作为 Electron Main 的可选内嵌模块运行，仅监听本�
 - **THEN** 端点不监听任何端口，外部客户端无法建立连接
 
 ### Requirement: External Session Addressing and Sharing
-外部工具调用 MUST 携带 sessionId 参数；未携带、不存在、未共享或已取消共享的会话 MUST 返回稳定错误码 `SESSION_EXPIRED` 并附重新共享指引。共享采用两段式：用户先复制连接串建立通道，再通过终端标签的共享动作获取共享文本；共享文本 MUST 包含 sessionId、可用工具清单与连接前提说明，且 MUST 同时提供仅复制裸 ID 的次级动作。系统 MUST NOT 向外部客户端提供会话枚举、列表或发现能力。共享状态随 PTY 退出自动失效。
+外部工具调用 MUST 携带 sessionId 参数。缺少该参数时返回 `SESSION_EXPIRED`。对于不存在、未共享或已取消共享的有效 ID，`synapse_status` MUST 返回 `status: expired`，其余工具 MUST 返回 `SESSION_EXPIRED`，并提供重新共享指引。外部客户端须配置连接，用户通过终端标签的「共享到 MCP」显式登记目标 Session。共享文本 MUST 包含 sessionId、可用工具清单与连接前提说明，且界面 MUST 同时提供仅复制裸 ID 的次级动作。系统 MUST NOT 向外部客户端提供会话枚举、列表或发现能力。共享状态随 PTY 退出自动失效。
 
 #### Scenario: Caller supplies a valid shared id
 - **WHEN** 外部调用携带用户已共享的、存在且就绪的 sessionId
 - **THEN** 调用被翻译为针对该会话的内部作用域调用并进入工具管线
 
 #### Scenario: Caller supplies an invalid id
-- **WHEN** 外部调用携带不存在或未共享的 sessionId
+- **WHEN** 外部客户端使用 `synapse_status` 以外的工具，携带不存在或未共享的 sessionId
 - **THEN** 返回以 `SESSION_EXPIRED` 开头的错误与重新共享指引，且错误信息不包含其他会话的 id、名称或状态
 
 #### Scenario: User copies share text
-- **WHEN** 用户在某终端标签上执行共享动作
+- **WHEN** 用户在某终端标签上执行共享动作，随后选择「复制共享提示词块」
 - **THEN** 剪贴板获得包含该会话 ID 与工具使用指引的预置提示词块，且界面提供仅复制裸 ID 的次级按钮
 
 #### Scenario: Unshare from settings
 - **WHEN** 用户在设置的已共享会话列表中取消某个会话的共享
-- **THEN** 该会话的所有后续外部调用返回 `SESSION_EXPIRED`
+- **THEN** 对该会话的 `synapse_status` 返回 `status: expired`，其余工具返回 `SESSION_EXPIRED`
 
 ### Requirement: Execution Context Guard
 
@@ -100,7 +100,7 @@ MCP Server MUST 作为 Electron Main 的可选内嵌模块运行，仅监听本�
 
 ### Requirement: Structured Execution Write Uncertainty
 
-`synapse_execute` 在「写入尝试已经发起，但 PTY 后端抛错或无法确认用户命令是否交付」时 MUST 以稳定错误码 `EXECUTION_WRITE_UNKNOWN` 失败，且 MUST NOT 返回可操作的 transactionId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch 并轮换 executionContextId；`synapse_execute` 只有在写入调用正常返回后才轮换 executionContextId。用户命令可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 `synapse_observe` 并由用户判断后续动作。
+`synapse_execute` 在「写入尝试已经发起，但 PTY 后端抛错或无法确认用户命令是否交付」时 MUST 以稳定错误码 `EXECUTION_WRITE_UNKNOWN` 失败，且 MUST NOT 返回可操作的 transactionId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch 并轮换 executionContextId。`synapse_execute` 只有在写入调用正常返回后才可返回 transactionId。用户命令可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 `synapse_observe` 并由用户判断后续动作。
 
 写入尝试发起之前的失败不属于本要求：缺少或失配 `expectedContextId`、environment 未验证、Session 不再运行时 MUST 保持既有稳定错误码，MUST NOT 使用 `EXECUTION_WRITE_UNKNOWN`，并 MUST NOT 失效 environment 或轮换 executionContextId。
 
@@ -345,7 +345,7 @@ MCP 端点 MUST 暴露且仅暴露八个工具：`synapse_execute`（按执行�
 
 #### Scenario: Session removed while pipeline cached
 - **WHEN** 终端 PTY 退出导致会话移除后，客户端再次调用任意 `synapse_*` 工具
-- **THEN** 该会话的缓存管线被清理，调用收到 `SESSION_EXPIRED` 且后续调用不会命中残留状态
+- **THEN** 该会话的缓存管线被清理，`synapse_status` 返回 `status: expired`，其余工具返回 `SESSION_EXPIRED`，后续调用不会命中残留状态
 
 ### Requirement: Three-Tier Approval Modes
 审批模式的三档规则 MUST 扩展到交互启动和输入，同时保留结构化调用的既有矩阵：`read_only` 只允许观察类调用；`managed` 对未命中会话内放行的交互启动按所选输入授权档位进入审批卡片，对自由输入逐调用审批；`full` 放行这些调用但不绕过输出脱敏。任何模式下，事务内 input 都只能使用已明确签发且有界或一次性的 inputGrantId；结构化 `synapse_execute` 不提供后续输入授权。

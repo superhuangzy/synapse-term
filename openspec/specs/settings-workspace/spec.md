@@ -33,7 +33,7 @@
 
 #### Scenario: Review and revoke a shared session
 - **WHEN** 用户查看已共享会话列表并点击某项的取消共享
-- **THEN** 该会话从列表移除，其外部调用随后收到 `SESSION_EXPIRED`
+- **THEN** 该会话从列表移除，外部客户端通过 `synapse_status` 查询得到 `status: expired`，调用其余工具收到 `SESSION_EXPIRED`
 
 #### Scenario: Choose full permission mode
 - **WHEN** 用户选择完全权限模式

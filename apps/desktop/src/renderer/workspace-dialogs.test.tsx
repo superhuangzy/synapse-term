@@ -348,6 +348,42 @@ it.each([
   },
 );
 
+it.each(['共享窗口', '设置'])('%s取消共享期间防连点，失败后保留共享并允许重试', async (entry) => {
+  await chooseFromMenu(1, '共享到 MCP');
+  if (entry === '设置') {
+    await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+    await act(async () => element('[aria-label="设置"]').click());
+    await act(async () => buttonWithText('.settings-nav button', 'MCP 服务').click());
+  }
+  let reject!: (error: Error) => void;
+  const pending = new Promise<never>((_, fail) => {
+    reject = fail;
+  });
+  const unshare = vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(pending);
+  const button = buttonWithText('button', '取消共享');
+  await act(async () => button.click());
+  await act(async () => button.click());
+  expect(unshare).toHaveBeenCalledExactlyOnceWith('session-2');
+  expect(button.hasAttribute('disabled')).toBe(true);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(button.textContent).toContain('取消共享中');
+
+  await act(async () => reject(new Error('取消失败')));
+  expect(element('[role="alert"]').textContent).toBeTruthy();
+  expect(button.hasAttribute('disabled')).toBe(false);
+  expect(button.textContent).toBe('取消共享');
+  expect(button.querySelector('.lucide-check')).toBeNull();
+  expect(await api.mcp.listSharedSessions()).toHaveLength(1);
+  if (entry === '共享窗口') {
+    await act(async () => element('[aria-label="关闭错误提示"]').click());
+    expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
+  }
+  await act(async () => button.click());
+  expect(unshare).toHaveBeenCalledTimes(2);
+  expect(await api.mcp.listSharedSessions()).toHaveLength(0);
+  expect(button.isConnected).toBe(false);
+});
+
 it('无法读取审批模式时仍显示已共享与未运行警告，Escape 只关信息窗口', async () => {
   vi.spyOn(api.mcp, 'getSettings').mockRejectedValueOnce(new Error('读取失败'));
   await chooseFromMenu(0, '共享到 MCP');

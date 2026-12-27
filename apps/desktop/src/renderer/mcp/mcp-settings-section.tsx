@@ -7,6 +7,7 @@ import type {
   McpSettings,
   SharedMcpSession,
 } from '../../shared/contracts.js';
+import { PendingButton } from '../feedback/pending-button.js';
 import { getSessionLabel } from '../session-alias.js';
 
 const MODES: Array<{
@@ -40,7 +41,7 @@ export interface McpSettingsViewProps {
   onSetMode: (mode: McpApprovalMode) => void;
   onSetPort: (port: number) => void;
   onToggleEnabled: (enabled: boolean) => void;
-  onUnshare: (sessionId: string) => void;
+  onUnshare: (sessionId: string) => Promise<void>;
   shared: SharedMcpSession[];
   showToken: boolean;
   status: McpRuntimeStatus;
@@ -372,14 +373,16 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                   <time dateTime={session.sharedAt}>
                     {new Date(session.sharedAt).toLocaleString()}
                   </time>
-                  <button
+                  <PendingButton
                     aria-label={`取消共享 ${getSessionLabel(session, props.shared).name}`}
+                    busyLabel="取消共享中…"
                     className="mcp-action-button is-danger is-compact"
+                    disabled={props.busy}
                     onClick={() => props.onUnshare(session.id)}
-                    type="button"
+                    success={false}
                   >
                     取消共享
-                  </button>
+                  </PendingButton>
                 </li>
               ))}
             </ul>

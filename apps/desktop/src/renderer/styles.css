@@ -88,6 +88,12 @@ button:focus-visible {
   --action-border: var(--ui-status-danger-fg);
 }
 
+.mcp-shared-row .mcp-action-button:disabled,
+.share-dialog-button.is-danger:disabled {
+  opacity: 1;
+  border-style: dashed;
+}
+
 .prototype-shell {
   width: 100%;
   height: 100%;

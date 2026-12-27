@@ -100,8 +100,8 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
 
   const dismissError = useCallback((): void => {
     setRuntimeError(undefined);
-    requestTerminalFocus();
-  }, [requestTerminalFocus]);
+    if (!shareDialog) requestTerminalFocus();
+  }, [requestTerminalFocus, shareDialog]);
 
   const replaceSharedSessions = useCallback((shared: readonly SharedMcpSession[]): void => {
     setSharedSessionIds(new Set(shared.map((item) => item.id)));

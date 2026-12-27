@@ -2,13 +2,13 @@
 
 ## Purpose
 
-TBD: 规定内嵌 MCP Server 对显式共享 Session 的寻址、当前环境验证、外部调用撤销、审计文本和输出完整性边界。
+规定内嵌 MCP Server 对显式共享 Session 的寻址、当前环境验证、外部调用撤销、审计文本和输出完整性边界。
 
 ## Requirements
 
 ### Requirement: Explicit Session Sharing Boundary
 
-内嵌 MCP Server MUST 只允许当前由用户显式 Sharing 的 Session 被外部客户端寻址。Sharing registry MUST 位于 Electron Main；未共享、已取消 Sharing、已退出或已从 Session 管理器移除的 Session MUST 对外部客户端返回相同的 `SESSION_EXPIRED` 形态，不得泄露其他 Session 的存在性。`shareSession` 与 `unshareSession` IPC 调用 MUST 返回当前共享 Session 列表快照。
+内嵌 MCP Server MUST 只允许当前由用户显式 Sharing 的 Session 被外部客户端寻址。Sharing registry MUST 位于 Electron Main；未共享、已取消 Sharing、已退出或已从 Session 管理器移除的 Session MUST 使用一致的失效响应（`synapse_status` 返回 `status: expired`，其余工具返回 `SESSION_EXPIRED`），不得泄露其他 Session 的存在性。`shareSession` 与 `unshareSession` IPC 调用 MUST 返回当前共享 Session 列表快照。
 
 #### Scenario: Share a running Session
 
@@ -18,7 +18,7 @@ TBD: 规定内嵌 MCP Server 对显式共享 Session 的寻址、当前环境验
 #### Scenario: Unshare removes external addressing
 
 - **WHEN** 用户取消某个 Session 的 Sharing 后，外部客户端继续携带原 `sessionId` 发起任一 `synapse_*` 外部调用
-- **THEN** 调用返回 `SESSION_EXPIRED` 和重新 Sharing 指引，IPC 返回的共享列表不再包含该 Session
+- **THEN** `synapse_status` 返回 `status: expired`，其余工具返回 `SESSION_EXPIRED`，均附重新 Sharing 指引，IPC 返回的共享列表不再包含该 Session
 
 #### Scenario: Sharing IPC returns a usable snapshot
 
@@ -154,7 +154,7 @@ TBD: 规定内嵌 MCP Server 对显式共享 Session 的寻址、当前环境验
 #### Scenario: Session exits while an external call is pending
 
 - **WHEN** PTY 退出或 Session 被关闭时，该 Session 存在 Probe、Approval 或外部事务
-- **THEN** 对应 Pipeline、Probe、Approval、Lease 和执行器状态被清理，后续使用相同 `sessionId` 返回 `SESSION_EXPIRED`，不得复用旧事务
+- **THEN** 对应 Pipeline、Probe、Approval、Lease 和执行器状态被清理，后续使用相同 `sessionId` 调用 `synapse_status` 返回 `status: expired`，其余工具返回 `SESSION_EXPIRED`，不得复用旧事务
 
 #### Scenario: Token is revoked during external access
 
@@ -197,7 +197,7 @@ Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 
 #### Scenario: Share Text gives a recoverable workflow
 
 - **WHEN** 外部客户端按照 Share Text 操作
-- **THEN** 文本指导其使用该 Session 的五个 `synapse_*` 工具，先 status、再 observe、再带执行上下文 ID 执行，使用返回的 transactionId 调用 `synapse_wait`，并在 `SESSION_NOT_READY`、`SHELL_MISMATCH`、`SESSION_EXPIRED`、`EXECUTION_CONTEXT_REQUIRED` 或 `EXECUTION_CONTEXT_STALE` 时按错误指引停止盲目重试
+- **THEN** 文本列出该 Session 的八个 `synapse_*` 工具，指导其先 status、再 observe、再带执行上下文 ID 执行，使用返回的 transactionId 调用 `synapse_wait`，并在 `SESSION_NOT_READY`、`SHELL_MISMATCH`、`SESSION_EXPIRED`、`EXECUTION_CONTEXT_REQUIRED` 或 `EXECUTION_CONTEXT_STALE` 时按错误指引停止盲目重试
 
 ### Requirement: Honest Sharing UI State
 Sharing 对话框 MUST 分别展示 Session 是否已 Sharing 与内嵌 MCP Server 是否当前可连接。MCP Server 未启用、Token 缺失或端点未运行时，界面不得显示“服务已配置连接方式”作为确定事实，MUST 使用警告样式提示并直接提供前往「MCP 服务」设置的快捷入口；Sharing 对话框在最小窗口高度（600px）下 MUST 保持正文区可滚动且底部复制与管理操作栏完整可见、不被视口裁切，并支持按下 `Escape` 关闭。工作区会话标签与「全部会话」列表 MUST 对已 Sharing 的 Session 显示明确的共享标识，会话操作菜单与 Sharing 对话框 MUST 提供就地「取消共享」操作；停用 MCP 或 Token 变更导致 Sharing 被清理后，Settings Workspace 与工作区 Sharing 标识 MUST 同步刷新。

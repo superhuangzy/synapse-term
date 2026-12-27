@@ -408,6 +408,7 @@ export function WorkspaceOverlays({
       {shareDialog !== undefined && (
         <ShareDialog
           key={shareDialog.sessionId}
+          active={runtimeError === undefined}
           mcpStatus={shareDialog.mcpStatus}
           readApprovalMode={readApprovalMode}
           onClose={onCloseShareDialog}

@@ -93,9 +93,15 @@ export function SettingsWorkspace({
   const [error, setError] = useState<string>();
   const [loadAttempt, setLoadAttempt] = useState(0);
 
+  const replaceShared = (nextShared: SharedMcpSession[]): void => {
+    setShared(nextShared);
+    onSharedChanged?.(nextShared);
+  };
+
   useEffect(() => {
     if (api === undefined) return;
     let disposed = false;
+    setBusy(true);
     setError(undefined);
     void Promise.all([
       api.mcp.getSettings(),
@@ -108,11 +114,13 @@ export function SettingsWorkspace({
         setSettings(nextMcpSettings);
         setGeneralSettings(nextGeneralSettings);
         setStatus(nextStatus);
-        setShared(nextShared);
-        onSharedChanged?.(nextShared);
+        replaceShared(nextShared);
       })
       .catch(() => {
         if (!disposed) setError('无法加载设置，请重试。');
+      })
+      .finally(() => {
+        if (!disposed) setBusy(false);
       });
     return () => {
       disposed = true;
@@ -126,8 +134,7 @@ export function SettingsWorkspace({
       api.mcp.listSharedSessions(),
     ]);
     setStatus(nextStatus);
-    setShared(nextShared);
-    onSharedChanged?.(nextShared);
+    replaceShared(nextShared);
   };
 
   const apply = async (action: Promise<McpSettings>): Promise<void> => {
@@ -310,15 +317,20 @@ export function SettingsWorkspace({
                       api && void apply(api.mcp.updateSettings({ enabled }))
                     }
                     onToggleShowToken={() => setShowToken((visible) => !visible)}
-                    onUnshare={(sessionId) => {
+                    onUnshare={async (sessionId) => {
                       if (api === undefined) return;
                       setBusy(true);
                       setError(undefined);
-                      void api.mcp
-                        .unshareSession(sessionId)
-                        .then(() => refreshMcpState())
-                        .catch(() => setError('未能取消共享，请重试。'))
-                        .finally(() => setBusy(false));
+                      try {
+                        replaceShared(await api.mcp.unshareSession(sessionId));
+                        await api.mcp.getStatus().then(setStatus, () => {
+                          setError('未能刷新 MCP 服务状态，请重新加载。');
+                        });
+                      } catch {
+                        setError('未能取消共享，请重试。');
+                      } finally {
+                        setBusy(false);
+                      }
                     }}
                     shared={shared}
                     settings={settings}

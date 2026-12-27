@@ -36,3 +36,12 @@ P3 `2cc6d3e` 与 `round-2-p3` 已核对。
 - 设置组件先因缺少「ID 后缀 a1234」失败（退出 1），共用 Renderer 的 getSessionLabel 后 `pnpm test settings-workspace.test.tsx all-sessions-popover.test.tsx session-alias.test.ts` 19/19。覆盖同尾冲突、短 ID、倒序和筛选稳定性。
 - [键盘 E2E](../../../apps/desktop/e2e/mcp-access.spec.ts) 保留私有项，按 Tab 定位再按 Enter，只有第二项撤销，第一项恢复短名。隔离 Electron 双 PTY 按 UUID 核对两个按钮，返回后两项均能聚焦原终端。浅深色 360、420、850、1280 宽度，合成 UUID 可见，按钮中心可点击，焦点框 2px，文字对比度浅 5.91、深 6.93，控制台错误 0。首版探针重复配置剪贴板且主题未切换，移除注入并经外观面板核实属性后复测，计 1 次返工。等待、错误路径按 P1 基线交 P5。
 - 设置辨认以 settings-workspace 为准。为使用者修改[首次共享](../../getting-started/share-a-session.md)，为维护者同步[验证矩阵](../../development/testing.md)。无新术语、接口或授权，核对 ADR-0014、受限 preload 与安全文档。`pnpm verify`（含格式、链接、Lint、类型，802 通过 / 5 条件跳过）、`pnpm build`、`pnpm test:e2e`（68 通过 / 3 真实环境单列）、严格校验与 `git diff --check` 均退出 0。 Codex 验收通过。
+
+P4 `521c285` 与 `round-2-p4` 已核对。
+
+## P5 修复
+
+04:38–05:05 · 结果 DONE。[4 个既有 P1 与文档校正](../P5-2.md)，无新增 P0/P1。Tesla 与 Anscombe 只读复核规范和规格，Peirce 核对实际修复后指出重载竞态、错误后归焦与文案缺口。Codex 复现全部问题并完成红绿验证，二次复核确认两项修补，补齐 4 处状态例外。核对等待按钮所有调用、输入写入次数、计时器、返回 ID 与权限。未改变主进程或 IPC。
+
+- `pnpm verify` 退出 0（807 通过 / 5 条件跳过），`pnpm test:coverage` 退出 0（85.54/81.39/84.47/88.44%），`pnpm build`、`pnpm test:e2e` 退出 0（68 通过 / 3 条件跳过），真实 Electron 复验双 PTY 成功，页面错误 0。旧 canvas 与 AttachConsole 诊断如基线。OpenSpec 17/17 普通、settings-workspace 严格通过。全库严格 15/17，TD-002 剩余 8 个超过 500 字符的段落交 P6。格式、链接与差异检查退出 0。
+- 预算累计 8/15。P4 探针 1 次，4 项修补各 1 次，设置测试夹具未创建 Session、两次 Vite 并发争端口、文档复查补齐失效状态各 1 次。探针改用独立端口。没有失败项回滚。 Codex 验收通过。

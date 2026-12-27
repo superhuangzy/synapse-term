@@ -61,6 +61,76 @@ function button(label: string): HTMLButtonElement {
 }
 
 describe('设置页生效状态', () => {
+  it('同名共享项重排后按每行完整 ID 核对取消共享按钮', async () => {
+    const api = createMockDesktopApi();
+    const shared = ['b1234', 'a1234', 'xy'].map((id) => ({
+      id,
+      title: 'build',
+      sharedAt: '2026-08-25T00:00:00Z',
+    }));
+    vi.spyOn(api.mcp, 'listSharedSessions').mockResolvedValue(shared);
+    vi.spyOn(api.mcp, 'unshareSession').mockResolvedValue(shared.slice(0, 2).reverse());
+    await openSettings(api, 'mcp');
+    const checkRows = (ids: string[]): void => {
+      const rows = Array.from(container.querySelectorAll('.mcp-shared-row'));
+      expect(rows.map((row) => row.querySelector('code')?.textContent)).toEqual(ids);
+      expect(rows.map((row) => row.querySelector('button')?.getAttribute('aria-label'))).toEqual(
+        ids.map((id) => `取消共享 build（ID 后缀 ${id}）`),
+      );
+    };
+    checkRows(['b1234', 'a1234', 'xy']);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.mcp-shared-row:last-child button')!.click(),
+    );
+    checkRows(['a1234', 'b1234']);
+  });
+
+  it('取消共享成功后即使服务状态刷新失败，也移除已撤销的目标', async () => {
+    const api = createMockDesktopApi();
+    const session = await api.sessions.create({
+      title: 'build',
+      terminalType: 'bash',
+      executable: 'bash',
+      args: [],
+      cwd: '.',
+      env: {},
+    });
+    await api.mcp.shareSession(session.id);
+    await openSettings(api, 'mcp');
+    vi.spyOn(api.mcp, 'getStatus').mockRejectedValueOnce(new Error('暂时不可用'));
+    await act(async () => button('取消共享').click());
+    expect(await api.mcp.listSharedSessions()).toHaveLength(0);
+    expect(container.textContent).toContain('暂无共享 Session');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      '未能刷新 MCP 服务状态',
+    );
+    await act(async () => button('重新加载').click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('重新加载期间阻止撤销，避免迟到的共享清单覆盖撤销结果', async () => {
+    const api = createMockDesktopApi();
+    const shared = [{ id: 'one', title: 'build', sharedAt: '2026-08-25T00:00:00Z' }];
+    vi.spyOn(api.mcp, 'listSharedSessions').mockResolvedValue(shared);
+    const unshare = vi
+      .spyOn(api.mcp, 'unshareSession')
+      .mockRejectedValueOnce(new Error('暂时不可用'));
+    await openSettings(api, 'mcp');
+    await act(async () => button('取消共享').click());
+    let resume!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const status = await api.mcp.getStatus();
+    vi.spyOn(api.mcp, 'getStatus').mockReturnValueOnce(delayed.then(() => status));
+    await act(async () => button('重新加载').click());
+    await act(async () => button('取消共享').click());
+    await act(async () => resume());
+    expect(unshare).toHaveBeenCalledTimes(1);
+    await act(async () => button('取消共享').click());
+    expect(container.textContent).toContain('暂无共享 Session');
+  });
+
   it('状态读取失败后重试，不显示未生效的端口', async () => {
     const api = createMockDesktopApi();
     vi.spyOn(api.mcp, 'getStatus').mockRejectedValueOnce(new Error('暂时不可用'));
