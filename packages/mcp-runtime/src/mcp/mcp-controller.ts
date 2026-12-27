@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { ExternalCaller } from '@synapse-term/domain';
 import {
   CommandExecutor,
@@ -71,12 +73,24 @@ interface SharedSession {
 const DEFAULT_CALLER_ID = 'mcp-client';
 const MCP_CALLER_DISPLAY_NAME = 'MCP 外部客户端';
 
+const settingsPatch = z
+  .strictObject({
+    enabled: z.boolean(),
+    approvalMode: z.enum(['read_only', 'managed', 'full']),
+    port: z.int().min(1).max(65535),
+    token: z.string().trim().min(1).nullable(),
+  })
+  .partial();
+
 export class McpController {
   readonly #store: ReturnType<typeof createMcpSettingsStore>;
   readonly #sessions: McpSessionSource;
   readonly #approvals: ApprovalQueue;
   #endpoint: EndpointLifecycle;
   readonly #shared = new Map<string, SharedSession>();
+  readonly #pendingShares = new Map<string, Promise<SharedMcpSession[]>>();
+  #settingsQueue = Promise.resolve();
+  #modeChange = new AbortController();
   #endpointRunning = false;
   #settings: McpSettings = {
     enabled: false,
@@ -152,36 +166,40 @@ export class McpController {
     };
   }
 
-  async updateSettings(
-    patch: Partial<Omit<McpSettings, 'token'>> & { token?: string | null },
-  ): Promise<McpSettings> {
-    const shouldCreateToken =
-      patch.enabled === true &&
-      this.#settings.token === undefined &&
-      (patch.token === undefined || patch.token === null);
-    const previous = this.#settings;
-    const next = sanitizeMcpSettings({
-      ...this.#settings,
-      ...(shouldCreateToken ? { token: generateMcpToken() } : {}),
-      ...patch,
+  async updateSettings(input: unknown): Promise<McpSettings> {
+    const patch = settingsPatch.parse(input);
+    if (Object.values(patch).includes(undefined)) throw new Error('MCP 设置字段无效');
+    const update = this.#settingsQueue.then(async () => {
+      const previous = this.#settings;
+      const next = sanitizeMcpSettings({ ...previous, ...patch });
+      if (patch.enabled === true && !previous.token && patch.token === undefined) {
+        next.token = generateMcpToken();
+      }
+      const endpointChanged =
+        next.enabled !== previous.enabled ||
+        next.token !== previous.token ||
+        next.port !== previous.port;
+      const modeChanged = next.approvalMode !== previous.approvalMode;
+      if (endpointChanged || modeChanged) await this.#store.save(next);
+      this.#settings = next;
+      if (modeChanged) {
+        this.#modeChange.abort();
+        this.#modeChange = new AbortController();
+      }
+      if (endpointChanged || (next.enabled && next.token && !this.#endpointRunning)) {
+        await this.#reconcileEndpoint();
+      }
+      return structuredClone(next);
     });
-    if (patch.token === null) delete next.token;
-    else if (typeof patch.token === 'string') next.token = patch.token;
-    this.#settings = next;
-    if (!next.enabled || previous.token !== next.token) {
-      this.#approvals.cancelAll();
-      await this.unshareAll();
-    }
-    await this.#store.save(next);
-    await this.#reconcileEndpoint();
-    return structuredClone(this.#settings);
+    this.#settingsQueue = update.then(
+      () => undefined,
+      () => undefined,
+    );
+    return update;
   }
 
   async regenerateToken(): Promise<McpSettings> {
-    return this.updateSettings({
-      token: generateMcpToken(),
-      ...(this.#settings.enabled ? {} : {}),
-    });
+    return this.updateSettings({ token: generateMcpToken() });
   }
 
   async revokeToken(): Promise<McpSettings> {
@@ -192,20 +210,45 @@ export class McpController {
   async share(sessionId: string): Promise<SharedMcpSession[]> {
     const actor = this.#requireLiveSession(sessionId);
     if (this.#shared.has(sessionId)) return this.listShared();
+    const pending = this.#pendingShares.get(sessionId);
+    if (pending) return pending;
+    const sharing: Promise<SharedMcpSession[]> = this.#subscribe(
+      sessionId,
+      actor,
+      () => this.#pendingShares.get(sessionId) === sharing,
+    );
+    this.#pendingShares.set(sessionId, sharing);
+    try {
+      return await sharing;
+    } finally {
+      if (this.#pendingShares.get(sessionId) === sharing) this.#pendingShares.delete(sessionId);
+    }
+  }
+
+  async #subscribe(
+    sessionId: string,
+    actor: SessionActor,
+    current: () => boolean,
+  ): Promise<SharedMcpSession[]> {
     const sharedAt = new Date().toISOString();
     const history = new SharingOutputHistory({
       sessionId,
       sharingId: `${sessionId}:${sharedAt}`,
     });
+    const removeOutputListener = await actor.onPtyOutputAfterBoundary((event) => {
+      history.append(event.historyData ?? event.data);
+    });
+    if (!current() || this.#sessions.get(sessionId) !== actor || actor.snapshot.pty !== 'running') {
+      removeOutputListener();
+      history.dispose();
+      throw new Error('SESSION_EXPIRED: 会话已退出或共享已取消。');
+    }
     // 活动事务账本是这个 Session 上「有外部事务」的唯一权威；在组合点显式创建并注入两侧。
     const ledger = new ExternalTransactionLedger();
     const executor = new CommandExecutor(actor, {
       completionDrainMs: 50,
       outputCursor: () => history.cursor,
       ledger,
-    });
-    const removeOutputListener = await actor.onPtyOutputAfterBoundary((event) => {
-      history.append(event.historyData ?? event.data);
     });
     const pipeline = new ExternalToolPipeline({
       actor,
@@ -238,15 +281,11 @@ export class McpController {
         phase: event.type,
       });
     });
-    // 订阅期间可能已经发起关闭，退出回调到达前 PTY 快照仍会显示 running。
-    if (this.#sessions.get(sessionId) !== actor || actor.snapshot.pty !== 'running') {
-      await this.unshare(sessionId);
-      throw new Error('SESSION_EXPIRED: 会话已退出，无法共享。');
-    }
     return this.listShared();
   }
 
   async unshare(sessionId: string): Promise<SharedMcpSession[]> {
+    this.#pendingShares.delete(sessionId);
     const shared = this.#shared.get(sessionId);
     const clearPromise = shared?.pipeline.clear() ?? Promise.resolve();
     shared?.removeLifecycleListener();
@@ -266,16 +305,22 @@ export class McpController {
     return this.#approvals.current;
   }
 
-  decideApproval(id: string, decision: 'allow_once' | 'allow_session' | 'denied'): boolean {
+  decideApproval(id: string, decision: unknown): boolean {
     return this.#approvals.decide(id, decision);
   }
 
   async stop(): Promise<void> {
     await this.unshareAll();
-    await this.updateSettings({ enabled: false }).catch(() => undefined);
+    try {
+      await this.updateSettings({ enabled: false });
+    } finally {
+      if (this.#endpointRunning) await this.#endpoint.stop();
+      this.#endpointRunning = false;
+    }
   }
 
   async unshareAll(): Promise<void> {
+    this.#pendingShares.clear();
     await Promise.all([...this.#shared.keys()].map((id) => this.unshare(id)));
   }
 
@@ -296,13 +341,19 @@ export class McpController {
     const sessionId = typeof rawInput.sessionId === 'string' ? rawInput.sessionId : '';
     const shared = this.#shared.get(sessionId);
     if (shared === undefined) {
-      this.unshare(sessionId);
       if (name === 'synapse_status') {
         return { status: 'expired', guidance: '请在桌面端重新共享会话 ID。' };
       }
       throw new Error(`SESSION_EXPIRED: 会话不存在或未共享。请在桌面端重新复制并共享会话 ID。`);
     }
-    const context = this.#context(callerId, signal);
+    const writing =
+      name === 'synapse_execute' ||
+      name === 'synapse_start_interactive' ||
+      name === 'synapse_input';
+    const context = this.#context(
+      callerId,
+      writing ? AbortSignal.any([this.#modeChange.signal, ...(signal ? [signal] : [])]) : signal,
+    );
     switch (name) {
       case 'synapse_status': {
         const result = shared.pipeline.status();
@@ -390,7 +441,7 @@ export class McpController {
 
   async #reconcileEndpoint(): Promise<void> {
     if (this.#settings.enabled && this.#settings.token !== undefined) {
-      if (this.#shared.size > 0) await this.unshareAll();
+      await this.unshareAll();
       if (this.#endpointRunning) {
         this.#endpointRunning = false;
         await this.#endpoint.stop().catch(() => undefined);

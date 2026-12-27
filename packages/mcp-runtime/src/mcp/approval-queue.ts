@@ -114,7 +114,9 @@ export class ApprovalQueue {
     });
   }
 
-  decide(id: string, decision: Exclude<ApprovalDecision, never>): boolean {
+  decide(id: string, decision: unknown): boolean {
+    if (decision !== 'allow_once' && decision !== 'allow_session' && decision !== 'denied')
+      return false;
     if (this.#current?.id !== id) return false;
     this.#finish(this.#current, decision, 'user');
     return true;

@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -80,6 +80,71 @@ async function flushActorQueue(): Promise<void> {
 }
 
 describe('McpController', () => {
+  it('coalesces concurrent Sharing and lets cancellation win during subscription', async () => {
+    const { controller, sessions } = await createController(true);
+    const { actor } = await sessions.add('pending');
+    const subscribe = vi.spyOn(actor, 'onPtyOutputAfterBoundary');
+    const shares = [controller.share('pending'), controller.share('pending')];
+    await controller.unshare('pending');
+    await Promise.allSettled(shares);
+    expect(controller.listShared()).toEqual([]);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    await controller.share('pending');
+    expect(controller.listShared()).toHaveLength(1);
+    actor.dispose();
+  });
+
+  it('keeps Sharing and the same endpoint while changing only approval mode', async () => {
+    const { controller, sessions, serverOperations } = await createController();
+    await controller.updateSettings({ enabled: true });
+    const { actor } = await sessions.add('mode');
+    const initial = await controller.share('mode');
+    await controller.updateSettings({ approvalMode: 'managed' });
+    await controller.updateSettings({ enabled: true });
+    expect(serverOperations).toEqual(['start']);
+    expect(controller.listShared()).toEqual(initial);
+    actor.dispose();
+  });
+
+  it('serializes endpoint transitions and merges patches against the last saved settings', async () => {
+    const { controller, serverOperations } = await createController();
+    const [first, second] = await Promise.all([
+      controller.updateSettings({ enabled: true }),
+      controller.updateSettings({ port: 5512 }),
+    ]);
+    expect(first.port).toBe(4739);
+    expect(second).toMatchObject({ enabled: true, token: first.token, port: 5512 });
+    expect(serverOperations).toEqual(['start', 'stop', 'start']);
+  });
+
+  it('preserves settings and Sharing when a settings write fails', async () => {
+    const file = join(await mkdtemp(join(tmpdir(), 'synapse-settings-')), 'file');
+    await writeFile(file, 'not a directory');
+    const sessions = createSource();
+    const controller = new McpController({
+      settingsStoreDirectory: file,
+      sessions: sessions.source,
+      initialSettings: { enabled: true, token: generateMcpToken() },
+    });
+    const { actor } = await sessions.add('save');
+    const before = controller.getSettingsSnapshot();
+    await controller.share('save');
+    await expect(controller.updateSettings({ enabled: false })).rejects.toThrow();
+    expect(controller.getSettingsSnapshot()).toEqual(before);
+    expect(controller.listShared()).toHaveLength(1);
+    actor.dispose();
+  });
+
+  it('rejects malformed settings patches without resetting the endpoint', async () => {
+    const { controller, serverOperations } = await createController(true);
+    const before = controller.getSettingsSnapshot();
+    for (const patch of [{ approvalMode: 'invalid' }, { token: '' }, { port: 0 }, { enabled: 1 }]) {
+      await expect(controller.updateSettings(patch)).rejects.toThrow();
+    }
+    expect(controller.getSettingsSnapshot()).toEqual(before);
+    expect(serverOperations).toEqual([]);
+  });
+
   it('starts only when enabled and reconciles the loopback endpoint', async () => {
     const { controller, serverOperations } = await createController();
     await controller.reload();
@@ -210,6 +275,8 @@ describe('McpController', () => {
 
   it('interrupts an active external transaction when Sharing is cancelled', async () => {
     const harness = await createController(true);
+    const phases: string[] = [];
+    harness.controller.onExecution((event) => phases.push(event.phase));
     const session = await harness.sessions.add('session-running');
     await session.actor.verifyEnvironment('posix', 'unix');
     await harness.controller.share('session-running');
@@ -228,6 +295,7 @@ describe('McpController', () => {
       safeToResubmit: false,
     });
     expect(session.backend.interrupted).toBe(1);
+    expect(phases).toEqual(['started', 'finished']);
   });
 
   it('clears Sharing when the MCP Token is revoked', async () => {
