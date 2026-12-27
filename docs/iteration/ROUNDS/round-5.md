@@ -17,3 +17,12 @@ P1 `7865840` 与 `round-5-p1` 已核对。
 ## P2 收集
 
 06:28 · 结果 DONE。查 `openspec context/list/list --specs`、[隐藏项提示](../../../openspec/specs/desktop-terminal/spec.md)与[交互反馈](../../../openspec/specs/interaction-feedback/spec.md)。总数与逐项提示已有实现，固定入口缺少汇总，新增 [REQ-003](../BACKLOG.md) 一项。两项在途变更未涉及。`gh issue list --state open` 为空。分屏同时显示、浏览保留与重新显示清除均合并到原回归；查找字段扩展待补证。 Codex 验收通过。
+
+P2 `934c713` 与 `round-5-p2` 已核对。
+
+## P3 评审
+
+06:28–06:31 · 结果 DONE。只选 [REQ-003](../BACKLOG.md)。反对理由是总数旁再加数字会混淆含义；改用不占宽度的提示，悬停和无障碍描述说明数量。手动横向滚动或向上环绕能找到目标，但须先猜到已有输出。直接滚到有输出的会话会干扰浏览。按提示搜索、历史名与目录检索均缺少使用证据。
+
+- 按 grilling 和 domain-modeling 核对焦点、清除时机与已显示的分屏。现有隐藏会话与新输出提示已定义，本地汇总无需新术语、ADR 或跨会话决策。本轮 Codex 负责顶栏、测试和两份指南。回退范围见 [design](../../../openspec/changes/surface-hidden-session-activity/design.md)。
+- OpenSpec 2.4.2 `new change surface-hidden-session-activity` 后按 instructions 逐项核对 proposal、specs、design、tasks。`status` 规划完整，4 项 done，`validate --type change --strict --no-interactive` valid=true，`instructions apply` ready，3 项待实施。命令均退出 0。保留原逐项场景并增加屏幕外提示和单独清除。 Codex 验收通过。
