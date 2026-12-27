@@ -19,3 +19,5 @@
 ## TD-002 · 跨增量复验
 
 第 5 轮全库严格验证定位到两份在途增量。[文件传输](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)按原有约定恢复第 2 轮拆出的六项场景和完整脱敏范围，保留协议失同步与重新获取执行上下文的草案要求。复验可见[过程记录](ROUNDS/round-5.md)。`not_ready` 的现行恢复步骤需在第 6 轮核实。
+
+[应用更新草案](../../openspec/changes/add-github-app-updates/specs/desktop-runtime-assurance/spec.md)单独列出受限更新 API 的场景。两份在途增量均通过严格校验，原任务 0/49、15/17。第 5 轮归档前主规格与活动变更合计 20/20 通过。

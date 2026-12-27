@@ -67,3 +67,12 @@ P5 `53c31a4` 与 `round-5-p5` 已核对。
 07:06 · [TD-002](../TECH_DEBT.md) 的 [MCP 增量](../../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)必须能保留第 2 轮整理的主规格场景。比较两版所有要求、场景名、原增量每条 WHEN/THEN 和正文分句。旧版漏了 4 个脱敏、2 个就绪场景。按任务 4.4 恢复主规格的跨页脱敏范围，移出已在草案内规定的本地状态、恢复及失同步指引。保留草案要求的先观察后执行。主规格与运行入口的当前指引、[连接指南](../../guides/connect-external-client.md)在是否先观察上有差异，已告知用户，第 6 轮核实。
 
 - 草案 17 → 23 个场景，状态正文 732 → 472 字符，缺失、重名、原场景或分句丢失各 0。`openspec validate add-terminal-file-transfer-and-status --type change --strict --no-interactive --json` valid=true，`instructions apply` 原 49 项仍待实施。差异、主规格与工程代码一致性检查退出 0。沿用 P6.1 工程结果，回滚点 `e310e98`。Codex 本项验收通过。
+
+07:07 · `8c2bce0` 与 `round-5-p6-2` 一致。
+
+### 3. 应用更新的受限入口
+
+- [更新增量](../../../openspec/changes/add-github-app-updates/specs/desktop-runtime-assurance/spec.md)的 DesktopApi 正文 528 → 439 字符。单独检验已声明的更新操作范围，保留原文限制。原 8 个场景、正文分句和已有主规格场景逐项对照，遗漏与重复均为 0。回滚点 `8c2bce0`。
+- `openspec validate add-github-app-updates --type change --strict --no-interactive --json` valid=true，`instructions apply` 原 17 项中仍待 6.1 和 6.2。`openspec validate --all --strict --no-interactive --json` 从 18/20 变为 20/20，`git diff --check` 退出 0。P6.1 后的改动限于两份在途增量和记录，工程验证仍适用。Codex 本项验收通过。
+
+P6 结果 DONE。三项均有独立对照，组件调用、IPC、配置与依赖无差异，无需修改领域定义、架构或用户指南。Codex 验收通过。

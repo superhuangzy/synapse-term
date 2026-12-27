@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Complete DesktopApi Contract
-Electron Preload MUST 仅暴露声明的 `DesktopApi`：可选平台标识、Session、终端、应用状态、通用设置、主题、本机 MCP 管理和本机应用更新。请求 MUST 映射到经过校验的 Main 操作，事件 MUST 使用声明的窄 IPC 通道。`DesktopApi.mcp` MUST 限于设置、运行状态、Token、Sharing、审批管理和相关事件订阅。`DesktopApi.updates` MUST 限于读取状态、更新偏好、检查、下载、取消、获取安装影响、确认安装和类型化状态订阅，不接受任意 URL、路径、命令或 feed。Renderer MUST NOT 直接访问 Node API、PTY、Session 内部对象、设置文件、更新引擎或 MCP HTTP 端点；preload MUST NOT 提供任意 IPC 转发或 `synapse_*` 工具调用。`DesktopApi` MUST NOT 包含 Agent、Provider、模型、ACP、审计、附件或资源监控操作。本地管理能力 MUST NOT 向外部客户端暴露，外部客户端只能通过内嵌 MCP Server 访问已显式共享的 Session。
+Electron Preload MUST 仅暴露声明的 `DesktopApi`：可选平台标识、Session、终端、应用状态、通用设置、主题、本机 MCP 管理和本机应用更新。请求 MUST 映射到经过校验的 Main 操作，事件 MUST 使用声明的窄 IPC 通道。`DesktopApi.mcp` MUST 限于设置、运行状态、Token、Sharing、审批管理和相关事件订阅。Renderer MUST NOT 直接访问 Node API、PTY、Session 内部对象、设置文件、更新引擎或 MCP HTTP 端点；preload MUST NOT 提供任意 IPC 转发或 `synapse_*` 工具调用。`DesktopApi` MUST NOT 包含 Agent、Provider、模型、ACP、审计、附件或资源监控操作。本地管理能力 MUST NOT 向外部客户端暴露，外部客户端只能通过内嵌 MCP Server 访问已显式共享的 Session。
 
 #### Scenario: Invoke declared DesktopApi operations
 - **WHEN** Renderer 调用声明的 Session、终端、应用状态、通用设置、主题或应用更新操作
@@ -26,6 +26,10 @@ Electron Preload MUST 仅暴露声明的 `DesktopApi`：可选平台标识、Ses
 #### Scenario: Keep desktop management separate from external access
 - **WHEN** 外部客户端连接内嵌 MCP Server
 - **THEN** 外部客户端 MUST 仅获得 `mcp-access` 定义的八个 `synapse_*` 工具并以显式共享的 `sessionId` 寻址，MUST NOT 获得 `DesktopApi.mcp` 的 Session 列表、设置、Token、审批管理或应用更新能力
+
+#### Scenario: Restrict update operations
+- **WHEN** Renderer 通过受限 preload API 请求应用更新操作或订阅状态
+- **THEN** `DesktopApi.updates` MUST 限于读取状态、更新偏好、检查、下载、取消、获取安装影响、确认安装和类型化状态订阅，不接受任意 URL、路径、命令或 feed。
 
 #### Scenario: Receive update state
 - **WHEN** Main 广播声明的 `updates:changed` 事件
