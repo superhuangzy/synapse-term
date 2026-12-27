@@ -2,7 +2,7 @@
 
 ## REQ-001 · 在「全部会话」找到正确的同名终端
 
-**用户体验与可访问性 · 已选中**
+**用户体验与可访问性 · 已实现，待整轮验收**
 
 第 1 轮 `identify-sessions-in-quick-switch` 已通过开工审查。[方案决策](../../openspec/changes/identify-sessions-in-quick-switch/design.md) · [增量场景](../../openspec/changes/identify-sessions-in-quick-switch/specs/desktop-terminal/spec.md)
 

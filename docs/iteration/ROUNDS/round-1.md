@@ -37,3 +37,13 @@ P2 提交 `2163bfb`，`round-1-p2` 已核对。
 - 单上下文下采用 grilling 和 domain-modeling 核对正常路径、目标变更、空结果与权限。身份来自已有摘要，可逆呈现无需新增术语、ADR 或决策地图。涉及用户的「找到已有 Session」与开发者的「工作区回归矩阵」。其余文档检查既有工作区快捷键、受限 preload 和显式 Sharing。
 - `identify-sessions-in-quick-switch` 执行 `openspec new change` 与各产物 instructions，逐次读取依赖并核对正文。ID 与状态查找对应 1.1，同名与关闭对应 1.2，布局与边界对应 1.3，集成门禁对应 2.1。`openspec status --change … --json` 返回 isPlanningComplete=true、4/4 done，`openspec validate … --type change --strict --no-interactive --json` 为 valid=true、0 issues，`openspec instructions apply --change … --json` 为 ready、0/4、无缺件。三项退出码均为 0。
 - 结果 DONE，Codex 验收通过。规划独立提交后由 Codex 实施（含验证与文档超过 3 个项目文件）。
+
+P3 提交 `488c989`，`round-1-p3`、四份规划正文和任务均与开工版本相符。
+
+## P4 实施
+
+- 03:09–03:12 Codex 在弹层公开入口执行 1.1。旧实现搜索 `SESSION-20`、`N-20` 和「已退出」均返回空列表，`EXITED` 原有行为通过。引入 ID 匹配后，短词 `abc` 先误选 `xyz-abc`，限定片段长度后 11 项通过。Chromium 用指南步骤查「启动失败」和 `FAILED` 各 1 项、「运行中」4 项、Git Bash 5 项、名称 1 项、空白恢复 5 项。完整 ID 仅选择第 4 项，状态变化使候选消失时 Enter 无操作。
+- 03:13–03:16 执行 1.2。组件的同名项未显示 `a1234`，420×640 实测两个选项与对应关闭控件分别同名。用筛选前的同名集合计算后缀，按完整 ID 提交。弹层测试 12 项、工作区快速切换 E2E 3 项通过，覆盖碰撞、唯一名、筛选后身份、关闭第 2 项并取消、输入法、20 项、空结果、焦点和零终端写入。更新[工作区指南](../../guides/terminal-workspace.md)「找到已有 Session」与[测试指南](../../development/testing.md)「工作区回归矩阵」。
+- 03:17–03:20 执行 1.3。Chromium 151 下创建两个长中文同名项，第二项带已共享与有新输出提示。360×600、420×640、1280×720，浅深色共六组，无横向溢出和中心点击遮挡，名称最窄 102 px，ID 最低对比度 13.58∶1，焦点环最低 6.70∶1。深色搜索提示原为 3.24∶1，复用主题次要文字色后深色 6.12∶1、浅色 6.91∶1。视觉复验 1 次，预算剩余 14。无控制台错误。同步查询不发请求，无异步重试或加载态。
+- 03:20–03:31 执行 2.1。`pnpm verify` 退出 0（格式、链接、Lint、类型通过，801 通过，5 项按平台条件跳过）。`pnpm test:coverage` 退出 0，语句 / 分支 / 函数 / 行为 85.37% / 81.37% / 84.10% / 88.27%。既有 jsdom 与 ConPTY 诊断同基线。`pnpm build` 退出 0，原有体积提示仍在。`pnpm test:e2e` 退出 0，67 通过、3 个 Electron 套件默认跳过。另用独立用户目录的真实 Electron 43.2.0 创建两个同名 PowerShell Session，420×640 搜「运行中」、核对不同后缀、粘贴带空白的大写完整 UUID、按 Enter、按另一 ID 的后 5 位查找并取消关闭，目标、活动窗格与两项数量均正确，页面错误 0。读屏硬件未实测。
+- 检查 `CONTEXT.md`、ADR-0001/0013/0020、架构与安全边界，弹层仅消费现有摘要，沿用既有回调，未增加 IPC、依赖、持久化、授权或对外能力。工作区快捷键与新输出标记契约仍适用。`openspec validate identify-sessions-in-quick-switch --type change --strict --no-interactive --json`、`git diff --check` 均退出 0，apply 为 all_done、4/4。结果 DONE，Codex 验收通过，已实现，待整轮验收。

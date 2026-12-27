@@ -1,15 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+function observeTerminalWrites(page: Page) {
+  return page.evaluateHandle(() => {
+    const received: string[] = [];
+    window.__synapseMockTerminalWrite = (_id, data) => received.push(data);
+    return received;
+  });
+}
 
 test('全部会话：末项滚入视野，Enter 选择、Esc 归焦，操作不写入终端', async ({ page }) => {
   await page.setViewportSize({ width: 980, height: 640 });
   await page.goto('/?sessions=20');
   const terminal = page.locator('[data-focused="true"] .xterm-helper-textarea');
   await expect(terminal).toBeFocused();
-  const writes = await page.evaluateHandle(() => {
-    const received: string[] = [];
-    window.__synapseMockTerminalWrite = (_id, data) => received.push(data);
-    return received;
-  });
+  const writes = await observeTerminalWrites(page);
   await page.keyboard.press('Control+Shift+O');
   const search = page.getByRole('combobox', { name: '搜索会话' });
   await expect(search).toBeFocused();
@@ -40,6 +44,41 @@ test('全部会话：末项滚入视野，Enter 选择、Esc 归焦，操作不�
   await expect(page.locator('[data-focused="true"]')).toHaveAttribute(
     'data-session-id',
     'session-20',
+  );
+  expect(await writes.jsonValue()).toEqual([]);
+});
+
+test('全部会话：辨认同名目标，取消关闭后按 ID 切换', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await page.goto('/?sessions=2');
+  const tabs = page.getByRole('tab');
+  await tabs.last().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '重命名' }).click();
+  const rename = page.getByRole('dialog', { name: '重命名会话' });
+  await rename.getByLabel('名称').fill('session 1');
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(rename).toHaveCount(0);
+  const writes = await observeTerminalWrites(page);
+
+  await page.keyboard.press('Control+Shift+O');
+  const list = page.getByRole('dialog', { name: '全部会话' });
+  const search = list.getByRole('combobox');
+  const second = list.getByRole('option', { name: /session 1.*on-2/ });
+  await expect(second.getByText(/on-2/)).toBeInViewport({ ratio: 1 });
+  await list.getByRole('button', { name: /关闭 session 1.*on-2/ }).click();
+  const confirmation = page.getByRole('alertdialog');
+  await expect(confirmation).toContainText('第 2 个标签');
+  await confirmation.getByRole('button', { name: '取消' }).click();
+  await expect(tabs).toHaveCount(2);
+  await page.keyboard.press('Control+Shift+O');
+  await search.fill(' SESSION-2 ');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await expect(second).toBeVisible();
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await search.press('Enter');
+  await expect(page.locator('[data-focused="true"]')).toHaveAttribute(
+    'data-session-id',
+    'session-2',
   );
   expect(await writes.jsonValue()).toEqual([]);
 });

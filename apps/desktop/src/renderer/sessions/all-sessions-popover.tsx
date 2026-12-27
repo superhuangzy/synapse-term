@@ -9,13 +9,33 @@ import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { UnseenOutputIndicator } from './unseen-output-indicator.js';
 
+const MIN_ID_FRAGMENT_LENGTH = 4;
+
 function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
-  const term = query.trim().toLocaleLowerCase();
-  return sessions.filter((session) =>
-    [session.title, session.terminalType, session.pty].some((value) =>
-      value.toLocaleLowerCase().includes(term),
-    ),
-  );
+  const term = query.trim().toLowerCase();
+  if (!term) return sessions;
+  return sessions.filter((session) => {
+    const id = session.id.toLowerCase();
+    if (id === term || (term.length >= MIN_ID_FRAGMENT_LENGTH && id.includes(term))) return true;
+    const status = getSessionAvailability(session).label;
+    return [session.title, session.terminalType, session.pty, status].some((value) =>
+      value.toLowerCase().includes(term),
+    );
+  });
+}
+
+function sessionIdSuffix(session: SessionSummary, sessions: SessionSummary[]): string {
+  const peers = sessions.filter((item) => item.title === session.title && item.id !== session.id);
+  if (peers.length === 0) return '';
+
+  let length = MIN_ID_FRAGMENT_LENGTH;
+  while (
+    length < session.id.length &&
+    peers.some((item) => item.id.endsWith(session.id.slice(-length)))
+  ) {
+    length += 1;
+  }
+  return session.id.slice(-length);
 }
 
 export function AllSessionsPopover({
@@ -90,7 +110,7 @@ export function AllSessionsPopover({
             onQueryChange(value);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="搜索会话"
+          placeholder="搜索会话名称、类型、状态或 ID（至少 4 位）"
           role="combobox"
           value={query}
         />
@@ -98,13 +118,15 @@ export function AllSessionsPopover({
       <div aria-label="会话列表" className="session-all-list" id={listId} role="listbox">
         {visibleSessions.map((session) => {
           const availability = getSessionAvailability(session);
+          const suffix = sessionIdSuffix(session, sessions);
+          const name = suffix ? `${session.title}（ID 后缀 ${suffix}）` : session.title;
           const interactive = isInteractiveSession(session);
           const shared = isShared?.(session.id) === true;
           const unseen = unseenSessionIds?.has(session.id);
           return (
             <div className={`session-all-row ${interactive ? '' : 'is-inactive'}`} key={session.id}>
               <button
-                aria-label={`${session.title} ${session.terminalType}`}
+                aria-label={`${name} ${session.terminalType}`}
                 aria-selected={session.id === activeSessionId}
                 aria-description={unseen ? `${availability.label}，有新输出` : availability.label}
                 className="session-all-select"
@@ -135,13 +157,16 @@ export function AllSessionsPopover({
                     </span>
                   )}
                 </span>
-                <span className="session-all-status">{availability.label}</span>
+                <span className="session-all-status">
+                  {suffix && <span className="session-all-id">…{suffix}</span>}
+                  {availability.label}
+                </span>
               </button>
               <button
-                aria-label={`关闭 ${session.title}`}
+                aria-label={`关闭 ${name}`}
                 className="session-all-close"
                 onClick={() => void onClose(session.id)}
-                title={`关闭 ${session.title}`}
+                title={`关闭 ${name}`}
                 type="button"
               >
                 <X size={14} />

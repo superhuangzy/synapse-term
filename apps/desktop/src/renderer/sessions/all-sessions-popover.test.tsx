@@ -76,6 +76,56 @@ it('同名的 20 个 Session 中用方向键循环到已退出的末项，提交
   expect(select).toHaveBeenCalledExactlyOnceWith(entries[19]);
 });
 
+it.each(['  SESSION-20  ', 'N-20', '已退出', 'EXITED'])(
+  '用 %s 定位并选择已退出的 Session',
+  (query) => {
+    const search = render(entries, query);
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
+    press(search, 'Enter');
+    expect(select).toHaveBeenCalledExactlyOnceWith(entries[19]);
+  },
+);
+
+it('短词能匹配完整短 ID，忽略其他 ID 的片段', () => {
+  const target: SessionSummary = { id: 'abc', title: '本地', terminalType: 'Bash', pty: 'running' };
+  const search = render([{ ...target, id: 'xyz-abc' }, target], 'ABC');
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(target);
+});
+
+it('按中文状态查找时，当前候选退出后回车不会选中下一项', () => {
+  const search = render(entries, '运行中');
+  expect(container.querySelectorAll('[role="option"]')).toHaveLength(19);
+  render(
+    entries.map((item) => (item.id === 'session-1' ? { ...item, pty: 'exited' } : item)),
+    '运行中',
+  );
+  press(search, 'Enter');
+  expect(select).not.toHaveBeenCalled();
+});
+
+it('同名项的 ID 后缀延长到可区分，筛选后仍能核对目标和关闭按钮', () => {
+  const base: SessionSummary = {
+    id: 'first-a1234',
+    title: '日志',
+    terminalType: 'Bash',
+    pty: 'running',
+  };
+  const sessions = [base, { ...base, id: 'other-b1234' }, { ...base, id: 'unique', title: '构建' }];
+  render(sessions);
+  const options = container.querySelectorAll('[role="option"]');
+  expect(options[0]?.textContent).toContain('a1234');
+  expect(options[1]?.textContent).toContain('b1234');
+  expect(options[2]?.getAttribute('aria-label')).toBe('构建 Bash');
+  render(sessions, 'other');
+  const option = container.querySelector('[role="option"]');
+  expect(option?.textContent).toContain('b1234');
+  expect(option?.getAttribute('aria-label')).toContain('b1234');
+  expect(
+    container.querySelector('button[aria-label^="关闭 日志"]')?.getAttribute('aria-label'),
+  ).toContain('b1234');
+});
+
 it('候选消失时回车不选择替代项，按方向键重新定位', () => {
   const search = render();
   press(search, 'ArrowDown');

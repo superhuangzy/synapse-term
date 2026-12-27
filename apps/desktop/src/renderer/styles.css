@@ -1286,7 +1286,7 @@ button:focus-visible {
 }
 
 .session-all-search input::placeholder {
-  color: var(--text-faint);
+  color: var(--ui-text-muted);
 }
 
 .session-all-list {
@@ -1340,9 +1340,17 @@ button:focus-visible {
 
 .session-all-status {
   flex: 0 0 auto;
-  color: var(--muted-foreground);
+  max-width: 40%;
   font-family: 'JetBrains Mono', monospace;
   font-size: 9px;
+  text-align: right;
+}
+
+.session-all-id {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font-size: 11px;
 }
 
 .session-all-status,
