@@ -1,5 +1,6 @@
 import { AlertCircle, ChevronDown, ChevronUp, Plus, RotateCw, Search, X } from 'lucide-react';
-import type { JSX, RefObject } from 'react';
+import { useState, type JSX, type RefObject } from 'react';
+import { errorMessageZh } from '../i18n/zh-cn.js';
 
 import type {
   DesktopApi,
@@ -89,6 +90,7 @@ export function TerminalPane({
   themeState: ThemeState | undefined;
   view: ViewMode;
 }): JSX.Element {
+  const [writeError, setWriteError] = useState<{ id: string; message: string }>();
   if (session === undefined) {
     return hasSessions ? (
       <div className="pane-empty-state flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -135,14 +137,24 @@ export function TerminalPane({
   }
 
   const availability = getSessionAvailability(session);
+  const reportWriteError = (error: unknown) =>
+    setWriteError({ id: session.id, message: errorMessageZh(error) });
 
   return (
     <div className="pane-terminal-body flex min-h-0 flex-1 flex-col">
       <div className="external-execution-slot">
-        {execution !== undefined && (
+        {writeError?.id === session.id && isInteractiveSession(session) && (
+          <div role="alert" className="session-ended-banner is-error">
+            输入未确认：{writeError.message}
+            <button type="button" onClick={() => setWriteError(undefined)}>
+              关闭提示
+            </button>
+          </div>
+        )}
+        {execution !== undefined && isInteractiveSession(session) && (
           <ExternalExecutionStatus
             execution={execution}
-            onInterrupt={() => void api.terminal.write(session.id, '\x03')}
+            onInterrupt={() => void api.terminal.write(session.id, '\x03').catch(reportWriteError)}
           />
         )}
         {!isInteractiveSession(session) && availability !== undefined && (
@@ -191,6 +203,7 @@ export function TerminalPane({
           focusSignal={isFocused ? focusSignal : 0}
           initialEvents={outputHistoryRef.current.get(session.id) ?? EMPTY_OUTPUT_EVENTS}
           onSearchResults={onSearchResults}
+          onWriteError={reportWriteError}
           searchCommand={isFocused ? searchCommand : undefined}
           searchQuery={isFocused && isSearchOpen ? searchQuery : ''}
           session={session}

@@ -13,6 +13,7 @@ import { TERMINAL_FONT_STACKS } from './prototype-terminal.js';
 import { TerminalView, type TerminalViewApi } from './terminal-view.js';
 
 interface MockTerminalRecord {
+  input?: (data: string) => void;
   options: Record<string, unknown>;
   written: string[];
   disposed: boolean;
@@ -57,7 +58,9 @@ vi.mock('@xterm/xterm', () => {
       this.written.push(data);
     }
 
-    onData(): { dispose: () => void } {
+    input?: (data: string) => void;
+    onData(listener: (data: string) => void): { dispose: () => void } {
+      this.input = listener;
       return { dispose: () => undefined };
     }
 
@@ -206,6 +209,22 @@ describe('TerminalView 外观', () => {
     expect(terminal?.options.fontFamily).toBe(TERMINAL_FONT_STACKS['jetbrains-mono']);
     expect(terminal?.options.cursorStyle).toBe('bar');
     expect(terminal?.options.scrollback).toBe(DEFAULT_TERMINAL_APPEARANCE.scrollback);
+  });
+
+  it('退出后保留终端显示并停止转发输入', async () => {
+    const write = vi.spyOn(api.terminal, 'write');
+    await render(DEFAULT_TERMINAL_APPEARANCE);
+    const terminal = mocks.terminals[0]!;
+    terminal.input?.('a');
+    await act(async () =>
+      root?.render(
+        <TerminalView api={api} session={{ ...session, pty: 'exited' }} themeState={themeState} />,
+      ),
+    );
+    terminal.input?.('b');
+    expect(write).toHaveBeenCalledExactlyOnceWith(session.id, 'a');
+    expect(terminal.disposed).toBe(false);
+    write.mockRestore();
   });
 
   it('外观变化时更新同一终端选项且不清空 scrollback', async () => {
