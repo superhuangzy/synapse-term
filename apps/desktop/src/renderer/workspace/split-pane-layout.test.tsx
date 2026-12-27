@@ -314,6 +314,25 @@ describe('SplitPaneLayout', () => {
     expect(query('[data-testid="terminal-pane"]')?.dataset.fitSignal).toBe('1');
   });
 
+  it('同帧只更新最后一次拖动，松手前提交尚未渲染的位置', async () => {
+    const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2')));
+    const split = query<HTMLElement>('.split-pane-split')!;
+    const handle = query<HTMLElement>('[role="separator"]')!;
+    vi.spyOn(split, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1008, 500));
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => frames.push(fn));
+    await dispatchPointer(handle, 'pointerdown', { clientX: 200 });
+    for (const clientX of [230, 260, 300])
+      await dispatchPointer(handle, 'pointermove', { clientX });
+    expect(props.onSplitRatioChange).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    await act(async () => frames.shift()?.(0));
+    expect(props.onSplitRatioChange).toHaveBeenCalledExactlyOnceWith([], 0.6);
+    await dispatchPointer(handle, 'pointermove', { clientX: 400 });
+    await dispatchPointer(handle, 'pointerup', { clientX: 400 });
+    expect(props.onSplitRatioChange).toHaveBeenLastCalledWith([], 0.7);
+  });
+
   it('窄窗的拖动与键盘调整共用可操作的像素范围', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 348, 520),
