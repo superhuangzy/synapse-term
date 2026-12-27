@@ -1,5 +1,5 @@
 import * as nodePty from 'node-pty';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 import type {
   TerminalBackend,
@@ -125,10 +125,13 @@ export class NodePtySpawner implements PtySpawner {
 
 function forceKillWindowsProcessTree(pid: number): void {
   if (!Number.isInteger(pid) || pid <= 0) return;
-  spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+  spawn('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
     windowsHide: true,
     stdio: 'ignore',
     timeout: 5_000,
+  }).on('error', (error) => {
+    // SessionManager 仍以 PTY 退出事件确认关闭。
+    console.error('[pty] Windows 进程树清理失败', error);
   });
 }
 

@@ -11,9 +11,8 @@ import { UpdateVerificationError } from './update-adapter.js';
 describe('macOS signed update staging', () => {
   it('verifies Ed25519 before installation and rejects a changed download', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'synapse-update-test-'));
-    await mkdir(join(directory, 'download-orphan'));
-    await writeFile(join(directory, 'download-orphan/update.dmg'), 'incomplete download');
-    await writeFile(join(directory, 'unrelated.txt'), 'retained');
+    const staging = join(directory, 'staging');
+    await writeFile(staging, 'temporarily unavailable');
     const keys = generateKeyPairSync('ed25519');
     const bytes = Buffer.from('the signed DMG fixture');
     const publicKey = Buffer.from(
@@ -28,7 +27,7 @@ describe('macOS signed update staging', () => {
     let readOnlyVolume = false;
     const engine = new MacosUpdateAdapter({
       currentVersion: '0.5.1',
-      cacheDirectory: directory,
+      cacheDirectory: staging,
       native: {
         check: async () => ({
           version: '0.6.0',
@@ -64,9 +63,14 @@ describe('macOS signed update staging', () => {
     try {
       const signal = new AbortController().signal;
       expect(await engine.check(signal)).toMatchObject({ version: '0.6.0' });
+      await expect(engine.download(signal, () => undefined)).rejects.toThrow();
+      await rm(staging);
+      await mkdir(join(staging, 'download-orphan'), { recursive: true });
+      await writeFile(join(staging, 'download-orphan/update.dmg'), 'incomplete download');
+      await writeFile(join(staging, 'unrelated.txt'), 'retained');
       await engine.download(signal, () => undefined);
-      await expect(readFile(join(directory, 'download-orphan/update.dmg'))).rejects.toThrow();
-      expect(await readFile(join(directory, 'unrelated.txt'), 'utf8')).toBe('retained');
+      await expect(readFile(join(staging, 'download-orphan/update.dmg'))).rejects.toThrow();
+      expect(await readFile(join(staging, 'unrelated.txt'), 'utf8')).toBe('retained');
       await engine.prepare();
       expect(installations).toBe(0);
       readOnlyVolume = true;

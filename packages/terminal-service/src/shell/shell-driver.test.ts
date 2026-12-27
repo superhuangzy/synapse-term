@@ -98,6 +98,10 @@ describe('ShellDriver', () => {
   it('rejects interactive container and REPL commands in their known forms', () => {
     for (const command of [
       'podman exec -it app sh',
+      'kubectl exec -it app -- sh',
+      'cmd.exe',
+      'wsl',
+      'pwsh.exe -i',
       'docker --context local exec --tty --interactive app sh',
       'python -i',
       'node',
@@ -120,6 +124,9 @@ describe('ShellDriver', () => {
       expect(isKnownStdinReader(command)).toBe(true);
     }
     expect(isKnownStdinReader('custom-wrapper-that-may-read-stdin')).toBe(false);
+    expect(isKnownStdinReader('cmd /c echo ok')).toBe(false);
+    expect(isKnownStdinReader('wsl --list')).toBe(false);
+    expect(isKnownStdinReader('kubectl exec app -- date')).toBe(false);
   });
 
   it('parses only the completion payload for the selected transaction', () => {

@@ -46,6 +46,30 @@ async function createHarness() {
 }
 
 describe('InteractiveCommandExecutor', () => {
+  it('keeps an accepted interactive transaction visible when a listener throws', async () => {
+    const { actor, executor } = await createHarness();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events: string[] = [];
+    executor.onEvent(() => {
+      throw new Error('view closed');
+    });
+    executor.onEvent((event) => events.push(event.type));
+    try {
+      await expect(
+        executor.start({
+          command: 'vim notes.txt',
+          expectedContextId: actor.snapshot.executionContextId,
+          inputGrantMode: 'bounded',
+          caller,
+        }),
+      ).resolves.toMatchObject({ status: 'running' });
+      await executor.clear();
+      expect(events).toEqual(['started', 'finished']);
+    } finally {
+      log.mockRestore();
+      actor.dispose();
+    }
+  });
   it('writes a known interactive command without a startup completion Probe', async () => {
     const { actor, backend, executor } = await createHarness();
     const context = actor.snapshot.executionContextId;

@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 
 import {
   NodePtySpawner,
+  notifySessionListeners,
   SessionManager,
   ShellLocator,
   type SessionActor,
@@ -87,8 +88,8 @@ export class SessionRuntime {
     return this.#manager.list().map(toSummary);
   }
 
-  environment(): SessionEnvironment {
-    return { home: this.#home, shells: this.#shellLocator.list() };
+  async environment(): Promise<SessionEnvironment> {
+    return { home: this.#home, shells: await this.#shellLocator.list() };
   }
 
   createSession(input: SessionLaunchInput): Promise<SessionSummary> {
@@ -106,12 +107,13 @@ export class SessionRuntime {
       ...input.env,
       TERM: input.env.TERM ?? process.env.TERM ?? 'xterm-256color',
     };
+    const hideCompletionProbeEcho = this.#hideCompletionProbeEcho;
     const actor = await this.#manager.create(
       {
         id,
         title: input.title,
         terminalType: input.terminalType,
-        hideCompletionProbeEcho: this.#hideCompletionProbeEcho,
+        hideCompletionProbeEcho,
         launch: {
           executable: input.executable,
           args: input.args,
@@ -124,6 +126,9 @@ export class SessionRuntime {
       },
       replaceId,
     );
+    if (hideCompletionProbeEcho !== this.#hideCompletionProbeEcho) {
+      await actor.setProbeEchoVisibility(this.#hideCompletionProbeEcho);
+    }
     const summary = toSummary(actor);
     this.#emitSessionChanged(summary);
     return summary;
@@ -214,9 +219,11 @@ export class SessionRuntime {
 
   #handleActorEvent(actor: SessionActor, event: SessionActorEvent): void {
     if (event.type === 'terminal_output') {
-      for (const listener of this.#outputListeners) {
-        listener({ sessionId: actor.snapshot.id, sequence: event.sequence, data: event.data });
-      }
+      notifySessionListeners(this.#outputListeners, {
+        sessionId: actor.snapshot.id,
+        sequence: event.sequence,
+        data: event.data,
+      });
       return;
     }
     if (event.type === 'pty_exit') {
@@ -230,17 +237,11 @@ export class SessionRuntime {
     if (this.#removedFromSource.has(actor)) return;
     this.#removedFromSource.add(actor);
     const { id } = actor.snapshot;
-    for (const listener of this.#removedListeners) {
-      try {
-        listener(id);
-      } catch (error) {
-        console.error(`[session-runtime] Session ${id} 的移除监听器抛出异常`, error);
-      }
-    }
+    notifySessionListeners(this.#removedListeners, id);
   }
 
   #emitSessionChanged(session: SessionSummary): void {
-    for (const listener of this.#sessionListeners) listener(session);
+    notifySessionListeners(this.#sessionListeners, session);
   }
 }
 

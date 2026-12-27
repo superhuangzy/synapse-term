@@ -7,6 +7,7 @@ import type {
   SharedMcpSession,
   SessionSummary,
 } from '../../preload/preload-api.js';
+import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { ConfirmDialog } from '../feedback/index.js';
 import { ApprovalCard } from '../mcp/approval-card.js';
 import { ShareDialog } from '../mcp/share-dialog.js';
@@ -214,7 +215,7 @@ export function WorkspaceOverlays({
   mcp: McpWorkspace;
   onBack: () => void;
   onCloseShareDialog: () => void;
-  onGeneralSettingsChanged: (settings: GeneralSettings) => void;
+  onGeneralSettingsChanged: (settings: GeneralSettings, appearanceChanged: boolean) => void;
   onOpenMcpSettings: () => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged: (shared: readonly SharedMcpSession[]) => void;
@@ -308,6 +309,14 @@ export function WorkspaceOverlays({
           aria-label="重命名会话"
           aria-modal="true"
           className="session-rename-backdrop"
+          onKeyDown={(event) => {
+            if (isImeKey(event.nativeEvent)) return;
+            cycleDialogFocus(event);
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              cancelRename();
+            }
+          }}
           role="dialog"
         >
           <section className="session-rename-dialog">
@@ -344,12 +353,6 @@ export function WorkspaceOverlays({
                 }}
                 onBlur={() => {
                   composingRename.current = false;
-                }}
-                onKeyDown={(event) => {
-                  if (isImeKey(event.nativeEvent)) return;
-                  if (event.key === 'Escape') {
-                    cancelRename();
-                  }
                 }}
                 value={renameState.value}
               />
@@ -418,7 +421,8 @@ export function WorkspaceOverlays({
 
       {approvalRequest !== undefined && !confirmingClose && (
         <ApprovalCard
-          onDecide={(decision) => void decideApproval(decision)}
+          key={approvalRequest.id}
+          onDecide={decideApproval}
           request={approvalRequest}
           sessionTitle={
             sessions.find((candidate) => candidate.id === approvalRequest.sessionId)?.title
@@ -432,6 +436,14 @@ export function WorkspaceOverlays({
             aria-label="运行错误"
             aria-modal="true"
             className="runtime-error-dialog"
+            onKeyDown={(event) => {
+              if (isImeKey(event.nativeEvent)) return;
+              cycleDialogFocus(event);
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                dismissError();
+              }
+            }}
             role="alertdialog"
           >
             <div className="runtime-error-header">
@@ -448,7 +460,12 @@ export function WorkspaceOverlays({
             <div className="runtime-error-message" role="alert">
               {runtimeError}
             </div>
-            <button className="runtime-error-confirm" onClick={dismissError} type="button">
+            <button
+              autoFocus
+              className="runtime-error-confirm"
+              onClick={dismissError}
+              type="button"
+            >
               知道了
             </button>
           </section>

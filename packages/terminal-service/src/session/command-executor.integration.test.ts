@@ -7,9 +7,9 @@ import { SessionActor } from './session-actor.js';
 import { NodePtySpawner } from '../shell/pty-adapter.js';
 import { ShellLocator } from '../shell/shell-locator.js';
 
-const bashExecutable = new ShellLocator()
-  .list()
-  .find((shell) => shell.kind === 'bash' && shell.available)?.executable;
+const bashExecutable = (await new ShellLocator().list()).find(
+  (shell) => shell.kind === 'bash' && shell.available,
+)?.executable;
 
 describe('CommandExecutor with a real Git Bash PTY', () => {
   it.skipIf(bashExecutable === undefined)(

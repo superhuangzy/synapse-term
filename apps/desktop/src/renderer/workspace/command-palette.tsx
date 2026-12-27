@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 
+import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { filterCommandPaletteItems, type CommandPaletteItem } from './command-palette-items.js';
 import { isImeKey } from './ime.js';
 
@@ -83,7 +84,13 @@ export function CommandPalette({
       }}
       role="presentation"
     >
-      <section aria-label="命令面板" aria-modal="true" className="command-palette" role="dialog">
+      <section
+        aria-label="命令面板"
+        aria-modal="true"
+        className="command-palette"
+        role="dialog"
+        onKeyDown={cycleDialogFocus}
+      >
         <div className="command-palette-search">
           <Search aria-hidden="true" size={15} />
           <input

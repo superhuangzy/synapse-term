@@ -1,3 +1,5 @@
+import { previousCharacterStart, takeStringFromEnd } from './utf8.js';
+
 export interface TerminalTextEdits {
   text: string;
   backspaces: number;
@@ -64,7 +66,7 @@ export class TerminalTextSanitizer {
         const previous = lastCharacter(output);
         if (previous !== undefined && previous !== '\r' && previous !== '\n') {
           output = output.slice(0, -previous.length);
-        } else {
+        } else if (output.length === 0) {
           const streamPrevious = lastCharacter(this.#streamTail);
           if (streamPrevious !== undefined && streamPrevious !== '\r' && streamPrevious !== '\n') {
             this.#streamTail = this.#streamTail.slice(0, -streamPrevious.length);
@@ -121,8 +123,9 @@ export class TerminalTextSanitizer {
       index += 1;
     }
 
-    this.#streamTail = takeFromEnd(
-      `${this.#streamTail}${output}`,
+    const lineStart = output.lastIndexOf('\n') + 1;
+    this.#streamTail = takeStringFromEnd(
+      lineStart > 0 ? output.slice(lineStart) : this.#streamTail + output,
       MAX_TERMINAL_TEXT_STREAM_TAIL_BYTES,
     );
     return { text: output, backspaces };
@@ -176,7 +179,10 @@ function escapeSequenceEnd(value: string, start: number): number | undefined {
     }
     return undefined;
   }
-  return Math.min(start + 2, value.length);
+  let end = start + 1;
+  while (value.charCodeAt(end) >= 0x20 && value.charCodeAt(end) <= 0x2f) end++;
+  if (end === value.length) return undefined;
+  return value.charCodeAt(end) >= 0x30 && value.charCodeAt(end) <= 0x7e ? end + 1 : end;
 }
 
 function limitControlCarry(value: string): string {
@@ -185,7 +191,7 @@ function limitControlCarry(value: string): string {
   const prefixLength = controlSequencePrefixLength(value);
   const prefix = value.slice(0, prefixLength);
   const prefixBytes = Buffer.byteLength(prefix, 'utf8');
-  return `${prefix}${takeFromEnd(value, MAX_TERMINAL_CONTROL_CARRY_BYTES - prefixBytes)}`;
+  return prefix + takeStringFromEnd(value, MAX_TERMINAL_CONTROL_CARRY_BYTES - prefixBytes);
 }
 
 function controlSequencePrefixLength(value: string): number {
@@ -219,17 +225,5 @@ function isLowSurrogate(code: number): boolean {
 }
 
 function lastCharacter(value: string): string | undefined {
-  return [...value].at(-1);
-}
-
-function takeFromEnd(value: string, maxBytes: number): string {
-  let bytes = 0;
-  let output = '';
-  for (const character of [...value].reverse()) {
-    const size = Buffer.byteLength(character, 'utf8');
-    if (bytes + size > maxBytes) break;
-    output = character + output;
-    bytes += size;
-  }
-  return output;
+  return value.length ? value.slice(previousCharacterStart(value, value.length)) : undefined;
 }

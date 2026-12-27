@@ -61,6 +61,28 @@ function button(label: string): HTMLButtonElement {
 }
 
 describe('设置页生效状态', () => {
+  it('状态读取失败后重试，不显示未生效的端口', async () => {
+    const api = createMockDesktopApi();
+    vi.spyOn(api.mcp, 'getStatus').mockRejectedValueOnce(new Error('暂时不可用'));
+    await openSettings(api, 'mcp');
+    expect(container.querySelector('#mcp-port')).toBeNull();
+    await act(async () => button('重新加载').click());
+    const field = input('MCP 服务端口');
+    const saved = field.value;
+    vi.spyOn(api.mcp, 'updateSettings').mockRejectedValueOnce(new Error('保存失败'));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        field,
+        '6789',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      field.dispatchEvent(new Event('focusout', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('未能完成 MCP');
+    expect(field.value).toBe(saved);
+  });
   it('检查快速失败后重进通用页保留剩余秒数，满 30 秒只发起一次重试', async () => {
     vi.useFakeTimers();
     const updates = createMockUpdates('error', () => [], vi.fn());
@@ -128,7 +150,10 @@ describe('设置页生效状态', () => {
     await act(async () => input(label).click());
     expect(input(label).checked).toBe(true);
     expect(container.textContent).toContain('向右拆分 ⌘D，向下拆分 ⌘⇧D');
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ shortcutPreset: 'iterm2' }));
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ shortcutPreset: 'iterm2' }),
+      false,
+    );
     await act(async () => root.render(null));
     await openSettings(api, 'general', onSaved);
     expect(input(label).checked).toBe(true);

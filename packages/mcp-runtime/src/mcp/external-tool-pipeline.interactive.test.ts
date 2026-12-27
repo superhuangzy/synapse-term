@@ -6,6 +6,7 @@ import {
   CommandExecutor,
   ExternalLeaseRegistry,
   ExternalTransactionLedger,
+  InputRequestLedger,
   InteractiveCommandExecutor,
   SessionActor,
 } from '@synapse-term/terminal-service';
@@ -26,7 +27,7 @@ async function flushActor(): Promise<void> {
   await Promise.resolve();
 }
 
-async function createHarness() {
+async function createHarness(inputLedger?: InputRequestLedger) {
   const backend = createFakeTerminalBackend();
   const actor = new SessionActor('pipeline-interactive', backend, {
     title: 'test',
@@ -35,7 +36,7 @@ async function createHarness() {
   await actor.markPtyRunning();
   await actor.verifyEnvironment('posix', 'unix');
   const executor = new CommandExecutor(actor, { completionDrainMs: 0 });
-  const pipeline = new ExternalToolPipeline({ actor, executor });
+  const pipeline = new ExternalToolPipeline({ actor, executor, inputLedger });
   return { backend, actor, executor, pipeline };
 }
 
@@ -90,6 +91,30 @@ function cancelWriteAt(
 }
 
 describe('ExternalToolPipeline interactive input', () => {
+  it('rejects new input at the replay limit but returns the original outcome without writing again', async () => {
+    const ledger = new InputRequestLedger();
+    const { actor, backend, pipeline } = await createHarness(ledger);
+    const request = {
+      expectedContextId: actor.snapshot.executionContextId,
+      inputRequestId: 'first',
+      text: 'x',
+    };
+    expect((await pipeline.input(request, fullContext)).ok).toBe(true);
+    for (let i = 1; i < 4096; i++)
+      ledger.register(caller, String(i), {
+        mode: 'free',
+        payloadHash: 'test',
+        promise: Promise.resolve(),
+      });
+    const blocked = await pipeline.input(
+      { ...request, expectedContextId: actor.snapshot.executionContextId, inputRequestId: 'new' },
+      fullContext,
+    );
+    expect(blocked).toMatchObject({ ok: false, error: 'POLICY_DENIED' });
+    expect((await pipeline.input(request, fullContext)).ok).toBe(true);
+    expect(backend.writes).toEqual(['x']);
+    await pipeline.clear();
+  });
   it('runs start, transactional input, observe, and finish without sending a startup Probe', async () => {
     const { backend, actor, pipeline } = await createHarness();
     const start = await pipeline.startInteractive(
@@ -130,6 +155,8 @@ describe('ExternalToolPipeline interactive input', () => {
     expect(observed).toMatchObject({ ok: true, result: { output: 'root-shell$ ' } });
     if (!observed.ok) throw new Error('expected observe result');
     const observedCursor = observed.result.nextCursor as string;
+    backend.emitData('background output\r\n');
+    await flushActor();
 
     const finishing = pipeline.finishInteractive(
       { transactionId: transaction.id, observedCursor },
@@ -490,6 +517,34 @@ describe('ExternalToolPipeline interactive input', () => {
     expect(backend.writes).toHaveLength(2);
     await pipeline.clear();
     actor.dispose();
+  });
+
+  it('releases a finishing transaction when its caller disconnects', async () => {
+    const { backend, actor, pipeline } = await createHarness();
+    try {
+      const start = await pipeline.startInteractive(
+        {
+          command: 'node',
+          expectedContextId: actor.snapshot.executionContextId,
+          inputGrantMode: 'bounded',
+        },
+        fullContext,
+      );
+      if (!start.ok) throw new Error('expected start');
+      const transactionId = (start.result.transaction as { id: string }).id;
+      const finish = pipeline.finishInteractive(
+        { transactionId, observedCursor: start.result.nextCursor as string },
+        fullContext,
+      );
+      await vi.waitFor(() => expect(backend.writes).toHaveLength(2));
+      await pipeline.releaseCaller(caller.id);
+      expect(pipeline.activeTransactionId).toBeUndefined();
+      expect(backend.interrupted).toBe(0);
+      await expect(finish).resolves.toMatchObject({ ok: true, result: { status: 'unknown' } });
+    } finally {
+      await pipeline.clear();
+      actor.dispose();
+    }
   });
 
   it('rejects transactional input and interrupt while finish is in flight', async () => {

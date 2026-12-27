@@ -411,10 +411,25 @@ function PaneDivider({
   const dragRef = useRef<{ bounds: ReturnType<typeof splitRange>; start: number } | undefined>(
     undefined,
   );
+  const frame = useRef<number | undefined>(undefined);
+  const pendingRatio = useRef<number | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      if (frame.current !== undefined) window.cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+  const flush = (): void => {
+    frame.current = undefined;
+    if (pendingRatio.current !== undefined) onChange(pendingRatio.current);
+    pendingRatio.current = undefined;
+  };
 
   const finishDrag = (): void => {
     if (dragRef.current === undefined) return;
     dragRef.current = undefined;
+    if (frame.current !== undefined) window.cancelAnimationFrame(frame.current);
+    flush();
     onCommit();
   };
 
@@ -438,6 +453,7 @@ function PaneDivider({
       className={`split-pane-divider is-${direction}`}
       onKeyDown={handleKeyDown}
       onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
       onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         const container = containerRef.current;
@@ -462,7 +478,9 @@ function PaneDivider({
         if (drag === undefined) return;
         const current = direction === 'row' ? event.clientX : event.clientY;
         const { bounds, start } = drag;
-        onChange(bounds.clamp(bounds.ratio + (current - start) / bounds.available));
+        const queued = pendingRatio.current !== undefined;
+        pendingRatio.current = bounds.clamp(bounds.ratio + (current - start) / bounds.available);
+        if (!queued) frame.current = window.requestAnimationFrame(flush);
       }}
       onPointerUp={finishDrag}
       role="separator"

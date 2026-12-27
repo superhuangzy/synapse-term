@@ -143,7 +143,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
       setPortDraft(String(props.settings.port));
       return;
     }
-    setPortDraft(String(port));
+    setPortDraft(String(props.settings.port));
     if (port !== props.settings.port) props.onSetPort(port);
   };
 

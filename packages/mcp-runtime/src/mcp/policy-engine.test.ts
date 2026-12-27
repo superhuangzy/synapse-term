@@ -117,6 +117,26 @@ describe('PolicyEngine', () => {
     });
   });
 
+  it('requires approval for child processes, script blocks and external processing options', async () => {
+    const engine = new PolicyEngine();
+    for (const command of ['Start-Process example', 'Get-Process | Where-Object { 1 }']) {
+      expect((await engine.classify(command, { terminalType: 'pwsh' })).requiresConfirmation).toBe(
+        true,
+      );
+    }
+    for (const command of [
+      'sed -f rules.txt data',
+      'rg --pre example test',
+      'sort --compress-program=example data',
+      'git diff --ext-diff',
+    ]) {
+      expect((await engine.classify(command)).requiresConfirmation).toBe(true);
+    }
+    for (const command of ['git diff --output=result', 'find . -fls result', 'sort -no result']) {
+      expect((await engine.classify(command)).level).not.toBe('read_only');
+    }
+  });
+
   it('requires confirmation for package manager script execution', async () => {
     const decision = await new PolicyEngine().classify('npm test');
     expect(decision.level).toBe('unknown');

@@ -7,9 +7,9 @@ import { ShellLocator } from './shell-locator.js';
 import { NodePtySpawner } from './pty-adapter.js';
 import { SessionActor } from '../session/session-actor.js';
 
-const bashExecutable = new ShellLocator()
-  .list()
-  .find((shell) => shell.kind === 'bash' && shell.available)?.executable;
+const bashExecutable = (await new ShellLocator().list()).find(
+  (shell) => shell.kind === 'bash' && shell.available,
+)?.executable;
 
 describe('ShellProbe with a real PTY', () => {
   it.skipIf(bashExecutable === undefined)(

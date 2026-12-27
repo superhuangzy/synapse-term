@@ -15,6 +15,7 @@ import { EXTERNAL_INPUT_GRANT_LIMITS, isExternalErrorCode } from '@synapse-term/
 import type { ExternalTransactionLedger, InputRequestRecord } from '@synapse-term/terminal-service';
 import {
   CommandExecutorError,
+  notifySessionListeners,
   ExternalLeaseRegistry,
   InputRequestLedger,
   matchesInputRequestFingerprint,
@@ -243,9 +244,6 @@ export class ExternalToolPipeline {
     this.#sessionGrants.clear();
     this.#inputLedger.clear();
     this.#removeHistoryListener();
-    this.#removeExecutorListener();
-    this.#removeInteractiveExecutorListener();
-    this.#listeners.clear();
     if (this.#ownsHistory) this.#history.dispose();
     this.#probe.dispose();
     this.#leases.clear(this.#actor.snapshot.id);
@@ -257,7 +255,11 @@ export class ExternalToolPipeline {
       interruptPromise,
       this.#executor.dispose(),
       this.#interactiveExecutor.clear(),
-    ]).then(() => undefined);
+    ]).then(() => {
+      this.#removeExecutorListener();
+      this.#removeInteractiveExecutorListener();
+      this.#listeners.clear();
+    });
     return this.#clearPromise;
   }
 
@@ -283,7 +285,7 @@ export class ExternalToolPipeline {
     this.#inputLedger.clearCaller({ kind: 'mcp', id: callerId });
     this.#interactiveExecutor.inputRequestLedger.clearCaller({ kind: 'mcp', id: callerId });
     this.#executor.clearCaller(callerId);
-    this.#interactiveExecutor.clearCaller(callerId);
+    await this.#interactiveExecutor.clearCaller(callerId);
   }
 
   status(): ExternalToolResult<{
@@ -666,7 +668,13 @@ export class ExternalToolPipeline {
       payloadHash,
       promise,
     };
-    this.#inputLedger.register(context.caller, input.inputRequestId, record);
+    if (!this.#inputLedger.register(context.caller, input.inputRequestId, record)) {
+      return denied(
+        'POLICY_DENIED',
+        '当前连接在该 Session 的输入记录已达上限。',
+        '请先结束活动事务，然后重新连接并观察 Session。',
+      );
+    }
     void this.#performInput(mode, input, payload, context).then(
       (result) => {
         record.outcome = cloneInputDedupeResult(result);
@@ -1057,7 +1065,7 @@ export class ExternalToolPipeline {
   async #askApproval(request: ApprovalRequest, signal?: AbortSignal): Promise<AuthorizationResult> {
     try {
       const response = await this.#requestApproval(request, signal);
-      if (response === 'denied') {
+      if (response !== 'allow_once' && response !== 'allow_session') {
         throw new ExternalToolError(
           'APPROVAL_DENIED',
           '用户拒绝该外部调用。',
@@ -1183,7 +1191,7 @@ export class ExternalToolPipeline {
   }
 
   #redactExecution(result: CommandExecutionResult): Record<string, unknown> {
-    const redacted = redactContinuous(this.#redactor, result.output.text);
+    const redacted = redactSnapshot(this.#redactor, result.output);
     const riskEvidence = result.transaction.riskEvidence;
     return {
       transaction: withoutCompletionNonce(result.transaction),
@@ -1212,7 +1220,7 @@ export class ExternalToolPipeline {
     result: InteractiveExecutionResult,
     submittedText?: unknown,
   ): Record<string, unknown> {
-    const redacted = redactInputOutput(this.#redactor, result.output.text, submittedText);
+    const redacted = redactSnapshot(this.#redactor, result.output, submittedText);
     const riskEvidence = result.transaction.riskEvidence;
     return {
       transaction: withoutCompletionNonce(result.transaction),
@@ -1260,7 +1268,7 @@ export class ExternalToolPipeline {
         status: transaction.status,
       },
     };
-    for (const listener of this.#listeners) listener(event);
+    notifySessionListeners(this.#listeners, event);
   }
 }
 
@@ -1346,11 +1354,16 @@ function cloneInputDedupeResult(
   return { ...cloned, result: { ...cloned.result, output: '' } };
 }
 
-function redactContinuous(redactor: SecretRedactor, value: string) {
-  const stream = redactor.createStream();
-  const first = stream.push(value);
-  const last = stream.flush();
-  return { text: `${first.text}${last.text}`, redacted: first.redacted || last.redacted };
+function redactSnapshot(
+  redactor: SecretRedactor,
+  output: CommandExecutionResult['output'],
+  submittedText?: unknown,
+) {
+  if (!output.truncated) return redactInputOutput(redactor, output.text, submittedText);
+  // 尾部缺少中间段的上下文，只发布头部已确定的内容。连续输出由 observe 提供。
+  const first = redactor.createStream().push(output.head);
+  const safe = redactInputOutput(redactor, first.text, submittedText);
+  return { text: safe.text + '\n...[truncated]...\n[REDACTED]', redacted: true };
 }
 
 function redactInputOutput(
@@ -1358,7 +1371,7 @@ function redactInputOutput(
   value: string,
   submittedText: unknown,
 ): { text: string; redacted: boolean } {
-  const redacted = redactContinuous(redactor, value);
+  const redacted = redactor.redact(value);
   if (typeof submittedText !== 'string' || submittedText.length === 0) return redacted;
   const candidates = [...new Set([submittedText, submittedText.replaceAll('\n', '\r')])].filter(
     (candidate) => candidate.length > 0,

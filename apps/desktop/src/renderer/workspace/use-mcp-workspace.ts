@@ -80,6 +80,11 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
     () =>
       api.mcp.onExecution((event) => {
         setExecutions((current) => {
+          if (
+            event.phase === 'finished' &&
+            current.get(event.sessionId)?.transactionId !== event.transactionId
+          )
+            return current;
           const next = new Map(current);
           if (event.phase === 'finished') next.delete(event.sessionId);
           else next.set(event.sessionId, event);
@@ -95,7 +100,8 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
 
   const dismissError = useCallback((): void => {
     setRuntimeError(undefined);
-  }, []);
+    requestTerminalFocus();
+  }, [requestTerminalFocus]);
 
   const replaceSharedSessions = useCallback((shared: readonly SharedMcpSession[]): void => {
     setSharedSessionIds(new Set(shared.map((item) => item.id)));
@@ -130,6 +136,7 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
       const shared = await api.mcp.unshareSession(sessionId);
       setSharedSessionIds(new Set(shared.map((item) => item.id)));
       setShareDialog((current) => (current?.sessionId === sessionId ? undefined : current));
+      requestTerminalFocus();
     } catch (error) {
       setRuntimeError(errorMessageZh(error));
     }
@@ -157,12 +164,9 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
   const decideApproval = async (decision: McpApprovalDecision): Promise<void> => {
     const request = approvalRequest;
     if (request === undefined) return;
-    try {
-      await api.mcp.decideApproval(request.id, decision);
-    } finally {
-      setApprovalRequest((current) => clearApprovalIfCurrent(current, request.id));
-      requestTerminalFocus();
-    }
+    await api.mcp.decideApproval(request.id, decision);
+    setApprovalRequest((current) => clearApprovalIfCurrent(current, request.id));
+    requestTerminalFocus();
   };
 
   return {

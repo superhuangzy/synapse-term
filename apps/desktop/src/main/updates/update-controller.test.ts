@@ -137,6 +137,42 @@ describe('application updates', () => {
     await expect(controller.install(candidate.id, impact.confirmationId)).rejects.toThrow();
   });
 
+  it('stops installation after a stalled shutdown', async () => {
+    vi.useFakeTimers();
+    const engine = adapter();
+    const install = vi.spyOn(engine, 'install');
+    const controller = create(engine, { shutdownForInstall: () => new Promise(() => {}) });
+    const { id } = (await controller.check()).candidate!;
+    await controller.download(id);
+    const result = controller.install(id, controller.getInstallImpact(id).confirmationId);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(controller.getState()).toMatchObject({ phase: 'error', error: { stage: 'install' } });
+    await result;
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it('only publishes changed whole percentages and phase transitions', async () => {
+    const engine = adapter();
+    engine.download = async (_, report) => {
+      for (const percent of [null, 10, 10.02, 10.2, 11.1])
+        report({ phase: 'downloading', percent });
+      report({ phase: 'verifying' });
+      report({ phase: 'verifying' });
+    };
+    const controller = create(engine);
+    const { id } = (await controller.check()).candidate!;
+    const phases: unknown[] = [];
+    controller.onChanged(({ phase, progress }) => phases.push([phase, progress]));
+    await controller.download(id);
+    expect(phases).toEqual([
+      ['downloading', null],
+      ['downloading', 10],
+      ['downloading', 11],
+      ['verifying', null],
+      ['ready', 100],
+    ]);
+  });
+
   it('rejects Session changes both before and during installation preparation', async () => {
     let sessions = ['session-1'];
     const engine = adapter();

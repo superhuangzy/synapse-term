@@ -97,6 +97,23 @@ export interface DesktopBrowserWindowOptions {
   };
 }
 
+export function rendererDocument(fileUrl: string, packaged: boolean, developmentUrl?: string) {
+  const expected = new URL(!packaged && developmentUrl ? developmentUrl : fileUrl);
+  return {
+    url: expected.href,
+    matches(url: string): boolean {
+      if (url === expected.href) return true;
+      const parsed = URL.parse(url);
+      return (
+        parsed !== null &&
+        parsed.protocol === expected.protocol &&
+        parsed.host === expected.host &&
+        parsed.pathname === expected.pathname
+      );
+    },
+  };
+}
+
 export interface RetainableDesktopWindow {
   once(event: 'closed', listener: () => void): unknown;
 }
@@ -108,6 +125,14 @@ export class DesktopWindowRegistry<
 
   get size(): number {
     return this.#windows.size;
+  }
+
+  has(window: Window): boolean {
+    return this.#windows.has(window);
+  }
+
+  [Symbol.iterator]() {
+    return this.#windows.values();
   }
 
   retain(window: Window): Window {

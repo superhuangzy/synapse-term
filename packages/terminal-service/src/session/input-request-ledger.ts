@@ -45,41 +45,42 @@ export interface InputRequestFingerprint {
  * 结果类型，每个归属方在自己的读取处收窄一次。
  */
 export class InputRequestLedger {
-  readonly #records = new Map<string, InputRequestRecord>();
+  readonly #records = new Map<string, Map<string, InputRequestRecord>>();
 
   locate(caller: ExternalCaller | undefined, requestId: string): InputRequestRecord | undefined {
-    return this.#records.get(recordKey(caller, requestId));
+    return this.#records.get(callerKey(caller))?.get(requestId);
   }
 
-  /** 登记一个新请求；同一 caller 与 requestId 已存在时抛错（调用方应先 locate）。 */
+  /** 到达上限后拒绝新登记，不能淘汰旧请求让重试再次写入。 */
   register(
     caller: ExternalCaller | undefined,
     requestId: string,
     record: InputRequestRecord,
-  ): void {
-    const key = recordKey(caller, requestId);
-    if (this.#records.has(key)) {
-      throw new Error(`input request ${requestId} is already registered for this caller`);
+  ): boolean {
+    const key = callerKey(caller);
+    let records = this.#records.get(key);
+    if (!records) {
+      records = new Map();
+      this.#records.set(key, records);
     }
-    this.#records.set(key, record);
+    if (records.has(requestId))
+      throw new Error('input request ' + requestId + ' is already registered for this caller');
+    if (records.size >= 4096) return false;
+    records.set(requestId, record);
+    return true;
   }
 
   clear(): void {
     this.#records.clear();
   }
 
-  /** 连接关闭时丢弃该调用方的全部输入去重记录，避免被后续连接复用。 */
   clearCaller(caller: ExternalCaller | undefined): void {
-    const prefix = recordKey(caller, '');
-    for (const key of [...this.#records.keys()]) {
-      if (key.startsWith(prefix)) this.#records.delete(key);
-    }
+    this.#records.delete(callerKey(caller));
   }
 }
 
-/** 键含 caller 身份的两个维度与 requestId，用 NUL 分隔以避免拼接歧义。 */
-function recordKey(caller: ExternalCaller | undefined, requestId: string): string {
-  return `${caller?.kind ?? ''}\0${caller?.id ?? ''}\0${requestId}`;
+function callerKey(caller: ExternalCaller | undefined): string {
+  return (caller?.kind ?? '') + ':' + (caller?.id ?? '');
 }
 
 /**

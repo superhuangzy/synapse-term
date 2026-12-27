@@ -11,6 +11,15 @@ const request = {
 } as const;
 
 describe('ApprovalQueue', () => {
+  it('keeps an invalid decision from resolving an approval', async () => {
+    const queue = new ApprovalQueue({ idFactory: () => 'approval-id' });
+    const pending = queue.request(request);
+    const accepted = queue.decide('approval-id', null);
+    queue.decide('approval-id', 'denied');
+    expect(accepted).toBe(false);
+    await expect(pending).resolves.toMatchObject({ decision: 'denied' });
+  });
+
   it('emits structured-cloneable requests for IPC', async () => {
     const queue = new ApprovalQueue({ idFactory: () => 'approval-id' });
     let visible: unknown;

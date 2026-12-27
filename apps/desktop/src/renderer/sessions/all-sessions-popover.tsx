@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent 
 import { Search, Share2, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
+import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
@@ -68,7 +69,12 @@ export function AllSessionsPopover({
   }
 
   return (
-    <div aria-label="全部会话" className="session-all-popover" role="dialog">
+    <div
+      aria-label="全部会话"
+      className="session-all-popover"
+      role="dialog"
+      onKeyDown={cycleDialogFocus}
+    >
       <div className="session-all-search">
         <Search size={15} />
         <input

@@ -6,7 +6,14 @@ import { isImeKey } from '../workspace/ime.js';
 export function cycleDialogFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'Tab' || isImeKey(event.nativeEvent)) return;
   const dialog = event.currentTarget;
-  const targets = [...dialog.querySelectorAll<HTMLElement>('button:enabled, [tabindex="0"]')];
+  const targets = [
+    ...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]'),
+  ].filter(
+    (target) =>
+      target.tabIndex >= 0 &&
+      !target.matches(':disabled, [type="hidden"]') &&
+      !target.closest('[hidden], [inert]'),
+  );
   event.preventDefault();
   const index = targets.findIndex((target) => target === event.target);
   if (targets.length === 0) {

@@ -5,14 +5,11 @@ function escapeSequenceComplete(sequence: string): boolean {
   if (sequence.length === 1) return false;
   const second = sequence[1]!;
   if (second === ']') {
-    return sequence.endsWith('\x07') || sequence.endsWith('\x1b\\');
+    return sequence.endsWith('\x07') || sequence.endsWith('\x1b\\') || sequence.endsWith('\x9c');
   }
-  if (second === '[' || (second >= '0' && second <= '?')) {
-    for (let index = 2; index < sequence.length; index += 1) {
-      const code = sequence.charCodeAt(index);
-      if (code >= 0x40 && code <= 0x7e) return true;
-    }
-    return false;
+  if (second === '[') {
+    const code = sequence.charCodeAt(sequence.length - 1);
+    return sequence.length > 2 && code >= 0x40 && code <= 0x7e;
   }
   return true;
 }
@@ -31,6 +28,9 @@ export function splitTerminalOutput(
     throw new RangeError('maxBytes must be a positive integer');
   }
   const combined = carry + data;
+  if (combined.length && !combined.includes('\x1b') && Buffer.byteLength(combined) <= maxBytes) {
+    return { chunks: [combined], carry: '' };
+  }
   const chunks: string[] = [];
   let current = '';
   let currentBytes = 0;

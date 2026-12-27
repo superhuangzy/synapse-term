@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -178,6 +179,23 @@ async function searchFor(query: string): Promise<void> {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+it('长历史合并连续输入，Enter 立即查找最新词且不再延迟重放', async () => {
+  const a = terminal();
+  await new Promise<void>((resolve) => a.write('row\r\n'.repeat(1200) + 'target', resolve));
+  const find = vi.spyOn(SearchAddon.prototype, 'findNext');
+  await press('f', { ctrlKey: true });
+  await frame();
+  await searchFor('tar');
+  await searchFor('target');
+  expect(find).not.toHaveBeenCalled();
+  await press('Enter');
+  expect(find).toHaveBeenCalledExactlyOnceWith('target', expect.anything());
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 160));
+  });
+  expect(find).toHaveBeenCalledOnce();
+});
 
 it('查找在焦点终端逐次正反循环，换词、关闭再开和切换目标都不重播翻页', async () => {
   const a = terminal();

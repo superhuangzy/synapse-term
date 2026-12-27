@@ -79,7 +79,7 @@ export function SettingsWorkspace({
   activeCategory: SettingsCategoryId;
   hasUpdate?: boolean;
   onBack: () => void;
-  onGeneralSettingsChanged?: (settings: GeneralSettings) => void;
+  onGeneralSettingsChanged?: (settings: GeneralSettings, appearanceChanged: boolean) => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged?: (shared: SharedMcpSession[]) => void;
   themeScheme?: 'light' | 'dark' | undefined;
@@ -97,16 +97,16 @@ export function SettingsWorkspace({
     if (api === undefined) return;
     let disposed = false;
     setError(undefined);
-    void Promise.all([api.mcp.getSettings(), api.general.getSettings()])
-      .then(([nextMcpSettings, nextGeneralSettings]) => {
-        if (disposed) return undefined;
+    void Promise.all([
+      api.mcp.getSettings(),
+      api.general.getSettings(),
+      api.mcp.getStatus(),
+      api.mcp.listSharedSessions(),
+    ])
+      .then(([nextMcpSettings, nextGeneralSettings, nextStatus, nextShared]) => {
+        if (disposed) return;
         setSettings(nextMcpSettings);
         setGeneralSettings(nextGeneralSettings);
-        return Promise.all([api.mcp.getStatus(), api.mcp.listSharedSessions()]);
-      })
-      .then((runtimeState) => {
-        if (disposed || runtimeState === undefined) return;
-        const [nextStatus, nextShared] = runtimeState;
         setStatus(nextStatus);
         setShared(nextShared);
         onSharedChanged?.(nextShared);
@@ -148,6 +148,7 @@ export function SettingsWorkspace({
   const applyGeneral = async (
     action: Promise<GeneralSettings>,
     failureMessage = '未能保存设置，请重试。',
+    appearanceChanged = false,
   ): Promise<void> => {
     if (api === undefined) return;
     setBusy(true);
@@ -155,7 +156,7 @@ export function SettingsWorkspace({
     try {
       const nextSettings = await action;
       setGeneralSettings(nextSettings);
-      onGeneralSettingsChanged?.(nextSettings);
+      onGeneralSettingsChanged?.(nextSettings, appearanceChanged);
     } catch {
       setError(failureMessage);
     } finally {
@@ -289,6 +290,7 @@ export function SettingsWorkspace({
                         void applyGeneral(
                           api.general.updateSettings({ terminalAppearance }),
                           '未能保存终端外观设置，请重试。',
+                          true,
                         )
                       }
                       settings={generalSettings}

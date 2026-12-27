@@ -214,6 +214,49 @@ describe('SessionRuntime', () => {
     expect(host.listSessions()).toHaveLength(0);
   });
 
+  it('applies the latest echo setting when it changes while launching', async () => {
+    const spawner = new FakePtySpawner();
+    const host = createRuntime(spawner);
+    const output = vi.fn();
+    host.onTerminalOutput(output);
+    const launching = host.createSession(launch);
+    await host.setProbeEchoVisibility(false);
+    const { id } = await launching;
+    host.getSessionSource().get(id)?.suppressInputEcho({ start: '[p:', end: ':e]' });
+    spawner.spawned[0]!.emitData('before [p:x:e] after');
+    await vi.waitFor(() =>
+      expect(output).toHaveBeenCalledWith(
+        expect.objectContaining({ data: 'before [p:x:e] after' }),
+      ),
+    );
+    await host.shutdown();
+  });
+
+  it('isolates failed listeners from Session changes and output delivery', async () => {
+    const spawner = new FakePtySpawner();
+    const host = createRuntime(spawner);
+    const received = vi.fn();
+    const changed = vi.fn();
+    const fail = () => {
+      throw new Error('test listener');
+    };
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      host.onSessionChanged(fail);
+      host.onSessionChanged(changed);
+      host.onTerminalOutput(fail);
+      host.onTerminalOutput(received);
+      const session = await host.createSession(launch);
+      expect(changed).toHaveBeenCalledWith(session);
+      spawner.spawned[0]!.emitData('hello');
+      await vi.waitFor(() => expect(received).toHaveBeenCalledOnce());
+      expect(errors).toHaveBeenCalledTimes(2);
+    } finally {
+      await host.shutdown();
+      errors.mockRestore();
+    }
+  });
+
   it('streams ordered output and reports status', async () => {
     const spawner = new FakePtySpawner();
     const host = createRuntime(spawner);

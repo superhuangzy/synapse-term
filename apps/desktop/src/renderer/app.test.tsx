@@ -409,6 +409,59 @@ describe('App 特征基线', () => {
     expect(container.textContent).toContain('暂无终端会话');
   });
 
+  it('旧主题和外观读取不得覆盖新的主题事件和缩放，卸载前提交最终字号', async () => {
+    const api = window.synapseTerm!;
+    await act(async () => root?.unmount());
+    const theme = await api.theme.getState();
+    const settings = await api.general.getSettings();
+    let release!: () => void;
+    const initial = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(api.theme, 'getState').mockImplementationOnce(async () => {
+      await initial;
+      return { ...theme, scheme: 'dark' as const };
+    });
+    vi.spyOn(api.general, 'getSettings').mockImplementationOnce(async () => {
+      await initial;
+      return {
+        ...settings,
+        terminalAppearance: { ...settings.terminalAppearance, scrollback: 20000 },
+      };
+    });
+    root = createRoot(container);
+    await act(async () => root?.render(<App />));
+    await createSession();
+    await act(async () => {
+      await api.general.updateSettings({ themeMode: 'light' });
+    });
+    await press('=', { ctrlKey: true });
+    await act(async () => release());
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(activeTerminal()?.getAttribute('data-font-size')).toBe('15');
+    expect(activeTerminal()?.getAttribute('data-scrollback')).toBe('20000');
+    await act(async () => root?.unmount());
+    root = undefined;
+    expect((await api.general.getSettings()).terminalAppearance).toMatchObject({
+      fontSize: 15,
+      scrollback: 20000,
+    });
+  });
+
+  it('打开通用设置复用工作区的更新订阅和初始读取', async () => {
+    await act(async () => root?.unmount());
+    const updates = window.synapseTerm!.updates;
+    const subscribe = vi.spyOn(updates, 'onChanged');
+    const read = vi.spyOn(updates, 'getState');
+    root = createRoot(container);
+    await act(async () => root?.render(<App />));
+    await press(',', { ctrlKey: true });
+    await click(queryAll('button').find((item) => item.textContent?.includes('通用')) ?? null);
+    expect(query('.update-settings')).not.toBeNull();
+    expect(subscribe).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it('启动时读取并应用已保存的终端外观', async () => {
     const api = window.synapseTerm;
     if (api === undefined) throw new Error('Mock API 未初始化');

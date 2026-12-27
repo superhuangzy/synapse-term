@@ -24,7 +24,7 @@ export interface TerminalAppearanceWorkspace {
   appearance: TerminalAppearance;
   shortcutPreset: ShortcutPreset;
   /** 设置界面保存成功后以磁盘值为准同步外观。 */
-  applyGeneralSettings: (settings: GeneralSettings) => void;
+  applyGeneralSettings: (settings: GeneralSettings, appearanceChanged: boolean) => void;
   resetFontSize: () => void;
   /** 命令面板使用的函数式字号更新，内部仍复用同一套边界与去抖持久化。 */
   setFontSize: Dispatch<SetStateAction<number>>;
@@ -42,28 +42,41 @@ export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorksp
   const appearanceRef = useRef(appearance);
   appearanceRef.current = appearance;
   const persistTimerRef = useRef<number | undefined>(undefined);
+  const startup = useRef<Promise<void>>(Promise.resolve());
+  const applied = useRef(false);
+  const persist = useCallback(() => {
+    if (persistTimerRef.current === undefined) return;
+    window.clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = undefined;
+    void api.general
+      .updateSettings({ terminalAppearance: appearanceRef.current })
+      .catch((error: unknown) => {
+        console.error('[terminal-appearance] 保存终端字号失败', error);
+      });
+  }, [api]);
 
   useEffect(() => {
     let disposed = false;
-    void api.general
+    applied.current = false;
+    startup.current = api.general
       .getSettings()
       .then((settings) => {
+        if (applied.current) return;
+        const next =
+          persistTimerRef.current === undefined
+            ? settings.terminalAppearance
+            : { ...settings.terminalAppearance, fontSize: appearanceRef.current.fontSize };
+        appearanceRef.current = next;
         if (disposed) return;
-        setAppearance(settings.terminalAppearance);
+        setAppearance(next);
         setShortcutPreset(settings.shortcutPreset ?? 'default');
       })
       .catch(() => undefined);
     return () => {
       disposed = true;
+      if (persistTimerRef.current !== undefined) void startup.current.then(persist);
     };
-  }, [api]);
-
-  useEffect(
-    () => () => {
-      if (persistTimerRef.current !== undefined) window.clearTimeout(persistTimerRef.current);
-    },
-    [],
-  );
+  }, [api, persist]);
 
   const applyFontSize = useCallback(
     (fontSize: number): void => {
@@ -75,13 +88,10 @@ export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorksp
       setAppearance(next);
       if (persistTimerRef.current !== undefined) window.clearTimeout(persistTimerRef.current);
       persistTimerRef.current = window.setTimeout(() => {
-        persistTimerRef.current = undefined;
-        void api.general.updateSettings({ terminalAppearance: next }).catch((error: unknown) => {
-          console.error('[terminal-appearance] 保存终端字号失败', error);
-        });
+        void startup.current.then(persist);
       }, PERSIST_DELAY_MS);
     },
-    [api],
+    [persist],
   );
 
   const zoomIn = useCallback((): void => {
@@ -104,15 +114,25 @@ export function useTerminalAppearance(api: DesktopApi): TerminalAppearanceWorksp
     [applyFontSize],
   );
 
-  const applyGeneralSettings = useCallback((settings: GeneralSettings): void => {
-    if (persistTimerRef.current !== undefined) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = undefined;
-    }
-    appearanceRef.current = settings.terminalAppearance;
-    setAppearance(settings.terminalAppearance);
-    setShortcutPreset(settings.shortcutPreset ?? 'default');
-  }, []);
+  const applyGeneralSettings = useCallback(
+    (settings: GeneralSettings, appearanceChanged: boolean): void => {
+      applied.current = true;
+      setShortcutPreset(settings.shortcutPreset ?? 'default');
+      if (!appearanceChanged && persistTimerRef.current !== undefined) {
+        const next = { ...settings.terminalAppearance, fontSize: appearanceRef.current.fontSize };
+        appearanceRef.current = next;
+        setAppearance(next);
+        return;
+      }
+      if (persistTimerRef.current !== undefined) {
+        window.clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = undefined;
+      }
+      appearanceRef.current = settings.terminalAppearance;
+      setAppearance(settings.terminalAppearance);
+    },
+    [],
+  );
 
   return {
     appearance,

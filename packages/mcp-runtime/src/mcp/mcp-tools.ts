@@ -1,5 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  type Tool,
+  type CallToolResult,
+} from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { isExternalErrorCode, type InputKey } from '@synapse-term/domain';
@@ -95,16 +100,23 @@ export function registerMcpTools(
   runtime: McpToolRuntime,
   authorizedToken: string,
 ): void {
-  const call =
-    (name: string) =>
-    async (
-      args: Record<string, unknown>,
-      extra?: { sessionId?: string | undefined; signal: AbortSignal },
-    ): Promise<CallToolResult> =>
-      runMcpTool(runtime, name, args, authorizedToken, extra?.sessionId, extra?.signal);
+  const tools: Tool[] = [];
+  const schemas = new Map<string, z.ZodObject>();
+  function register(
+    name: (typeof MCP_TOOL_NAMES)[number],
+    config: { title: string; description: string; inputSchema: z.ZodRawShape | z.ZodObject },
+  ): void {
+    const schema =
+      config.inputSchema instanceof z.ZodObject ? config.inputSchema : z.object(config.inputSchema);
+    schemas.set(name, schema);
+    tools.push({
+      name,
+      title: config.title,
+      description: config.description,
+      inputSchema: z.toJSONSchema(schema, { io: 'input' }) as Tool['inputSchema'],
+    });
+  }
 
-  // 清单继续要求执行上下文。仅把缺失值交给 validateToolInput，避免 SDK 提前
-  // 把它变成通用参数错误；未提供时仍在调用 runtime 之前拒绝。
   const executionFields = {
     sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
     command: z.string().min(1).max(100_000).describe('要执行的完整原文命令'),
@@ -112,187 +124,167 @@ export function registerMcpTools(
       .string()
       .min(1)
       .max(256)
-      .optional()
       .describe('最近一次 synapse_observe 返回的 executionContextId，必须原样回传'),
   };
-  const executionRequired = Object.keys(executionFields);
 
-  server.registerTool(
-    'synapse_execute',
-    {
-      title: '执行结构化终端命令',
-      description:
-        '在用户共享的 Terminal Session 当前 Shell 中按原文发送结构化命令并开启事务；服务随后发送独立完成 Probe。预期会读取 stdin 的 command 必须改用 synapse_start_interactive。',
-      inputSchema: z
-        .object({
-          ...executionFields,
-          observationWindowMs: z
-            .number()
-            .int()
-            .positive()
-            .max(60_000)
-            .optional()
-            .describe('首次返回前的输出观察窗口，毫秒'),
-        })
-        .meta({ required: executionRequired }),
-    },
-    call('synapse_execute'),
-  );
+  register('synapse_execute', {
+    title: '执行结构化终端命令',
+    description:
+      '在用户共享的 Terminal Session 当前 Shell 中按原文发送结构化命令并开启事务；服务随后发送独立完成 Probe。预期会读取 stdin 的 command 必须改用 synapse_start_interactive。',
+    inputSchema: z.object({
+      ...executionFields,
+      observationWindowMs: z
+        .number()
+        .int()
+        .positive()
+        .max(60_000)
+        .optional()
+        .describe('首次返回前的输出观察窗口，毫秒'),
+    }),
+  });
 
-  server.registerTool(
-    'synapse_start_interactive',
-    {
-      title: '启动交互事务',
-      description:
-        '启动显式交互事务，只写入 command 及终止回车，不附加完成 Probe；成功后返回 transactionId 和有限 inputGrantId。调用方必须通过 synapse_input 驱动 stdin，并在观察到回到 Shell 后调用 synapse_finish_interactive。',
-      inputSchema: z
-        .object({
-          ...executionFields,
-          inputGrantMode: z
-            .enum(['one_shot', 'bounded'])
-            .describe('后续输入授权档位：一次性 one_shot 或固定配额 bounded'),
-        })
-        .meta({ required: [...executionRequired, 'inputGrantMode'] }),
-    },
-    call('synapse_start_interactive'),
-  );
+  register('synapse_start_interactive', {
+    title: '启动交互事务',
+    description:
+      '启动显式交互事务，只写入 command 及终止回车，不附加完成 Probe；成功后返回 transactionId 和有限 inputGrantId。调用方必须通过 synapse_input 驱动 stdin，并在观察到回到 Shell 后调用 synapse_finish_interactive。',
+    inputSchema: z.object({
+      ...executionFields,
+      inputGrantMode: z
+        .enum(['one_shot', 'bounded'])
+        .describe('后续输入授权档位：一次性 one_shot 或固定配额 bounded'),
+    }),
+  });
 
-  server.registerTool(
-    'synapse_input',
-    {
-      title: '发送受限终端输入',
-      description:
-        '向共享 PTY 发送一次受限输入。事务内模式必须同时提供 transactionId 与 inputGrantId；自由模式只能提供 expectedContextId，且 Session 不得有活动事务。两种模式都必须提供 inputRequestId 和 text/keys 之一；换行会规范化为回车，响应只返回发送元数据、输出窗口和游标，不回显 text 原文。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        transactionId: z.string().min(1).max(256).optional().describe('交互启动返回的事务 ID'),
-        inputGrantId: z.string().min(1).max(256).optional().describe('交互启动返回的输入授权 ID'),
-        expectedContextId: z
-          .string()
-          .min(1)
-          .max(256)
-          .optional()
-          .describe('自由输入模式使用的最近 executionContextId'),
-        inputRequestId: z
-          .string()
-          .min(1)
-          .max(256)
-          .describe('调用方生成的幂等输入请求标识，不得含控制字符'),
-        text: z.string().max(100_000).optional().describe('可打印文本；其中换行转换为回车'),
-        keys: z
-          .array(INPUT_KEY_ENUM)
-          .max(128)
-          .optional()
-          .describe('固定 xterm normal-mode 键名数组，不接受原始转义序列'),
-      },
+  register('synapse_input', {
+    title: '发送受限终端输入',
+    description:
+      '向共享 PTY 发送一次受限输入。事务内模式必须同时提供 transactionId 与 inputGrantId；自由模式只能提供 expectedContextId，且 Session 不得有活动事务。两种模式都必须提供 inputRequestId 和 text/keys 之一；换行会规范化为回车，响应只返回发送元数据、输出窗口和游标，不回显 text 原文。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+      transactionId: z.string().min(1).max(256).optional().describe('交互启动返回的事务 ID'),
+      inputGrantId: z.string().min(1).max(256).optional().describe('交互启动返回的输入授权 ID'),
+      expectedContextId: z
+        .string()
+        .min(1)
+        .max(256)
+        .optional()
+        .describe('自由输入模式使用的最近 executionContextId'),
+      inputRequestId: z
+        .string()
+        .min(1)
+        .max(256)
+        .describe('调用方生成的幂等输入请求标识，不得含控制字符'),
+      text: z.string().max(100_000).optional().describe('可打印文本；其中换行转换为回车'),
+      keys: z
+        .array(INPUT_KEY_ENUM)
+        .max(128)
+        .optional()
+        .describe('固定 xterm normal-mode 键名数组，不接受原始转义序列'),
     },
-    call('synapse_input'),
-  );
+  });
 
-  server.registerTool(
-    'synapse_finish_interactive',
-    {
-      title: '终结交互事务',
-      description:
-        '终结交互事务。调用方必须先用 synapse_observe 观察到程序已回到 Shell，并把最近一次 observe 的 nextCursor 作为 observedCursor；服务随后单独发送完成 Probe。过早终结可能进入 unknown，不会自动重试。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        transactionId: z
-          .string()
-          .min(1)
-          .max(256)
-          .describe('synapse_start_interactive 返回的事务 ID'),
-        observedCursor: z
-          .string()
-          .min(1)
-          .max(2_048)
-          .describe('最近一次 synapse_observe 返回的 nextCursor'),
-      },
+  register('synapse_finish_interactive', {
+    title: '终结交互事务',
+    description:
+      '终结交互事务。调用方必须先用 synapse_observe 观察到程序已回到 Shell，并把最近一次 observe 的 nextCursor 作为 observedCursor；服务随后单独发送完成 Probe。过早终结可能进入 unknown，不会自动重试。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+      transactionId: z.string().min(1).max(256).describe('synapse_start_interactive 返回的事务 ID'),
+      observedCursor: z
+        .string()
+        .min(1)
+        .max(2_048)
+        .describe('最近一次 synapse_observe 返回的 nextCursor'),
     },
-    call('synapse_finish_interactive'),
-  );
+  });
 
-  server.registerTool(
-    'synapse_observe',
-    {
-      title: '观察终端输出',
-      description: '读取共享 Terminal Session 的 PTY 输出历史分页；只读且返回前会统一脱敏。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        afterCursor: z
-          .string()
-          .min(1)
-          .max(2_048)
-          .optional()
-          .describe('使用上一次响应的 nextCursor，从该游标之后读取'),
-        tail: z
-          .boolean()
-          .optional()
-          .describe('读取当前 Sharing 输出历史最近一页，不能与 afterCursor 同时使用'),
-        maxBytes: z
-          .number()
-          .int()
-          .positive()
-          .max(65_536)
-          .optional()
-          .describe('本页最大 UTF-8 字节数，服务端仍执行上限约束'),
-      },
+  register('synapse_observe', {
+    title: '观察终端输出',
+    description: '读取共享 Terminal Session 的 PTY 输出历史分页；只读且返回前会统一脱敏。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+      afterCursor: z
+        .string()
+        .min(1)
+        .max(2_048)
+        .optional()
+        .describe('使用上一次响应的 nextCursor，从该游标之后读取'),
+      tail: z
+        .boolean()
+        .optional()
+        .describe('读取当前 Sharing 输出历史最近一页，不能与 afterCursor 同时使用'),
+      maxBytes: z
+        .number()
+        .int()
+        .positive()
+        .max(65_536)
+        .optional()
+        .describe('本页最大 UTF-8 字节数，服务端仍执行上限约束'),
     },
-    call('synapse_observe'),
-  );
+  });
 
-  server.registerTool(
-    'synapse_wait',
-    {
-      title: '等待外部事务收敛',
-      description:
-        '等待结构化或交互事务完成、被中断或进入不确定态；交互事务在 finish 前只返回 running，不自动注入完成 Probe。单次默认 30 秒，最多 60 秒。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        transactionId: z.string().min(1).max(256).describe('外部事务 ID'),
-        timeoutMs: z
-          .number()
-          .int()
-          .nonnegative()
-          .max(60_000)
-          .optional()
-          .describe('本次等待时限，默认 30 秒，超时不改变事务状态'),
-      },
+  register('synapse_wait', {
+    title: '等待外部事务收敛',
+    description:
+      '等待结构化或交互事务完成、被中断或进入不确定态；交互事务在 finish 前只返回 running，不自动注入完成 Probe。单次默认 30 秒，最多 60 秒。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+      transactionId: z.string().min(1).max(256).describe('外部事务 ID'),
+      timeoutMs: z
+        .number()
+        .int()
+        .nonnegative()
+        .max(60_000)
+        .optional()
+        .describe('本次等待时限，默认 30 秒，超时不改变事务状态'),
     },
-    call('synapse_wait'),
-  );
+  });
 
-  server.registerTool(
-    'synapse_interrupt',
-    {
-      title: '中断外部事务',
-      description: '向进行中的结构化或交互事务所属 PTY 发送 Ctrl+C；不承诺远程进程组已终止。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-        transactionId: z.string().min(1).max(256).describe('要中断的事务 ID'),
-      },
+  register('synapse_interrupt', {
+    title: '中断外部事务',
+    description: '向进行中的结构化或交互事务所属 PTY 发送 Ctrl+C；不承诺远程进程组已终止。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
+      transactionId: z.string().min(1).max(256).describe('要中断的事务 ID'),
     },
-    call('synapse_interrupt'),
-  );
+  });
 
-  server.registerTool(
-    'synapse_status',
-    {
-      title: '探测会话状态',
-      description:
-        '只读探测 ready / not_ready / expired；不创建租约、不写入终端、不会触发 Probe。not_ready 时不要循环调用本工具，Shell 就绪后直接调用 synapse_execute 或 synapse_start_interactive。',
-      inputSchema: {
-        sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
-      },
+  register('synapse_status', {
+    title: '探测会话状态',
+    description:
+      '只读探测 ready / not_ready / expired；不创建租约、不写入终端、不会触发 Probe。not_ready 时不要循环调用本工具，Shell 就绪后直接调用 synapse_execute 或 synapse_start_interactive。',
+    inputSchema: {
+      sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
     },
-    call('synapse_status'),
-  );
+  });
+  // 在 SDK 请求层保留清单和 Zod 校验，将参数错误转换成稳定的领域错误码。
+  server.server.registerCapabilities({ tools: {} });
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
+  server.server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
+    const args = params.arguments ?? {};
+    const parsed = schemas.get(params.name)?.safeParse(args);
+    if (!parsed?.success) {
+      return errorResult(
+        validateToolInput(params.name, args) ?? 'POLICY_DENIED: 工具或参数无效。请检查工具清单。',
+      );
+    }
+    return runMcpTool(
+      runtime,
+      params.name,
+      parsed.data,
+      authorizedToken,
+      extra.sessionId,
+      extra.signal,
+    );
+  });
 }
 
 export function validateToolInput(
   name: string,
   input: Record<string, unknown>,
 ): string | undefined {
+  if (input.sessionId === undefined)
+    return 'SESSION_EXPIRED: 未指定 sessionId。请重新共享 Session 并使用新的共享文本。';
   const sessionIdError = validateStringField(input, 'sessionId', 256);
   if (sessionIdError !== undefined) {
     return `POLICY_DENIED: ${sessionIdError}。请使用当前 Sharing 提供的 sessionId。`;

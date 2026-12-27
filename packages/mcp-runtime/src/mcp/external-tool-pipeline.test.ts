@@ -78,6 +78,34 @@ async function createHarness(
 }
 
 describe('ExternalToolPipeline authorization matrix', () => {
+  it('settles waiters and notifies other listeners even when an execution view fails', async () => {
+    const { actor, backend, executor } = await createHarness();
+    const pipeline = new ExternalToolPipeline({ actor, executor });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events: string[] = [];
+    const fail = () => {
+      throw new Error('view closed');
+    };
+    executor.onEvent(fail);
+    pipeline.onEvent(fail);
+    pipeline.onEvent((event) => events.push(event.type));
+    const context: McpToolContext = { caller, mode: 'full' };
+    try {
+      const running = await executeCurrent(pipeline, actor, { command: 'printf ok' }, context);
+      const waiting = pipeline.wait(
+        { transactionId: transactionIdOf(running), timeoutMs: 1000 },
+        context,
+      );
+      backend.emitData(frame('n1'));
+      await expect(waiting).resolves.toMatchObject({ ok: true, result: { status: 'completed' } });
+      expect(events).toEqual(['started', 'finished']);
+      expect(log).toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+      await pipeline.clear();
+      actor.dispose();
+    }
+  });
   it('reports a running Session with an unverified environment as not_ready', async () => {
     const { actor, backend, executor } = await createHarness('PowerShell', false);
     const pipeline = new ExternalToolPipeline({ actor, executor });
@@ -671,6 +699,30 @@ describe('ExternalToolPipeline authorization matrix', () => {
     }
     expect(backend.writes).toEqual([]);
     pipeline.clear();
+    actor.dispose();
+  });
+
+  it('does not expose a private block whose header fell outside the immediate output window', async () => {
+    const { actor, backend, executor } = await createHarness();
+    const pipeline = new ExternalToolPipeline({ actor, executor });
+    const context: McpToolContext = { caller, mode: 'full' };
+    const run = await executeCurrent(pipeline, actor, { command: 'example' }, context);
+    const dashes = '-----';
+    backend.emitData(
+      [
+        'a'.repeat(40000),
+        dashes + 'BEGIN OPENSSH PRIVATE KEY' + dashes,
+        'z'.repeat(40000),
+        dashes + 'END OPENSSH PRIVATE KEY' + dashes,
+        '',
+      ].join('\n'),
+    );
+    backend.emitData(frame('n1'));
+    const result = await pipeline.wait({ transactionId: transactionIdOf(run) }, context);
+    if (!result.ok) throw new Error('expected completion');
+    expect(result.result.redacted).toBe(true);
+    expect(String(result.result.output).includes('zzzzzzzz')).toBe(false);
+    await pipeline.clear();
     actor.dispose();
   });
 

@@ -7,6 +7,7 @@ import {
   type InstallationImpact,
   type UpdateState,
 } from '../../shared/update-contracts.js';
+import { runBoundedShutdown, SHUTDOWN_TIMEOUT_MS } from '../bounded-shutdown.js';
 import { UpdateVerificationError, type UpdateAdapter } from './update-adapter.js';
 
 export interface UpdateControllerOptions {
@@ -175,13 +176,15 @@ export class UpdateController {
       await abortable(
         engine.download(abort.signal, (progress) => {
           if (!isCurrent() || abort.signal.aborted) return;
-          this.#state.phase = progress.phase;
-          this.#state.progress =
+          const percent =
             progress.phase === 'downloading' &&
             progress.percent !== null &&
             Number.isFinite(progress.percent)
-              ? Math.max(0, Math.min(100, progress.percent))
+              ? Math.floor(Math.max(0, Math.min(100, progress.percent)))
               : null;
+          if (this.#state.phase === progress.phase && this.#state.progress === percent) return;
+          this.#state.phase = progress.phase;
+          this.#state.progress = percent;
           this.#publish();
         }),
         abort.signal,
@@ -290,7 +293,11 @@ export class UpdateController {
       }
       // The shutdown callback closes ingress synchronously before its first await.
       sessionsStopped = true;
-      await this.#options.shutdownForInstall();
+      const report = await runBoundedShutdown(
+        [{ name: 'sessions', run: this.#options.shutdownForInstall }],
+        SHUTDOWN_TIMEOUT_MS,
+      );
+      if (!report.completed || report.failures.length) throw new Error('Session 清理未完成');
       if (this.#disposed) throw new Error('应用正在退出');
       await this.#options.adapter!.install();
     } catch (error) {

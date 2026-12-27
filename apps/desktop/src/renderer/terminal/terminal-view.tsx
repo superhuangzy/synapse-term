@@ -10,6 +10,7 @@ import type {
   ThemeState,
 } from '../../shared/contracts.js';
 import { DEFAULT_TERMINAL_APPEARANCE } from '../../shared/contracts.js';
+import { isInteractiveSession } from '../session-selection.js';
 import { buildXtermTheme } from '../theme/theme-palette.js';
 import { shouldHandleTerminalKey } from '../workspace/shortcuts.js';
 import { prototypeTerminalMetrics, TERMINAL_FONT_STACKS } from './prototype-terminal.js';
@@ -99,6 +100,7 @@ export function TerminalView({
   appearance = DEFAULT_TERMINAL_APPEARANCE,
   fitSignal = 0,
   initialEvents = [],
+  onWriteError,
   onSearchResults,
   searchQuery = '',
   session,
@@ -111,6 +113,7 @@ export function TerminalView({
   fitSignal?: number;
   focusSignal?: number;
   initialEvents?: readonly TerminalOutputEvent[];
+  onWriteError?: (error: unknown) => void;
   onSearchResults?: (results: TerminalSearchResults) => void;
   searchCommand?: TerminalSearchCommand | undefined;
   searchQuery?: string;
@@ -121,9 +124,14 @@ export function TerminalView({
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
   const scheduleFitRef = useRef<() => void>(() => undefined);
   const measuringFont = useRef(false);
   const activeRef = useRef(active);
+  const writable = useRef(isInteractiveSession(session));
+  writable.current = isInteractiveSession(session);
+  const writeErrorRef = useRef(onWriteError);
+  writeErrorRef.current = onWriteError;
   activeRef.current = active;
   const themeStateRef = useRef(themeState);
   themeStateRef.current = themeState;
@@ -194,10 +202,16 @@ export function TerminalView({
           if (event.sessionId === session.id) entry.write(event);
         });
     const input = terminal.onData((data) => {
-      void api.terminal.write(session.id, data);
+      if (!writable.current) return;
+      void api.terminal.write(session.id, data).catch((error: unknown) => {
+        if (!disposed && writable.current) writeErrorRef.current?.(error);
+      });
     });
     const resize = terminal.onResize(({ cols, rows }) => {
-      void api.terminal.resize(session.id, cols, rows);
+      if (!writable.current) return;
+      void api.terminal.resize(session.id, cols, rows).catch((error: unknown) => {
+        if (!disposed && writable.current) console.error('[terminal] 调整终端尺寸失败', error);
+      });
     });
     const searchResults = search.onDidChangeResults((event) => {
       if (!activeRef.current) return;
@@ -292,6 +306,7 @@ export function TerminalView({
       terminal,
       step(direction) {
         if (!searchQuery) return;
+        window.clearTimeout(searchTimer.current);
         const options = { decorations: SEARCH_DECORATIONS };
         if (direction === 'prev') search.findPrevious(searchQuery, options);
         else search.findNext(searchQuery, options);
@@ -318,8 +333,13 @@ export function TerminalView({
       return;
     }
     terminal.clearSelection();
-    search.findNext(searchQuery, { incremental: true, decorations: SEARCH_DECORATIONS });
+    const find = () =>
+      search.findNext(searchQuery, { incremental: true, decorations: SEARCH_DECORATIONS });
+    // 长历史的全量高亮只在输入停顿后执行，显式翻页仍立即响应。
+    if (terminal.buffer.active.length > 1000) searchTimer.current = window.setTimeout(find, 100);
+    else find();
     return () => {
+      window.clearTimeout(searchTimer.current);
       search.clearDecorations();
       terminal.clearSelection();
     };

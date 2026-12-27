@@ -84,6 +84,45 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it.each([
+  ['t', false, '新建终端会话'],
+  ['o', true, '全部会话'],
+  ['p', true, '命令面板'],
+] as const)('在 %s 弹层内循环 Tab 焦点', async (key, shiftKey, label) => {
+  await press(window, key, { ctrlKey: true, shiftKey });
+  const dialog = element('[role="dialog"][aria-label="' + label + '"]');
+  const first = element('[role="dialog"] input');
+  expect(document.activeElement).toBe(first);
+  for (const backwards of [true, false]) {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: backwards,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      document.activeElement?.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  }
+  expect(document.activeElement).toBe(first);
+});
+
+it('关闭非活动标签后归还终端焦点，运行错误获取并释放焦点', async () => {
+  await chooseFromMenu(1, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+  vi.spyOn(api.sessions, 'close').mockRejectedValue(new Error('关闭超时'));
+  await chooseFromMenu(1, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const dialog = element('[aria-label="运行错误"]');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(dialog.isConnected).toBe(false);
+  expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+});
+
 it('重命名时输入法确认与取消不提交或退出，合成后提交只重命名一次', async () => {
   const rename = vi.spyOn(api.sessions, 'rename');
   await press(element('[role="tab"]'), 'F2');
@@ -223,6 +262,29 @@ it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再�
   expect(dialog.isConnected).toBe(false);
   expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
   expect(decide).not.toHaveBeenCalled();
+});
+
+it('审批提交中不重复裁决，失败后保留卡片并允许重试', async () => {
+  let reject!: (error: Error) => void;
+  const pending = new Promise<void>((_, fail) => {
+    reject = fail;
+  });
+  const decide = vi.spyOn(api.mcp, 'decideApproval').mockReturnValueOnce(pending);
+  await act(async () => {
+    window.__synapseMockMcpApproval?.('example');
+  });
+  const deny = element('[data-decision="denied"]');
+  await act(async () => {
+    deny.click();
+    deny.click();
+  });
+  expect(decide).toHaveBeenCalledOnce();
+  expect(deny.matches(':disabled')).toBe(true);
+  await act(async () => reject(new Error('服务不可用')));
+  expect(element('.approval-card [role="alert"]').textContent).toContain('服务不可用');
+  await act(async () => deny.click());
+  expect(decide).toHaveBeenCalledTimes(2);
+  expect(deny.isConnected).toBe(false);
 });
 
 it('单独审批超时仅在卡片仍占用焦点时归还原焦点', async () => {

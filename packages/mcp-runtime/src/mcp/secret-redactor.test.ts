@@ -10,6 +10,41 @@ const FAKE_PEM = [BEGIN_OPENSSH_KEY, FAKE_KEY_BODY, END_OPENSSH_KEY].join('\n');
 const FAKE_UNTERMINATED_PEM = [BEGIN_OPENSSH_KEY, FAKE_KEY_BODY].join('\n');
 
 describe('SecretRedactor', () => {
+  it('keeps the same mask at every split point in a credential or its label', () => {
+    const redactor = new SecretRedactor();
+    for (const example of [
+      FAKE_PEM,
+      'password=example',
+      'Bearer example12345',
+      'Authorization: Basic ZmFrZQ==',
+      'tool -p example',
+      'tool --password example',
+      'sk-' + 'a'.repeat(16),
+      'xoxb-' + 'b'.repeat(16),
+      'ghp_' + 'c'.repeat(24),
+      'GITHUB_TOKEN=example',
+      '{"api_key":"sample value"}',
+    ]) {
+      const expected = redactor.redact(example + '\n');
+      expect(expected.redacted).toBe(true);
+      for (let i = 1; i < example.length; i++) {
+        const stream = redactor.createStream();
+        const output =
+          stream.push(example.slice(0, i)).text +
+          stream.push(example.slice(i) + '\n').text +
+          stream.flush().text;
+        expect(output, 'split at ' + i).toBe(expected.text);
+      }
+    }
+  });
+
+  it('masks the continuation of an oversized block until its terminator', () => {
+    const stream = new SecretRedactor().createStream();
+    stream.push(BEGIN_OPENSSH_KEY + '\n' + 'x'.repeat(20_000));
+    const result = stream.push(FAKE_KEY_BODY + '\n' + END_OPENSSH_KEY + '\nafter\n');
+    expect(result.text).toBe('\nafter\n');
+  });
+
   it('masks common credential formats', () => {
     const value = [
       'aws AKIAIOSFODNN7EXAMPLE',
