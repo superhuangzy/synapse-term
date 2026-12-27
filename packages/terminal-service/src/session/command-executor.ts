@@ -11,7 +11,8 @@ import type {
   TransactionOutputRange,
 } from '@synapse-term/domain';
 
-import { ExternalTransactionLedger } from './external-transaction-ledger.js';
+import { ExternalTransactionLedger, rememberCompleted } from './external-transaction-ledger.js';
+import { notifySessionListeners } from './notify-session-listeners.js';
 
 import {
   resolveShellDriver,
@@ -451,8 +452,9 @@ export class CommandExecutor {
         );
       }
     }
-    this.#listeners.clear();
-    this.#disposePromise = active?.settledPromise ?? Promise.resolve();
+    this.#disposePromise = (active?.settledPromise ?? Promise.resolve()).finally(() =>
+      this.#listeners.clear(),
+    );
     return this.#disposePromise;
   }
 
@@ -631,7 +633,7 @@ export class CommandExecutor {
     this.#active = undefined;
     this.#ledger.close(finished.id);
     const result = this.#snapshotResult(run, finished);
-    this.#history.set(finished.id, result);
+    rememberCompleted(this.#history, this.#owners, finished.id, result);
     this.#emit({ type: 'finished', transaction: structuredClone(finished) });
     this.#resolveInitial(run, result);
     for (const waiter of run.waiters) {
@@ -708,7 +710,7 @@ export class CommandExecutor {
   }
 
   #emit(event: CommandExecutorEvent): void {
-    for (const listener of this.#listeners) listener(event);
+    notifySessionListeners(this.#listeners, event);
   }
 }
 

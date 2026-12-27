@@ -63,6 +63,8 @@
 
 该工具适合不需要持续 stdin 的命令。服务会先验证当前 PTY environment、风险和审批，再写入 command，并独立发送完成 Probe。返回包含 `transaction`、`status`、有限即时 `output`、`outputRange`、`nextCursor`、`executionContextId`、`completion`、`retryable` 和 `safeToResubmit` 等字段。
 
+即时输出被截断时，服务保留经过脱敏的开头，用标记代替缺少连续上下文的尾段。需要更多输出时，从事务的起始游标调用 `synapse_observe` 分页读取。历史已经滚出保留窗口时，以 `historyTruncated` 和 `earliestCursor` 为准。
+
 明确会读取 stdin 的命令必须使用 `synapse_start_interactive`。若上下文在 Probe 或审批等待期间变化，command 在写入前失效。
 
 命令写入已发起但 PTY 后端抛错或无法确认交付时返回 `EXECUTION_WRITE_UNKNOWN`，不返回可操作的事务 ID；当前 PTY environment 与 `executionContextId` 立即失效，command 可能已经部分写入或执行，不得自动重试。写入发起之前的失败仍是写入前失败，使用 `EXECUTION_CONTEXT_REQUIRED`、`EXECUTION_CONTEXT_STALE`、`SESSION_NOT_READY` 或 `SESSION_EXPIRED`。
@@ -95,6 +97,8 @@
 
 服务只返回发送元数据、有限输出、游标和必要的上下文信息，不回显 `text` 原文。`inputRequestId` 用于同一逻辑输入的网络重试去重；payload、模式或授权 ID 不一致时不能复用该 ID。收到 `INPUT_WRITE_UNKNOWN` 时，也不能通过换一个新 ID 自动重放。自由输入成功后会轮换 `executionContextId`，下一次输入前要重新 observe。
 
+每条连接在每个共享 Session 中最多登记 4096 个不同的 `inputRequestId`。达到上限后，已登记的请求仍可按原参数查询，新请求在写入前返回 `POLICY_DENIED`。请先结束活动事务，再重新连接并观察 Session。不要跨连接重试交付结果不确定的输入。
+
 ## `synapse_finish_interactive`
 
 输入：`sessionId`、`transactionId`、最近一次 `synapse_observe` 返回的 `observedCursor`（即 `nextCursor`）。
@@ -106,6 +110,8 @@
 输入：`sessionId`、`transactionId`，可选 `timeoutMs`（`0` 到 `60000` 毫秒，默认 30 秒）。
 
 单次等待超时会返回当前快照和 `waitTimedOut: true`。外部事务仍可继续等待、观察或中断。等待交互事务时不会自动发送完成探针。
+
+同一 Sharing 内，结构化和交互执行器各保留最近 64 份终态快照，按完成顺序淘汰。旧句柄失效时返回 `TRANSACTION_NOT_FOUND`，活动事务和输入去重记录不受影响。请及时取回结果，不要因为句柄失效就重新执行命令。
 
 ## 取消请求与断开连接
 

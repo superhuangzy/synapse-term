@@ -4,6 +4,20 @@ import type {
   ExternalTransactionStatus,
 } from '@synapse-term/domain';
 
+/** 每个执行器仅保留最近 64 份终态快照，活动事务和输入去重不受影响。 */
+export function rememberCompleted<T>(
+  history: Map<string, T>,
+  owners: Map<string, string>,
+  id: string,
+  result: T,
+): void {
+  history.set(id, result);
+  if (history.size <= 64) return;
+  const oldest = history.keys().next().value!;
+  history.delete(oldest);
+  owners.delete(oldest);
+}
+
 /**
  * 一次活动外部事务的身份。
  *

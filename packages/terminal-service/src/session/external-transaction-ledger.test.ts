@@ -4,6 +4,7 @@ import type { ExternalCaller } from '@synapse-term/domain';
 
 import {
   ExternalTransactionLedger,
+  rememberCompleted,
   type ExternalTransactionEntry,
 } from './external-transaction-ledger.js';
 
@@ -20,6 +21,19 @@ function entry(overrides: Partial<ExternalTransactionEntry> = {}): ExternalTrans
 }
 
 describe('ExternalTransactionLedger', () => {
+  it('expires the oldest completed snapshot and its owner together', () => {
+    const history = new Map<string, number>();
+    const owners = new Map<string, string>();
+    for (let i = 0; i < 65; i++) {
+      owners.set(String(i), caller.id);
+      rememberCompleted(history, owners, String(i), i);
+    }
+    expect(history.size).toBe(64);
+    expect(history.has('0')).toBe(false);
+    expect(owners.has('0')).toBe(false);
+    expect(owners.get('64')).toBe(caller.id);
+    expect(history.get('64')).toBe(64);
+  });
   it('reports the active entry after opening one', () => {
     const ledger = new ExternalTransactionLedger();
     const opened = entry();

@@ -24,6 +24,17 @@ function record(overrides: Partial<InputRequestRecord> = {}): InputRequestRecord
 }
 
 describe('InputRequestLedger', () => {
+  it('bounds new entries per caller without evicting replay records', () => {
+    const ledger = new InputRequestLedger();
+    const original = record();
+    for (let i = 0; i < 4096; i++) ledger.register(caller, String(i), original);
+    expect(ledger.register(caller, 'overflow', record())).toBe(false);
+    expect(ledger.locate(caller, '0')).toBe(original);
+    expect(ledger.locate(caller, 'overflow')).toBeUndefined();
+    expect(ledger.register(otherId, 'overflow', record())).toBe(true);
+    ledger.clearCaller(caller);
+    expect(ledger.register(caller, 'overflow', record())).toBe(true);
+  });
   it('locates a registered request by caller and request id', () => {
     const ledger = new InputRequestLedger();
     const registered = record();

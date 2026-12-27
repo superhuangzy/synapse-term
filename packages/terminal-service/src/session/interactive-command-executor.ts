@@ -32,7 +32,8 @@ import {
   type ShellDriver,
 } from '../shell/shell-driver.js';
 import type { ExternalLeaseHandle } from './external-lease.js';
-import { ExternalTransactionLedger } from './external-transaction-ledger.js';
+import { ExternalTransactionLedger, rememberCompleted } from './external-transaction-ledger.js';
+import { notifySessionListeners } from './notify-session-listeners.js';
 import {
   InputRequestLedger,
   matchesInputRequestFingerprint,
@@ -759,7 +760,13 @@ export class InteractiveCommandExecutor {
       payloadHash,
       promise: deferred.promise,
     };
-    this.#inputLedger.register(caller, request.inputRequestId, record);
+    if (!this.#inputLedger.register(caller, request.inputRequestId, record)) {
+      throw new InteractiveCommandExecutorError(
+        'POLICY_DENIED',
+        '当前连接在该 Session 的输入记录已达上限。',
+        '请先结束活动事务，然后重新连接并观察 Session。',
+      );
+    }
     void record.promise.catch(() => undefined);
 
     const write = await this.#actor.writeExternal({
@@ -887,9 +894,6 @@ export class InteractiveCommandExecutor {
     if (event.type === 'pty_output') {
       if (run.sent) {
         run.buffer.append(event.sequence, event.historyData ?? event.data);
-        if (run.lastInputCursor !== undefined) {
-          run.lastInputCursor = this.#readOutputCursor(run.lastInputCursor);
-        }
       }
       return;
     }
@@ -982,7 +986,7 @@ export class InteractiveCommandExecutor {
     this.#active = undefined;
     this.#ledger.close(run.transaction.id);
     const result = this.#snapshotResult(run);
-    this.#history.set(run.transaction.id, result);
+    rememberCompleted(this.#history, this.#owners, run.transaction.id, result);
     this.#emit({ type: 'finished', transaction: structuredClone(run.transaction) });
     if (!run.initialResolved) run.initialResolved = true;
     run.finishResolve?.(result);
@@ -1033,7 +1037,18 @@ export class InteractiveCommandExecutor {
   }
 
   /** 连接关闭时丢弃该调用方的事务句柄与历史快照，避免后续连接复用。 */
-  clearCaller(callerId: string): void {
+  async clearCaller(callerId: string): Promise<void> {
+    await this.#enqueue(async () => {
+      const run = this.#active;
+      if (run?.caller?.id === callerId && run.phase === 'finishing') {
+        await this.#settle(
+          run,
+          run.completionExitCode === undefined
+            ? { status: 'unknown', reason: 'caller disconnected during finalization' }
+            : { status: 'completed', exitCode: run.completionExitCode },
+        );
+      }
+    });
     for (const [transactionId, owner] of [...this.#owners]) {
       if (owner !== callerId) continue;
       this.#owners.delete(transactionId);
@@ -1148,7 +1163,7 @@ export class InteractiveCommandExecutor {
   }
 
   #emit(event: InteractiveCommandExecutorEvent): void {
-    for (const listener of this.#listeners) listener(event);
+    notifySessionListeners(this.#listeners, event);
   }
 }
 
