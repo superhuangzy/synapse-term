@@ -48,6 +48,35 @@ test('全部会话：末项滚入视野，Enter 选择、Esc 归焦，操作不�
   expect(await writes.jsonValue()).toEqual([]);
 });
 
+test('从候选或活动标签长按 Enter 只归焦终端，重新按下才输入', async ({ page }) => {
+  await page.goto('/?sessions=2');
+  const terminal = page.locator('[data-focused="true"] .xterm-helper-textarea');
+  await expect(terminal).toBeFocused();
+  const writes = await observeTerminalWrites(page);
+  await page.keyboard.press('Control+Shift+O');
+  const search = page.getByRole('combobox', { name: '搜索会话' });
+  await search.press('ArrowDown');
+  await page.keyboard.down('Enter');
+  await expect(page.locator('[data-session-id="session-2"] .xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await writes.jsonValue()).toEqual([]);
+
+  await page.keyboard.press('Control+Shift+O');
+  await search.press('Escape');
+  await expect(page.getByRole('tab', { selected: true })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await expect(terminal).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await writes.jsonValue()).toEqual([]);
+
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await writes.jsonValue()).toEqual(['\r', '\r']);
+});
+
 test('全部会话：辨认同名目标，取消关闭后按 ID 切换', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 640 });
   await page.goto('/?sessions=2');

@@ -188,6 +188,30 @@ describe('工作区与终端按键分派', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('长按 Escape 只取消最上层，终端自身的连续 Escape 仍可重复', async () => {
+    const { write, session } = await mount('win32', 2);
+    await press('f', { ctrlKey: true });
+    const search = element('[role="search"] input');
+    await press('O', { ctrlKey: true, shiftKey: true }, search);
+    await press('Escape', {}, element('[aria-label="搜索会话"]'));
+    const tab = element('[role="tab"][aria-selected="true"]');
+    await press('Escape', { repeat: true }, tab);
+    expect(document.querySelector('[role="search"] input')).toBe(search);
+    expect(document.activeElement).toBe(tab);
+
+    await press('Escape', {}, tab);
+    expect(document.querySelector('[role="search"]')).toBeNull();
+    await press('Escape', { repeat: true });
+    expect(write).not.toHaveBeenCalled();
+
+    await press('Escape');
+    await press('Escape', { repeat: true });
+    expect(write.mock.calls).toEqual([
+      [session.id, '\x1b'],
+      [session.id, '\x1b'],
+    ]);
+  });
+
   it('搜索打开后重新聚焦终端，第一次 Escape 只关搜索，第二次才发送 ESC', async () => {
     const { write, session } = await mount('win32');
     await press('f', { ctrlKey: true });

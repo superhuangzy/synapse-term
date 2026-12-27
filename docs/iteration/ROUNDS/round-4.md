@@ -29,3 +29,12 @@ P3 `3685490` 与 `round-4-p3` 已核对。
 ## P4 开发
 
 结果 NO-CHANGE。核对本轮对 `round-3-done` 的差异，应用、依赖、工具、规格均相同。无本轮待执行任务。[终端指南](../../guides/terminal-workspace.md)与快捷键参考符合实测。引用[上一轮最终工程结果](round-3.md)，本轮格式、文档链接和差异检查退出 0。 Codex 验收通过。
+
+P4 `5958c56` 与 `round-4-p4` 已核对。
+
+## P5 修复
+
+05:59–06:17 · 结果 DONE。Nash 与 Codex 分别复现和复核 [FIX-007、FIX-008](../P5-4.md)。两个 P1，均来自界面接收的按键在焦点变化后继续重复。旧版单测丢失查询、E2E 多出 1 个 CR；修补后均转绿，误报 0。单次和直接在终端按住的输入正常。[测试指南](../../development/testing.md)补回归矩阵，沿用现有按键契约与受限 API。无新术语或 ADR。
+
+- `pnpm verify` 退出 0，810 通过、5 条件跳过。`pnpm test:e2e` 退出 0，69 通过、3 条件跳过。另用隔离 Electron 的两个 Node PTY 逐字节验证。`pnpm test:coverage`、`pnpm build`、`openspec validate --specs --strict --no-interactive`、差异检查退出 0。既有大包、Canvas 和 AttachConsole 提示同基线。
+- 两次修补各一次成功，另有补丁上下文顺序错误与真实 PTY 探针误以为直接建第二个 Session 会激活。调整补丁顺序、改为主动点击标签后分别通过。包含 P1 探针共计 5/15，预期红灯不计。 Codex 验收通过。

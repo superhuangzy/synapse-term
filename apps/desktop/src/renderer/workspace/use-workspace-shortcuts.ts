@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
@@ -89,13 +89,26 @@ export function useWorkspaceShortcuts({
   zoomIn: () => void;
   zoomOut: () => void;
 }): void {
+  const heldByUi = useRef({ Escape: false, Enter: false });
   useEffect(() => {
+    const overlayOpen =
+      hasBlockingModal || isCommandPaletteOpen || isSessionMenuOpen || isAllSessionsOpen;
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || isImeKey(event) || hasBlockingModal) return;
+      if (event.defaultPrevented || isImeKey(event)) return;
+      const escape = event.key === 'Escape';
+      if (event.key === 'Escape' || event.key === 'Enter') {
+        // 弹层关闭或标签激活会转移焦点，按住同一个键时不能把重复事件交给新目标。
+        if (event.repeat && heldByUi.current[event.key]) return consume(event);
+        heldByUi.current[event.key] =
+          overlayOpen ||
+          (escape
+            ? view === 'workspace' && isSearchOpen
+            : event.target instanceof HTMLElement && event.target.getAttribute('role') === 'tab');
+      }
+      if (hasBlockingModal) return;
       const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       const key = event.key.toLowerCase();
       const primary = mod && !event.altKey && !event.shiftKey;
-      const escape = event.key === 'Escape';
       const shifted = mod && event.shiftKey && !event.altKey;
       const paletteKey = shifted && key === 'p';
       const allSessionsKey = shifted && key === 'o';

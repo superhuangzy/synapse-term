@@ -13,3 +13,5 @@
 实现 `521c285`，补正 `85465e5`。[设置测试](../../apps/desktop/src/renderer/settings/settings-feedback.test.tsx) · [浏览器验证](../../apps/desktop/e2e/mcp-access.spec.ts)
 
 第 3 轮补正 [FIX-006](P5-3.md)。共享后改名，再进入设置可按当前名称撤销；同名时按 ID 后缀区分。
+
+第 4 轮补正 [FIX-007、FIX-008](P5-4.md)。在「全部会话」按住 Escape 取消或按住 Enter 选择时，后续重复事件不会传给终端。
