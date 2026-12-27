@@ -5,3 +5,9 @@
 用户体验与可访问性。按 `Ctrl/Cmd+Shift+O`，输入名称、类型、状态、完整 ID 或至少 4 位的 ID 片段。通过同名项的后缀核对目标，按 Enter 切换。[工作区指南](../guides/terminal-workspace.md) · [需求](BACKLOG.md) · [第 1 轮](ROUNDS/round-1.md)
 
 实现 `e6ee989`，补正 `3f01e95`。[组件测试](../../apps/desktop/src/renderer/sessions/all-sessions-popover.test.tsx) · [浏览器验证](../../apps/desktop/e2e/session-quick-switch.spec.ts)
+
+## REQ-002 · 键盘辨认同名共享目标
+
+可访问性。在设置 → MCP 服务 → 已共享 Session 中，按 Tab 通过按钮的会话名和 ID 后缀核对同名目标，按 Enter 逐项撤销。等待中防连点，失败后可重试。[首次共享](../getting-started/share-a-session.md) · [需求](BACKLOG.md) · [第 2 轮](ROUNDS/round-2.md)
+
+实现 `521c285`，补正 `85465e5`。[设置测试](../../apps/desktop/src/renderer/settings/settings-feedback.test.tsx) · [浏览器验证](../../apps/desktop/e2e/mcp-access.spec.ts)
