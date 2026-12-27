@@ -26,6 +26,29 @@ test('renders the terminal-only Synapse Term workspace', async ({ page }) => {
   );
 });
 
+test('keeps keyboard focus inside workspace dialogs through a full Tab cycle', async ({ page }) => {
+  await page.goto('/?sessions=2');
+  const terminal = page.locator('.xterm-helper-textarea');
+  await expect(terminal).toHaveCount(1);
+  for (const [shortcut, name] of [
+    ['Control+Shift+p', '命令面板'],
+    ['Control+Shift+o', '全部会话'],
+    ['Control+t', '新建终端会话'],
+  ] as const) {
+    await terminal.focus();
+    await page.keyboard.press(shortcut);
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog.locator('input')).toBeFocused();
+    for (const key of ['Shift+Tab', ...Array<string>(10).fill('Tab')]) {
+      await page.keyboard.press(key);
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(terminal).toBeFocused();
+});
+
 test('opens the categorized settings workspace with menu navigation', async ({ page }) => {
   await page.goto('/?sessions=1');
   await page.getByRole('button', { name: '设置', exact: true }).click();

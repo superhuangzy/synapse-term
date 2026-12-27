@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 
 import type { McpApprovalDecision, McpApprovalRequest } from '../../shared/contracts.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
-import { riskReasonZh } from '../i18n/zh-cn.js';
+import { errorMessageZh, riskReasonZh } from '../i18n/zh-cn.js';
 
 const RISK_LABELS = {
   read_only: '只读',
@@ -29,7 +29,7 @@ export function ApprovalCard({
 }: {
   request: McpApprovalRequest;
   sessionTitle?: string | undefined;
-  onDecide: (decision: McpApprovalDecision) => void;
+  onDecide: (decision: McpApprovalDecision) => void | Promise<void>;
 }): JSX.Element {
   const cardRef = useRef<HTMLElement>(null);
   const commandRef = useRef<HTMLPreElement>(null);
@@ -37,6 +37,24 @@ export function ApprovalCard({
     remainingSecondsOf(request.expiresAt),
   );
   const [commandOverflow, setCommandOverflow] = useState(false);
+  const submitting = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  async function decide(decision: McpApprovalDecision) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
+    setError(undefined);
+    cardRef.current?.focus({ preventScroll: true });
+    try {
+      await onDecide(decision);
+    } catch (caught) {
+      setError(errorMessageZh(caught));
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
+  }
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -205,18 +223,21 @@ export function ApprovalCard({
             </p>
           </section>
         </div>
-        <div className="approval-actions">
+        {error && <p role="alert">审批提交失败：{error}</p>}
+        <div className="approval-actions" aria-busy={pending}>
           <button
             className="primary"
             data-decision="allow_once"
-            onClick={() => onDecide('allow_once')}
+            disabled={pending}
+            onClick={() => void decide('allow_once')}
             type="button"
           >
             允许一次
           </button>
           <button
             data-decision="allow_session"
-            onClick={() => onDecide('allow_session')}
+            disabled={pending}
+            onClick={() => void decide('allow_session')}
             type="button"
           >
             本会话内放行该命令
@@ -224,7 +245,8 @@ export function ApprovalCard({
           <button
             className="danger"
             data-decision="denied"
-            onClick={() => onDecide('denied')}
+            disabled={pending}
+            onClick={() => void decide('denied')}
             type="button"
           >
             拒绝

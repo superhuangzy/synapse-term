@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 
 import type { SessionEnvironment, SessionSummary } from '../../preload/preload-api.js';
+import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { errorMessageZh } from '../i18n/zh-cn.js';
 import { getDefaultSessionAlias, resolveSessionAlias } from '../session-alias.js';
 import { isImeKey } from '../workspace/ime.js';
@@ -45,7 +46,7 @@ export function NewSessionModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (composing.current || isImeKey(event)) return;
+      if (event.defaultPrevented || composing.current || isImeKey(event)) return;
       if (event.key === 'Escape' && !creating) {
         event.preventDefault();
         onClose();
@@ -77,6 +78,7 @@ export function NewSessionModal({
     >
       <form
         aria-label="新建终端会话"
+        onKeyDown={cycleDialogFocus}
         aria-modal="true"
         className="bg-popover border border-border w-full max-w-md rounded-xl shadow-2xl flex flex-col animate-in zoom-in-95 duration-200"
         onSubmit={(event) => {

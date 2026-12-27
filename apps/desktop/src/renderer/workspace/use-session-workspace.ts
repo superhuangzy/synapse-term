@@ -597,8 +597,9 @@ export function useSessionWorkspace(
       setSessions((current) => current.filter((session) => !closedSet.has(session.id)));
       pruneSharedSessions(closedIds);
       setActiveSessionId((current) => (closedSet.has(current) ? '' : current));
+      requestTerminalFocus();
     },
-    [outputHistoryRef, pruneSharedSessions],
+    [outputHistoryRef, pruneSharedSessions, requestTerminalFocus],
   );
 
   const reportCloseFailures = useCallback(
