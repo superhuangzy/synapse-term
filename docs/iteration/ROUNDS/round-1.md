@@ -19,3 +19,12 @@
 - Renderer 非测试、非声明 TS/TSX 共 57 文件。ESLint complexity 最大 83（use-workspace-shortcuts），全部会话文件最大 10。去空行与首尾空白，每 6 个连续相同行跨文件或文件内的重复块覆盖 315/8890 行，按行去重计 3.54%。项目未设复杂度和重复率阈值。
 
 03:00 · P1 结果 DONE。Codex 验收通过，外部来源可查且本地障碍可复现。自愈 0/15。下一步核对已生效和在途变更。
+
+P1 提交 `1d60f51`，已核对 `round-1-p1` 指向。
+
+## P2 收集
+
+- 03:03 总控复核 `openspec context --json`、`list --json`、`list --specs --json` 和归档清单，均退出 0。17 项能力中，desktop-terminal 已承诺提交前仅浏览、按 ID 选择和终态项可查看。interaction-feedback 约束窄宽和关闭确认，split-pane-layout 决定选择后聚焦或换绑。现有[工作区改进](../../../openspec/changes/archive/2026-12-15-improve-terminal-workspace-reliability/design.md)已交付基础键盘操作。
+- [应用更新](../../../openspec/changes/add-github-app-updates/tasks.md)余两项外部验收，[文件传输与状态](../../../openspec/changes/add-terminal-file-transfer-and-status/proposal.md)尚未实施，二者均与本次查找行为无重叠。`gh issue list --state open` 为空。
+- [弹层](../../../apps/desktop/src/renderer/sessions/all-sessions-popover.tsx)的过滤与候选更新共用同一函数，选择与关闭交给 [workspace-overlays](../../../apps/desktop/src/renderer/workspace/workspace-overlays.tsx) 按 ID 处理。把同名辨认、ID 查找和可读状态筛选合为 [REQ-001](../BACKLOG.md)。现有选项旁的状态与输入法测试复用。旧工单中的整套页面改版超出本次障碍，后续按具体路径复核。
+- [TD-001](../TECH_DEBT.md) 仅跟踪键盘路由复杂度，待 P6 审查。轮前无门禁失败。结果 DONE，Codex 验收通过，新增候选 1 项，未新增缺陷。
