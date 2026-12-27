@@ -59,3 +59,11 @@ P5 `53c31a4` 与 `round-5-p5` 已核对。
 - `pnpm test:e2e` 70/3、`pnpm build`、`git diff --check` 均退出 0。首轮并行 `pnpm verify` 退出 1，真实 PowerShell 的 Write-Output 在原 10 秒等待后状态仍为 running，811 通过。单跑原用例 3.17 秒通过，随后串行全面复验。`pnpm verify` 退出 0，812 通过、5 条件跳过，格式、链接、Lint 和类型通过。测试源码、超时与断言均沿用原值。自愈 +3，含两次本地对照脚本语法调整及一次 PowerShell 复验，共 9/15。Codex 本项验收通过。
 
 - 额外执行 `openspec validate --all --strict --json` 退出 1。17 项主规格和 REQ-003 均通过。在途的文件传输草案遗漏第 2 轮拆出的 6 个场景，状态正文 732 字符。更新草案原有的 DesktopApi 正文 528 字符。已向用户说明。仅整理这两份增量的结构，按原提案核对，并保留各自的实施条件。
+
+07:05 · `e310e98` 与 `round-5-p6-1` 一致。
+
+### 2. 在途文件传输增量的场景完整性
+
+07:06 · [TD-002](../TECH_DEBT.md) 的 [MCP 增量](../../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)必须能保留第 2 轮整理的主规格场景。比较两版所有要求、场景名、原增量每条 WHEN/THEN 和正文分句。旧版漏了 4 个脱敏、2 个就绪场景。按任务 4.4 恢复主规格的跨页脱敏范围，移出已在草案内规定的本地状态、恢复及失同步指引。保留草案要求的先观察后执行。主规格与运行入口的当前指引、[连接指南](../../guides/connect-external-client.md)在是否先观察上有差异，已告知用户，第 6 轮核实。
+
+- 草案 17 → 23 个场景，状态正文 732 → 472 字符，缺失、重名、原场景或分句丢失各 0。`openspec validate add-terminal-file-transfer-and-status --type change --strict --no-interactive --json` valid=true，`instructions apply` 原 49 项仍待实施。差异、主规格与工程代码一致性检查退出 0。沿用 P6.1 工程结果，回滚点 `e310e98`。Codex 本项验收通过。

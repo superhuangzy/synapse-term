@@ -15,3 +15,7 @@
 [键盘抢占顺序](../../openspec/specs/desktop-terminal/spec.md)由原 hook 统一处理。覆盖层和可编辑控件优先，剩余按键交给工作区分派。保留 macOS 的 Ctrl+Tab、非 macOS 的 Ctrl+D、输入法和分屏预设。方向键查表，简单命令共用消费入口。最大单函数复杂度 83 → 40，工作区内层 24。原实现和现实现对照 290304 种输入，5096 次消费结果一致。[回归用例](../../apps/desktop/src/renderer/workspace/workspace-keyboard.test.tsx) · [验收与回滚](ROUNDS/round-3.md)
 
 第 4 轮 [FIX-007、FIX-008](P5-4.md) 源于跨焦点的自动重复。原 hook 统一阻止重复 ESC 和 CR 进入终端。该处理函数复杂度 40 → 48，仍低于最初的 83。若后续出现其他同源按键再评估分派边界。
+
+## TD-002 · 跨增量复验
+
+第 5 轮全库严格验证定位到两份在途增量。[文件传输](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)按原有约定恢复第 2 轮拆出的六项场景和完整脱敏范围，保留协议失同步与重新获取执行上下文的草案要求。复验可见[过程记录](ROUNDS/round-5.md)。`not_ready` 的现行恢复步骤需在第 6 轮核实。

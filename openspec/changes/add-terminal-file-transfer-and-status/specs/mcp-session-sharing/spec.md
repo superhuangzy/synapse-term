@@ -33,6 +33,8 @@
 
 对外 PTY 输出历史 MUST 在分页之前完成协议帧隔离、自动 Probe 隔离和输出脱敏。外部客户端 MUST 只收到清理后的文本，不得收到原始 PTY 字节流、OSC 777 控制帧、自动 Probe 原文、未回显的原始按键或 ANSI 屏幕快照。
 
+脱敏 MUST 至少覆盖 PEM 私钥块、`Authorization`/`Proxy-Authorization: Basic`、`sk-`/`sk-ant-`/`xoxb-`/`xoxp-`/`ghp_`/`github_pat_` 令牌、`-p`/`--password` 参数，以及既有 AWS/Bearer/JWT/`key=value` 规则。同一凭据跨输出块或分页边界时 MUST 保持同一脱敏结果，不得因分页或流式切分泄露片段。具体形式见场景。
+
 文件协议、载荷和内部快照 MUST 在脱敏与分页前隔离，普通明文命令回显及可读结果遵循 Sharing 输出边界。半帧、取消与迟到载荷不得通过清理回灌历史。
 
 #### Scenario: Probe and control frames are excluded
@@ -44,6 +46,26 @@
 
 - **WHEN** 疑似凭据文本跨越内部输出块或外部响应页边界
 - **THEN** 系统 MUST 先在连续历史上完成脱敏，再按 `afterCursor` 和 `maxBytes` 分页，不得因分页边界泄露凭据片段
+
+#### Scenario: PEM private key is masked
+
+- **WHEN** 命令输出包含完整或部分的 `-----BEGIN OPENSSH PRIVATE KEY-----` 块
+- **THEN** 外部历史 MUST 以 `[REDACTED]` 替换整个私钥块，不得返回任何私钥行
+
+#### Scenario: Basic authorization header is masked
+
+- **WHEN** 命令输出包含 `Authorization: Basic dXNlcjpwYXNz` 或 `Proxy-Authorization: Basic …`
+- **THEN** 外部历史 MUST 打码认证值，不得返回 base64 凭据
+
+#### Scenario: Bare provider token is masked
+
+- **WHEN** 命令输出包含 `sk-live-…`、`sk-ant-…`、`xoxb-…` 或 `github_pat_…` 形式的令牌
+- **THEN** 外部历史 MUST 打码整个令牌，不得只隐藏前缀
+
+#### Scenario: Password command-line flag is masked
+
+- **WHEN** 命令回显或输出包含 `mysql -p'secret'`、`tool --password secret` 或 `tool --password=secret`
+- **THEN** 外部历史 MUST 打码参数值，保留可读的参数名与命令结构
 
 #### Scenario: Observe a normal local transfer
 
@@ -57,7 +79,17 @@
 
 ### Requirement: Honest External Session Status
 
-`synapse_status` MUST 只检查调用方提供的单个 `sessionId`，不得创建外部 Lease 或写入 PTY。Session 不存在、未 Sharing、PTY 尚未运行、PTY 已退出或 Sharing 已失效时 MUST 返回 `status: expired`；PTY 运行但 current PTY environment 未验证或不完整时 MUST 返回 `status: not_ready`；PTY 运行且 dialect、platform 和 verificationStatus 均已验证时 MUST 返回 `status: ready`。返回值可以包含受限的 `environment` 摘要（仅含 dialect、platform、verificationStatus）、`readinessReason` 和 active transaction 信息，但不得返回 Token、Lease、capability epoch、`executionContextId` 或其他 Session 列表。`readinessReason` MUST 只描述本地 PTY 生命周期、当前环境验证或用户接管事实，不得声称远程主机、SSH 阶段或连接拓扑。`not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；输出可用且用户已确认回到 Shell 时，外部客户端先观察再请求执行，由执行管线验证当前环境。协议失同步时 MUST 返回 `not_ready`，guidance 明确要求用户新建 Session，不建议执行或循环 Probe；status 本身不写入 PTY。
+`synapse_status` MUST 只检查调用方提供的单个 `sessionId`，不得创建外部 Lease 或写入 PTY。Session 不存在、未 Sharing、PTY 尚未运行、PTY 已退出或 Sharing 已失效时 MUST 返回 `status: expired`；PTY 运行但 current PTY environment 未验证或不完整时 MUST 返回 `status: not_ready`；PTY 运行且 dialect、platform 和 verificationStatus 均已验证时 MUST 返回 `status: ready`。返回值可以包含受限的 `environment` 摘要（仅含 dialect、platform、verificationStatus）、`readinessReason` 和 active transaction 信息，但不得返回 Token、Lease、capability epoch、`executionContextId` 或其他 Session 列表。
+
+#### Scenario: Explain local readiness
+
+- **WHEN** 状态快照提供就绪原因
+- **THEN** `readinessReason` MUST 只描述本地 PTY 生命周期、当前环境验证或用户接管事实，不得声称远程主机、SSH 阶段或连接拓扑。
+
+#### Scenario: Recover from an unverified environment
+
+- **WHEN** 输出可用，状态快照因当前环境未经验证或不完整返回未就绪
+- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；输出可用且用户已确认回到 Shell 时，外部客户端先观察再请求执行，由执行管线验证当前环境。
 
 #### Scenario: Running Session without verified environment
 
@@ -83,6 +115,7 @@
 
 - **WHEN** 调用通过 Sharing 与身份检查，PTY 仍运行但本地协议失同步使输出不可用
 - **THEN** 状态 MUST 为 `not_ready`，说明本地输出无法安全使用，不推断远程主机状态或建议自动发送探针
+- **AND** 协议失同步时 MUST 返回 `not_ready`，guidance 明确要求用户新建 Session，不建议执行或循环 Probe；status 本身不写入 PTY。
 
 ## ADDED Requirements
 
