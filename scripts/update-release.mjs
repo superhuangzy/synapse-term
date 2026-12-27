@@ -1,6 +1,9 @@
 import { createHash, createPrivateKey, createPublicKey, verify } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -97,6 +100,27 @@ async function hashFile(path, algorithm, encoding) {
   return hash.digest(encoding);
 }
 
+async function validateBlockMap(installer) {
+  // 复用当前 electron-builder 的分块器，显式指定临时输出，避免改写安装包。
+  const { buildBlockMap } = createRequire(import.meta.resolve('electron-builder'))(
+    'app-builder-lib/out/targets/blockmap/blockmap.js',
+  );
+  const scratch = await mkdtemp(join(tmpdir(), 'synapse-blockmap-'));
+  try {
+    const expected = join(scratch, 'expected.blockmap');
+    const info = await buildBlockMap(installer, 'gzip', expected);
+    const readMap = async (path) =>
+      JSON.parse(
+        gunzipSync(await readFile(path), { maxOutputLength: 16 * 1024 * 1024 }).toString('utf8'),
+      );
+    if (!isDeepStrictEqual(await readMap(installer + '.blockmap'), await readMap(expected)))
+      throw new Error('Invalid Windows blockmap');
+    return info;
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 export async function validateAssets({ directory, version, publicKey, allowTestBuild = false }) {
   stable(version);
   const key = publicKeyObject(publicKey);
@@ -113,33 +137,16 @@ export async function validateAssets({ directory, version, publicKey, allowTestB
   }
   const manifest = yaml.load(await readFile(join(directory, 'latest.yml'), 'utf8'));
   const file = manifest?.files?.[0];
+  const windows = await validateBlockMap(join(directory, exe));
   if (
     manifest?.version !== version ||
     manifest?.files?.length !== 1 ||
     'packages' in manifest ||
     file?.url !== exe ||
-    file?.size !== (await stat(join(directory, exe))).size ||
-    file?.sha512 !== (await hashFile(join(directory, exe), 'sha512', 'base64'))
+    file?.size !== windows.size ||
+    file?.sha512 !== windows.sha512
   )
     throw new Error('Windows manifest version, URL, size or checksum mismatch');
-  const blockmap = JSON.parse(
-    gunzipSync(await readFile(join(directory, `${exe}.blockmap`)), {
-      maxOutputLength: 16 * 1024 * 1024,
-    }).toString('utf8'),
-  );
-  const block = blockmap?.files?.[0];
-  if (
-    blockmap?.version !== '2' ||
-    blockmap?.files?.length !== 1 ||
-    block?.offset !== 0 ||
-    !Array.isArray(block?.sizes) ||
-    !Array.isArray(block?.checksums) ||
-    block.sizes.length !== block.checksums.length ||
-    block.sizes.some((size) => !Number.isSafeInteger(size) || size <= 0) ||
-    block.checksums.some((checksum) => typeof checksum !== 'string' || checksum.length === 0) ||
-    block.sizes.reduce((total, size) => total + size, 0) !== file.size
-  )
-    throw new Error('Invalid Windows blockmap');
   const xml = await readFile(join(directory, 'appcast.xml'), 'utf8');
   if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true)
     throw new Error('Invalid appcast XML');

@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign, createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -39,15 +40,11 @@ describe('release update assets', () => {
     const dmg = Buffer.from('fixture DMG');
     try {
       await writeFile(join(directory, exeName), exe);
-      await writeFile(
-        join(directory, `${exeName}.blockmap`),
-        gzipSync(
-          JSON.stringify({
-            version: '2',
-            files: [{ name: 'file', offset: 0, checksums: ['checksum'], sizes: [exe.length] }],
-          }),
-        ),
+      const { buildBlockMap } = createRequire(import.meta.resolve('electron-builder'))(
+        'app-builder-lib/out/targets/blockmap/blockmap.js',
       );
+      const mapFile = join(directory, exeName + '.blockmap');
+      await buildBlockMap(join(directory, exeName), 'gzip', mapFile);
       await writeFile(join(directory, dmgName), dmg);
       await writeFile(
         join(directory, 'latest.yml'),
@@ -107,6 +104,18 @@ describe('release update assets', () => {
         /signature/i,
       );
       await writeFile(join(directory, dmgName), dmg);
+      await writeFile(
+        mapFile,
+        gzipSync(
+          JSON.stringify({
+            version: '2',
+            files: [{ name: 'file', offset: 0, checksums: ['checksum'], sizes: [exe.length] }],
+          }),
+        ),
+      );
+      await expect(validateAssets({ directory, version, publicKey: key })).rejects.toThrow(
+        /blockmap/i,
+      );
       await writeFile(join(directory, `${exeName}.blockmap`), 'broken blockmap');
       await expect(validateAssets({ directory, version, publicKey: key })).rejects.toThrow();
       await rm(join(directory, 'latest.yml'));
