@@ -38,3 +38,9 @@ P4 `5958c56` 与 `round-4-p4` 已核对。
 
 - `pnpm verify` 退出 0，810 通过、5 条件跳过。`pnpm test:e2e` 退出 0，69 通过、3 条件跳过。另用隔离 Electron 的两个 Node PTY 逐字节验证。`pnpm test:coverage`、`pnpm build`、`openspec validate --specs --strict --no-interactive`、差异检查退出 0。既有大包、Canvas 和 AttachConsole 提示同基线。
 - 两次修补各一次成功，另有补丁上下文顺序错误与真实 PTY 探针误以为直接建第二个 Session 会激活。调整补丁顺序、改为主动点击标签后分别通过。包含 P1 探针共计 5/15，预期红灯不计。 Codex 验收通过。
+
+P5 `2c94a81` 与 `round-4-p5` 已核对。
+
+## P6 重构
+
+06:18 · 结果 NO-CHANGE。两项同根因，且[TD-001](../TECH_DEBT.md) 中的处理函数复杂度由 40 增至 48，触发评估。P5 已在原捕获点共用一处重复按键判断。拆到各入口会复制状态，另建监听器还需协调 effect 生命周期。保持现有 1 个监听器与一个 ref。Renderer 最高复杂度仍为 55，重复覆盖行 315，未引入新类型、依赖、配置或废弃入口。对照 P5 仅有记录变动，沿用其全部工程结果。 Codex 验收通过。
