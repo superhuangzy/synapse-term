@@ -8,6 +8,13 @@ import type { PaneFocusDirection } from './layout/pane-focus.js';
 import type { PaneDirection } from './layout/pane-tree.js';
 import type { ViewMode } from './types.js';
 
+const paneDirections = new Map<string, PaneFocusDirection>([
+  ['ArrowLeft', 'left'],
+  ['ArrowRight', 'right'],
+  ['ArrowUp', 'up'],
+  ['ArrowDown', 'down'],
+]);
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.classList.contains('xterm-helper-textarea')) return false;
@@ -141,53 +148,22 @@ export function useWorkspaceShortcuts({
         return;
       }
       if (isEditableElement(event.target)) return;
-      if (primary && key === 'f') {
-        consume(event);
-        openSearch();
-        return;
-      }
+      handleWorkspaceKey(event, key, mod);
+    };
 
-      if (mod && event.altKey && !event.shiftKey) {
-        const direction =
-          event.key === 'ArrowLeft'
-            ? 'left'
-            : event.key === 'ArrowRight'
-              ? 'right'
-              : event.key === 'ArrowUp'
-                ? 'up'
-                : event.key === 'ArrowDown'
-                  ? 'down'
-                  : undefined;
-        if (direction !== undefined) {
-          consume(event);
-          onMovePaneFocus(direction);
-          return;
-        }
-      }
+    const { splitRight, splitDown } = getSplitShortcuts(isMac, shortcutPreset);
+    const primaryActions = new Map<string, () => void>([
+      ['f', openSearch],
+      ['t', openNewSessionModal],
+      ['=', zoomIn],
+      ['+', zoomIn],
+      ['-', zoomOut],
+      ['0', resetFontSize],
+    ]);
+    if (activeSession) primaryActions.set('w', () => requestCloseConfirmation(activeSession));
 
-      if (mod && !event.altKey) {
-        const { splitRight, splitDown } = getSplitShortcuts(isMac, shortcutPreset);
-        const right = key === splitRight.key && event.shiftKey === splitRight.shift;
-        const down = key === splitDown.key && event.shiftKey === splitDown.shift;
-        if (right || down) {
-          consume(event);
-          if (!event.repeat && !busy) onSplitPane(right ? 'row' : 'column');
-          return;
-        }
-      }
-
-      if (primary && key === 't') {
-        consume(event);
-        openNewSessionModal();
-        return;
-      }
-
-      if (primary && key === 'w' && activeSession !== undefined) {
-        consume(event);
-        requestCloseConfirmation(activeSession);
-        return;
-      }
-
+    function handleWorkspaceKey(event: KeyboardEvent, key: string, mod: boolean): void {
+      // macOS 也使用 Ctrl+Tab 切换会话，先于平台修饰键判断。
       if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
         consume(event);
         if (sessions.length < 2) return;
@@ -199,7 +175,27 @@ export function useWorkspaceShortcuts({
         return;
       }
 
-      if (primary && /^[1-9]$/.test(key)) {
+      if (!mod) return;
+      if (event.altKey) {
+        const direction = paneDirections.get(event.key);
+        if (!event.shiftKey && direction !== undefined) {
+          consume(event);
+          onMovePaneFocus(direction);
+        }
+        return;
+      }
+
+      const right = key === splitRight.key && event.shiftKey === splitRight.shift;
+      const down = key === splitDown.key && event.shiftKey === splitDown.shift;
+      if (right || down) {
+        consume(event);
+        if (!event.repeat && !busy) onSplitPane(right ? 'row' : 'column');
+        return;
+      }
+
+      // 部分键盘布局需要 Shift 才能输入加号。
+      if (event.shiftKey && key !== '+') return;
+      if (/^[1-9]$/.test(key)) {
         // 没有对应标签时也保留该快捷键，避免 Ctrl+4 等成为 Shell 控制字节。
         consume(event);
         const target = sessions[Number(key) - 1];
@@ -207,17 +203,13 @@ export function useWorkspaceShortcuts({
         return;
       }
 
-      if ((primary && key === '=') || (mod && !event.altKey && key === '+')) {
+      const action = primaryActions.get(key);
+      if (action) {
         consume(event);
-        zoomIn();
-      } else if (primary && key === '-') {
-        consume(event);
-        zoomOut();
-      } else if (primary && key === '0') {
-        consume(event);
-        resetFontSize();
+        action();
       }
-    };
+    }
+
     window.addEventListener('keydown', handleGlobalShortcuts, true);
     return () => window.removeEventListener('keydown', handleGlobalShortcuts, true);
   }, [

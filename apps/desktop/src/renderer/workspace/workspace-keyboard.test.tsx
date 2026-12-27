@@ -119,6 +119,20 @@ describe('工作区与终端按键分派', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('保留未绑定数字、重复分屏和窗格移动按键，避免写入终端', async () => {
+    const { write } = await mount('win32');
+    const selected = element('[role="tab"][aria-selected="true"]');
+    await press('9', { ctrlKey: true });
+    await press('D', { ctrlKey: true, shiftKey: true, repeat: true });
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+      const event = await press(key, { ctrlKey: true, altKey: true });
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(selected.getAttribute('aria-selected')).toBe('true');
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('macOS 保存和恢复分屏预设后，实际按键与工具提示同步更新', async () => {
     const { write } = await mount('darwin');
     const right = 'button[aria-label="向右拆分窗格"]';
