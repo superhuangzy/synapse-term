@@ -7,9 +7,9 @@ import { SessionActor } from './session-actor.js';
 import { NodePtySpawner } from '../shell/pty-adapter.js';
 import { ShellLocator } from '../shell/shell-locator.js';
 
-const powerShellExecutable = new ShellLocator()
-  .list()
-  .find((shell) => shell.kind === 'powershell' && shell.available)?.executable;
+const powerShellExecutable = (await new ShellLocator().list()).find(
+  (shell) => shell.kind === 'powershell' && shell.available,
+)?.executable;
 
 describe('CommandExecutor with a real PowerShell PTY', () => {
   it.skipIf(process.platform !== 'win32' || powerShellExecutable === undefined)(

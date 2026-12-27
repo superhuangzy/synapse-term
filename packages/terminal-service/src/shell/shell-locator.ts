@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import process from 'node:process';
 import path, { posix, win32 } from 'node:path';
@@ -19,7 +20,7 @@ export interface LocalShellDescriptor {
 export interface ShellLocatorOptions {
   environment?: Readonly<Record<string, string | undefined>>;
   exists?: (path: string) => boolean;
-  registryInstallPaths?: () => readonly string[];
+  registryInstallPaths?: () => readonly string[] | Promise<readonly string[]>;
 }
 
 interface Candidate {
@@ -30,7 +31,7 @@ interface Candidate {
 export class ShellLocator {
   readonly #environment: Readonly<Record<string, string | undefined>>;
   readonly #exists: (path: string) => boolean;
-  readonly #registryInstallPaths: () => readonly string[];
+  readonly #registryInstallPaths: NonNullable<ShellLocatorOptions['registryInstallPaths']>;
 
   constructor(options: ShellLocatorOptions = {}) {
     this.#environment = options.environment ?? process.env;
@@ -38,12 +39,12 @@ export class ShellLocator {
     this.#registryInstallPaths = options.registryInstallPaths ?? readGitRegistryInstallPaths;
   }
 
-  list(): LocalShellDescriptor[] {
+  async list(): Promise<LocalShellDescriptor[]> {
     if (process.platform === 'darwin') return this.#darwinShells();
-    return [this.#gitBash(), this.#powerShell(), this.#wsl()];
+    return [await this.#gitBash(), this.#powerShell(), this.#wsl()];
   }
 
-  #gitBash(): LocalShellDescriptor {
+  async #gitBash(): Promise<LocalShellDescriptor> {
     const pathDirectories = this.#pathDirectories();
     const candidates: Candidate[] = [];
     for (const directory of pathDirectories) {
@@ -56,7 +57,10 @@ export class ShellLocator {
       }
       candidates.push({ path: win32.join(directory, 'bash.exe'), source: 'path' });
     }
-    for (const installPath of this.#registryInstallPaths()) {
+    const fromPath = this.#find(candidates);
+    if (fromPath) return descriptor('bash', 'Git Bash', ['--login', '-i'], fromPath);
+    candidates.length = 0;
+    for (const installPath of await this.#registryInstallPaths()) {
       candidates.push({ path: win32.join(installPath, 'bin', 'bash.exe'), source: 'registry' });
     }
     for (const root of this.#environmentRoots([
@@ -199,10 +203,10 @@ function stripQuotes(value: string): string {
   return value;
 }
 
-function readGitRegistryInstallPaths(): readonly string[] {
+async function readGitRegistryInstallPaths(): Promise<readonly string[]> {
   if (process.platform !== 'win32') return [];
   try {
-    const output = execFileSync(
+    const { stdout: output } = await promisify(execFile)(
       'reg.exe',
       ['query', 'HKLM\\SOFTWARE\\GitForWindows', '/v', 'InstallPath', '/reg:32'],
       { encoding: 'utf8', windowsHide: true, timeout: 3_000 },

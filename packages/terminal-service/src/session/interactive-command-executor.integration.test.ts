@@ -12,9 +12,9 @@ const integrationCaller: ExternalCaller = { kind: 'mcp', id: 'integration-client
 import { ShellLocator } from '../shell/shell-locator.js';
 import { ShellProbe } from '../shell/shell-probe.js';
 
-const bashExecutable = new ShellLocator()
-  .list()
-  .find((shell) => shell.kind === 'bash' && shell.available)?.executable;
+const bashExecutable = (await new ShellLocator().list()).find(
+  (shell) => shell.kind === 'bash' && shell.available,
+)?.executable;
 
 describe('InteractiveCommandExecutor with a real Bash PTY', () => {
   it.skipIf(bashExecutable === undefined)(

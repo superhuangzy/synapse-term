@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { ShellLocator } from './shell-locator.js';
 
 describe('ShellLocator', () => {
-  it('returns typed shell descriptors', () => {
+  it('returns typed shell descriptors', async () => {
     const locator = new ShellLocator({ environment: {} });
-    const shells = locator.list();
+    const shells = await locator.list();
     expect(shells.length).toBeGreaterThan(0);
     for (const shell of shells) {
       expect(shell).toHaveProperty('kind');
@@ -15,13 +15,13 @@ describe('ShellLocator', () => {
     }
   });
 
-  it('uses injected exists to resolve candidates on non-darwin paths', () => {
+  it('uses injected exists to resolve candidates on non-darwin paths', async () => {
     const locator = new ShellLocator({
       environment: { PATH: '/opt/git/bin' },
       exists: (candidate) => candidate === '/opt/git/bin/bash.exe',
     });
     // list() branches by the real platform; the descriptor shape must still be valid.
-    const shells = locator.list();
+    const shells = await locator.list();
     for (const shell of shells) {
       expect(shell).toMatchObject({
         available: expect.any(Boolean),

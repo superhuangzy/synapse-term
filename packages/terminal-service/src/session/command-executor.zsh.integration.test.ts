@@ -8,9 +8,9 @@ import { NodePtySpawner } from '../shell/pty-adapter.js';
 import { ShellLocator } from '../shell/shell-locator.js';
 import { ShellProbe } from '../shell/shell-probe.js';
 
-const zshExecutable = new ShellLocator()
-  .list()
-  .find((shell) => shell.kind === 'zsh' && shell.available)?.executable;
+const zshExecutable = (await new ShellLocator().list()).find(
+  (shell) => shell.kind === 'zsh' && shell.available,
+)?.executable;
 
 describe('CommandExecutor with a real zsh PTY', () => {
   it.skipIf(process.platform !== 'darwin' || zshExecutable === undefined)(
