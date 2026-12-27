@@ -15,3 +15,9 @@
 第 3 轮补正 [FIX-006](P5-3.md)。共享后改名，再进入设置可按当前名称撤销；同名时按 ID 后缀区分。
 
 第 4 轮补正 [FIX-007、FIX-008](P5-4.md)。在「全部会话」按住 Escape 取消或按住 Enter 选择时，后续重复事件不会传给终端。
+
+## REQ-003 · 在固定入口发现隐藏会话的新输出
+
+工作区「全部会话」右上角的圆点表示有隐藏会话收到新输出。悬停或读取按钮说明可获知涉及的会话数。浏览、筛选及取消保留标记，显示或移除目标后仅清除该项。[工作区指南](../guides/terminal-workspace.md) · [需求](BACKLOG.md) · [第 5 轮](ROUNDS/round-5.md)
+
+实现 `ffa62dd`，补测 `53c31a4`，合并同形圆点样式 `e310e98`。[按键回归](../../apps/desktop/src/renderer/workspace/workspace-keyboard.test.tsx) · [关闭与重载](../../apps/desktop/src/renderer/workspace-dialogs.test.tsx) · [浏览器验证](../../apps/desktop/e2e/session-quick-switch.spec.ts)

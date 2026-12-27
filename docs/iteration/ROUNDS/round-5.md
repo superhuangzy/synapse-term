@@ -24,7 +24,7 @@ P2 `934c713` 与 `round-5-p2` 已核对。
 
 06:28–06:31 · 结果 DONE。只选 [REQ-003](../BACKLOG.md)。反对理由是总数旁再加数字会混淆含义；改用不占宽度的提示，悬停和无障碍描述说明数量。手动横向滚动或向上环绕能找到目标，但须先猜到已有输出。直接滚到有输出的会话会干扰浏览。按提示搜索、历史名与目录检索均缺少使用证据。
 
-- 按 grilling 和 domain-modeling 核对焦点、清除时机与已显示的分屏。现有隐藏会话与新输出提示已定义，本地汇总无需新术语、ADR 或跨会话决策。本轮 Codex 负责顶栏、测试和两份指南。回退范围见 [design](../../../openspec/changes/surface-hidden-session-activity/design.md)。
+- 按 grilling 和 domain-modeling 核对焦点、清除时机与已显示的分屏。现有隐藏会话与新输出提示已定义，本地汇总无需新术语、ADR 或跨会话决策。本轮 Codex 负责顶栏、测试和两份指南。回退范围见 [design](../../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/design.md)。
 - OpenSpec 2.4.2 `new change surface-hidden-session-activity` 后按 instructions 逐项核对 proposal、specs、design、tasks。`status` 规划完整，4 项 done，`validate --type change --strict --no-interactive` valid=true，`instructions apply` ready，3 项待实施。命令均退出 0。保留原逐项场景并增加屏幕外提示和单独清除。 Codex 验收通过。
 
 P3 `a08fba0` 与 `round-5-p3` 已核对。
@@ -76,3 +76,13 @@ P5 `53c31a4` 与 `round-5-p5` 已核对。
 - `openspec validate add-github-app-updates --type change --strict --no-interactive --json` valid=true，`instructions apply` 原 17 项中仍待 6.1 和 6.2。`openspec validate --all --strict --no-interactive --json` 从 18/20 变为 20/20，`git diff --check` 退出 0。P6.1 后的改动限于两份在途增量和记录，工程验证仍适用。Codex 本项验收通过。
 
 P6 结果 DONE。三项均有独立对照，组件调用、IPC、配置与依赖无差异，无需修改领域定义、架构或用户指南。Codex 验收通过。
+
+P6 `be8062d` 与 `round-5-p6` 已核对。
+
+## 整轮验收
+
+07:10 · `surface-hidden-session-activity` 的 4 份规划、3 项已勾选任务与 3 个场景对应，`validate --type change --strict`、`instructions apply` 和 `git diff --check` 退出 0。状态 all_done、remaining=0。核对固定入口与逐项标记、三项真实 Electron、失败和重载回归、指南与矩阵。Codex 整轮验收通过。
+
+- 按 `spec-driven` 将 [增量](../../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/specs/desktop-terminal/spec.md) 合到 [desktop-terminal](../../../openspec/specs/desktop-terminal/spec.md)。逐字对照目标要求和新增的两个场景，其余主规格文本与顺序一致。严格复验后移入[归档](../../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/tasks.md)，含 .openspec.yaml 共 5 份文件的 Git 对象与移动前一致。归档后 `openspec validate --all --strict --no-interactive --json` 19/19，桌面单项、内部链接和差异检查均通过。
+- Vitest 810 → 812，浏览器 69 → 70，5、3 项条件跳过，后者已单独运行。覆盖率（语句/分支/函数/行）85.54/81.38/84.49/88.43 → 85.57/81.39/84.55/88.47%。Renderer 最高复杂度 55，重复率 3.52%。
+- 构建 593/56/2290 → 356/36/1240 ms，JS 727450 → 727598 B，CSS 541509 → 541607 B。生产首屏 1232、80、56、60、44 ms，中位数 68 → 60 ms，单机短样本。新增需求已交付、P6 有等价整理，空轮 0/2。下一轮核对外部客户端首次操作所需的上下文与就绪提示。

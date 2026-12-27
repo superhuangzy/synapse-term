@@ -47,3 +47,15 @@
 - [测试指南](../development/testing.md)补两条长按路径，主规格严格通过 17/17，无本轮归档项。
 - Vitest 809 → 810，浏览器 68 → 69，真实 PTY 首个输入符合预期。无阻塞、回滚。
 - 连续空轮 0/2，下轮核对后台新输出提示。
+
+## 第 5 轮 · `auto/round-5` · `round-5-done` · [过程与指标](ROUNDS/round-5.md)
+
+- P1 [tmux、kitty](RESEARCH/round-5.md)与三路真实 PTY 核实标记时机，20 项窄窗复现屏幕外提示。
+- P2 新增 [REQ-003](BACKLOG.md)，合并已有的分屏和清除场景。
+- P3 [设计](../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/design.md)保留总数、焦点和逐项规则，原入口提供数量说明。
+- P4 `ffa62dd` 固定入口显示提示，窄窗、浅深色、无障碍树与真实终端通过。
+- P5 [双轴复核](P5-5.md)补齐按键和关闭失败回归 `53c31a4`，产品缺陷 0，Windows 静默输入疑点已定位。
+- P6 `e310e98` 合并同形样式，`8c2bce0` 和 `be8062d` 对齐两份在途增量。
+- [指南](../guides/terminal-workspace.md)和[矩阵](../development/testing.md)同步。[归档](../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/tasks.md)后严格校验 19/19。
+- Vitest 810 → 812，浏览器 69 → 70，真实 Electron 3/3。串行复验通过，无回滚。
+- 连续空轮 0/2，下轮检查首次就绪提示与执行前提。
