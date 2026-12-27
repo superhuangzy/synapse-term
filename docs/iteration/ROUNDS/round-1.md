@@ -1,0 +1,21 @@
+# 第 1 轮过程记录
+
+2026-12-28 02:45 +08:00 起。以下时间均为北京时间。分支 `auto/round-1`，自 `origin/master` 的 `3d7c56cb65d904fb854b2d7ece179049c3c2a611` 开始。方向与参数见[运行状态](../STATE.md)。
+
+## P1 调研
+
+- 02:45–02:47 总控检查 `git fetch origin`、远端 HEAD、工作树、历史、标签和项目台账。首次运行，旧地图 [#12](https://github.com/superhuangzy/synapse-term/issues/12) 及子项均已关闭。交付分支从最新主线建立，轮次与持续集成使用本地 auto 分支。
+- 02:48 分派 Kant 用 research 对比同名终端检索与切换，限本轮调研文件，要求可追溯的一手来源和证据缺口。总控负责同场景本地验证与决策。
+- 运行环境为 Windows x64、Node 24.24.0、pnpm 10.28.1、OpenSpec 2.4.2。系统 Node 26 超出项目范围，nvm 未安装，按进程切换到已缓存的 Node 24。
+
+- 02:53 总控在生产 Renderer 的 Chromium 151.0.7922.34 打开 `?sessions=5&stale=1`，用右键菜单将第 2、4 项改名为「构建日志」。`Ctrl+Shift+O` 后输入名称，两项均显示「构建日志 / Git Bash / 终端运行中」，选项的无障碍名称相同，关闭按钮也同名。输入 `SESSION-4`、启动失败、运行中分别得到 0 项，`failed` 命中第 1 项，Git Bash 命中 5 项。取消后写入记录为空，无页面错误。
+- 02:55–03:00 复核 Kant 的[调研报告](../RESEARCH/round-1.md)，核对 Windows Terminal 的切换预览、朗读代码和 VS Code 的序号检索，以及 #20233、#20892、#8473、#224373 原帖。前者用户需逐一切入确认，后者示范提供名称外的辨认线索。本项目维持 Enter 提交，方向键仅浏览。
+- [操作优先级](https://github.com/superhuangzy/synapse-term/issues/13#issuecomment-6230755196)与[导航决议](https://github.com/superhuangzy/synapse-term/issues/17#issuecomment-6245172337)提出 ID 和状态可检索，旧地图与工单均以 NOT_PLANNED 关闭。它们只提供历史线索，当前主规格只约束按 ID 提交、候选与当前项可分、筛选和归焦。缺少误选频率与读屏硬件实测。
+
+### 同口径基线
+
+- `pnpm verify` 退出 0，格式、链接、Lint、六个工作区类型检查通过，Vitest 794 通过、5 条件跳过（3 个 Git Bash、2 个 macOS Zsh）。`pnpm test:coverage` 退出 0，语句 85.33%、分支 81.31%、函数 84.07%、行 88.24%。已有 jsdom canvas 与 ConPTY AttachConsole 诊断，断言均通过。
+- `pnpm test:e2e` 使用独立结果目录，退出 0，66 通过、3 个真实 Electron 场景默认跳过。`pnpm build` 退出 0，Vite Main / preload / Renderer 分别 399 / 54 / 1690 ms，Renderer JS 726372 B、CSS 541294 B，已有大块告警。Chromium 生产预览 1280×720、5 个 Session、同页访问 5 次 FCP 中位 64 ms（1272、84、64、52、56），仅供观察。
+- Renderer 非测试、非声明 TS/TSX 共 57 文件。ESLint complexity 最大 83（use-workspace-shortcuts），全部会话文件最大 10。去空行与首尾空白，每 6 个连续相同行跨文件或文件内的重复块覆盖 315/8890 行，按行去重计 3.54%。项目未设复杂度和重复率阈值。
+
+03:00 · P1 结果 DONE。Codex 验收通过，外部来源可查且本地障碍可复现。自愈 0/15。下一步核对已生效和在途变更。
