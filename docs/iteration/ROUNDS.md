@@ -23,3 +23,15 @@
 - 同步词汇、共享指南、验证矩阵和失效边界。[变更](../../openspec/changes/archive/2026-12-28-identify-unshare-targets/tasks.md)已归档，settings-workspace 严格校验通过。
 - Vitest 802 → 807，浏览器 67 → 68。无阻塞或回滚。
 - 连续空轮 0/2，下一轮核对重命名、重排后如何按同一 Session 找回共享目标。
+
+## 第 3 轮 · `auto/round-3` · `round-3-done` · [过程与指标](ROUNDS/round-3.md)
+
+- P1 [VS Code、kitty 与 Zellij](RESEARCH/round-3.md)的改名行为，真实与模拟入口重现两项互换名称后误撤销。
+- P2 关联 [REQ-002](BACKLOG.md)。新需求 0，存量 P1 一项。
+- P3 NO-CANDIDATE。旧名称可能已被另一项复用，历史检索暂缓。
+- P4 NO-CHANGE。沿用现行改名与逐项撤销要求。
+- P5 `a75bc85` 修复 [FIX-006](P5-3.md)，设置按当前名称辨认，保持共享时间与 ID。
+- P6 `fbaece7` 处理 [TD-001](TECH_DEBT.md)，键盘分派最高复杂度 83 → 40，Renderer 最高 83 → 55。
+- [测试指南](../development/testing.md)补共享后改名核对。17 份主规格严格通过，本轮无待归档变更。
+- Vitest 807 → 809，浏览器 68 → 68。无阻塞、回滚。
+- 连续空轮 0/2，下一轮检查从快速切换取消后能否继续原来的终端任务。
