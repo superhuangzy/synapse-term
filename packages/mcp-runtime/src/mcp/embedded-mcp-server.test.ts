@@ -14,6 +14,38 @@ function createServer(settings: McpSettings): EmbeddedMcpServer {
 }
 
 describe('EmbeddedMcpServer', () => {
+  it('requires initialization before allocating a transport and can still accept clients', async () => {
+    const token = generateMcpToken();
+    const server = createServer({ enabled: true, approvalMode: 'managed', port: 0, token });
+    await server.start();
+    try {
+      const response = await fetch(server.status.connectionString!, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers.has('mcp-session-id')).toBe(false);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('waits for startup before completing a concurrent stop', async () => {
+    const server = createServer({
+      enabled: true,
+      approvalMode: 'managed',
+      port: 0,
+      token: generateMcpToken(),
+    });
+    try {
+      await Promise.all([server.start(), server.stop()]);
+      expect(server.status).toEqual({ running: false });
+    } finally {
+      await server.stop();
+    }
+  });
+
   it('refuses to start when disabled or tokenless', async () => {
     await expect(
       createServer({ enabled: false, approvalMode: 'read_only', port: 0 }).start(),

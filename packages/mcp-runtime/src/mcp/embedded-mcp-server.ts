@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 
 import { registerMcpTools, type McpToolRuntime } from './mcp-tools.js';
 
@@ -34,6 +35,7 @@ export class EmbeddedMcpServer {
   readonly #sessions = new Map<string, McpSession>();
   #httpServer: Server | undefined;
   #port: number | undefined;
+  #lifecycle = Promise.resolve();
 
   constructor(options: EmbeddedMcpServerOptions) {
     this.#options = options;
@@ -52,15 +54,24 @@ export class EmbeddedMcpServer {
     };
   }
 
-  async start(preferredPort?: number): Promise<void> {
+  start(preferredPort?: number): Promise<void> {
+    const start = () => this.#start(preferredPort);
+    this.#lifecycle = this.#lifecycle.then(start, start);
+    return this.#lifecycle;
+  }
+
+  async #start(preferredPort?: number): Promise<void> {
     if (this.status.running) return;
     const settings = this.#options.getSettings();
     if (!settings.enabled) throw new Error('MCP 服务未启用，请先在设置中打开开关。');
-    if (settings.token === undefined) throw new Error('MCP 服务缺少访问 token，请先生成。');
+    if (!settings.token?.trim()) throw new Error('MCP 服务缺少访问 token，请先生成。');
 
     const requestedPort = preferredPort ?? settings.port ?? this.#options.port ?? 0;
     const httpServer = createServer((request, response) => {
-      void this.#handleRequest(request, response);
+      void this.#handleRequest(request, response).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: 'Internal Server Error' });
+        else response.end();
+      });
     });
     const port = await new Promise<number>((resolve, reject) => {
       httpServer.once('error', reject);
@@ -76,20 +87,24 @@ export class EmbeddedMcpServer {
     this.#port = port;
   }
 
-  async stop(): Promise<void> {
-    const httpServer = this.#httpServer;
-    const sessions = [...this.#sessions.values()];
-    this.#httpServer = undefined;
-    this.#port = undefined;
-    this.#sessions.clear();
-    if (httpServer?.listening === true) await closeHttpServer(httpServer);
-    for (const session of sessions) {
-      await session.server.close().catch(() => undefined);
-      await session.transport.close().catch(() => undefined);
-    }
+  stop(): Promise<void> {
+    const stop = () => this.#stop();
+    this.#lifecycle = this.#lifecycle.then(stop, stop);
+    return this.#lifecycle;
   }
 
-  async #createSession(): Promise<StreamableHTTPServerTransport> {
+  async #stop(): Promise<void> {
+    const httpServer = this.#httpServer;
+    this.#httpServer = undefined;
+    this.#port = undefined;
+    if (httpServer?.listening === true) await closeHttpServer(httpServer);
+    for (const { server } of this.#sessions.values()) {
+      await server.close().catch(() => undefined);
+    }
+    this.#sessions.clear();
+  }
+
+  async #createSession(): Promise<McpSession> {
     const settings = this.#options.getSettings();
     const authorizedToken = settings.token ?? '';
     const server = new McpServer({ name: 'synapse-term-mcp', version: '1.0.0' });
@@ -109,11 +124,15 @@ export class EmbeddedMcpServer {
       this.#options.onCallerClosed?.(id);
     };
     await server.connect(transport as unknown as Transport);
-    return transport;
+    return { transport, server };
   }
 
   async #handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const url = URL.parse(request.url ?? '/', 'http://127.0.0.1');
+    if (!url) {
+      sendJson(response, 400, { error: 'Invalid request URL' });
+      return;
+    }
     if (url.pathname !== (this.#options.pathname ?? '/mcp')) {
       sendJson(response, 404, { error: 'Not Found' });
       return;
@@ -134,23 +153,25 @@ export class EmbeddedMcpServer {
     }
     const header = request.headers['mcp-session-id'];
     const sessionId = Array.isArray(header) ? header[0] : header;
-    try {
-      let transport: StreamableHTTPServerTransport;
-      if (request.method === 'POST' && sessionId === undefined) {
-        transport = await this.#createSession();
-      } else {
-        const existing = sessionId === undefined ? undefined : this.#sessions.get(sessionId);
-        if (existing === undefined) {
-          sendJson(response, 404, { error: 'Session not found' });
-          return;
-        }
-        transport = existing.transport;
+    if (request.method === 'POST' && sessionId === undefined) {
+      if (!isInitializeRequest(body)) {
+        sendJson(response, 400, { error: 'Expected an initialize request' });
+        return;
       }
-      await transport.handleRequest(request, response, body);
-    } catch {
-      if (!response.headersSent) sendJson(response, 500, { error: 'Internal Server Error' });
-      else response.end();
+      const { transport, server } = await this.#createSession();
+      try {
+        await transport.handleRequest(request, response, body);
+      } finally {
+        if (!transport.sessionId) await server.close();
+      }
+      return;
     }
+    const existing = sessionId === undefined ? undefined : this.#sessions.get(sessionId);
+    if (!existing) {
+      sendJson(response, 404, { error: 'Session not found' });
+      return;
+    }
+    await existing.transport.handleRequest(request, response, body);
   }
 }
 
