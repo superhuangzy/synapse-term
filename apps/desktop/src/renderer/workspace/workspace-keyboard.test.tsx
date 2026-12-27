@@ -179,6 +179,23 @@ describe('工作区与终端按键分派', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('macOS 用快捷键逐个查看会话，全部会话按钮保留快捷键并更新提示', async () => {
+    const { write } = await mount('darwin', 3);
+    const button = element('button[aria-label="全部会话"]');
+    const title = '全部会话 (⌘⇧O)';
+    expect(button.title).toBe(title);
+    const sessions = await window.synapseTerm!.sessions.list();
+    await act(async () => {
+      for (const session of sessions) window.__synapseMockTerminalOutput?.(session.id, '输出');
+    });
+    expect(button.title).toBe(`${title}，2 个会话有新输出`);
+    await press('2', { metaKey: true });
+    expect(button.title).toBe(`${title}，1 个会话有新输出`);
+    await press('3', { metaKey: true });
+    expect(button.title).toBe(title);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('没有活动标签时，关闭快速切换回到全部会话按钮', async () => {
     window.synapseTerm = createMockDesktopApi();
     await act(async () => root.render(<App />));

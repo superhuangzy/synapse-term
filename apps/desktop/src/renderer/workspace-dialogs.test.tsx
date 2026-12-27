@@ -123,6 +123,20 @@ it('关闭非活动标签后归还终端焦点，运行错误获取并释放焦�
   expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
 });
 
+it('关闭失败保留隐藏会话的新输出提示，重新打开工作区清除旧提示', async () => {
+  const selector = 'button[aria-label="全部会话"]';
+  const originalTitle = element(selector).title;
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭超时'));
+  await act(async () => api.terminal.write('session-2', '后台输出'));
+  await chooseFromMenu(1, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect(element('[aria-label="运行错误"]').textContent).toContain('关闭超时');
+  expect(element(selector).title).toContain('1 个会话有新输出');
+  await act(async () => root.render(<App key="reloaded" />));
+  expect(document.querySelectorAll('[role="tab"]')).toHaveLength(3);
+  expect(element(selector).title).toBe(originalTitle);
+});
+
 it('重命名时输入法确认与取消不提交或退出，合成后提交只重命名一次', async () => {
   const rename = vi.spyOn(api.sessions, 'rename');
   await press(element('[role="tab"]'), 'F2');
