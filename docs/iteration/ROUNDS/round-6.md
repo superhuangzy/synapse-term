@@ -39,3 +39,9 @@ P3 `802ffe3` 与 `round-6-p3` 已核对。
 - `pnpm verify` 退出 0，812/5，格式、链接、ESLint、类型通过。已有 Canvas 与一次 ConPTY 辅助进程提示，退出码和测试结果正常。`pnpm docs:check` 83 份，`pnpm build` 退出 0（已有体积提示），`pnpm test:e2e` 71/3。3 项 opt-in Electron 单独开启全通过。`git diff --check` 退出 0。
 - 隔离 Windows Electron 验证三档模式。状态首次 not_ready、无执行上下文、三个入口均先指向观察，两种启动缺参返回 EXECUTION_CONTEXT_REQUIRED，用户 PTY 输入后用旧 ID 触发 EXECUTION_CONTEXT_STALE。只读允许观察，两种启动给出 POLICY_DENIED、状态维持 not_ready。托管允许一次后 pwd 退出 0，完全权限下无审批卡片、pwd 退出 0，两者转为 ready。撤销后均为 expired，八个工具，页面错误 0。
 - OpenSpec 完成 3/3，目标严格有效，全库 20/20。按要求名模拟与文件传输草案合并，输出可用时保留先观察，无输出时保留新建 Session 的恢复方式。独立工具指引仍单列。核验脚本修正一次过严的文案断言，自愈 +1。已实现，待整轮验收。 Codex 验收通过。
+
+P4 `06fd526` 与 `round-6-p4` 已核对。
+
+## P5 修复
+
+07:46 · 独立复核将文件传输草案中“输出失同步”与输出可用但当前环境未验证的情况区分。两种情况都使用 not_ready。重跑 P3 开工检查，通过后再继续：planningComplete=true，4/4 done，目标严格有效，实际任务 all_done、3/3，全库严格 20/20。模拟未来同名条款替换，保留新建 Session 的恢复场景，并限制观察指引仅适用于输出可用的未验证状态。本次没有引入协议或新任务。Codex 修订验收通过。

@@ -13,12 +13,12 @@
 
 #### Scenario: Recover from an unverified environment
 
-- **WHEN** 状态快照返回未就绪
+- **WHEN** 输出可用，状态快照因当前环境未经验证或不完整返回未就绪
 - **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照，不会触发 Probe。确认已回到 Shell 后，外部客户端先调用 `synapse_observe` 核对当前输出，再请求执行。执行管线在发送用户命令前运行固定明文 Probe。
 
 #### Scenario: Running Session without verified environment
 
-- **WHEN** 外部客户端对已 Sharing 且 PTY running、但 current PTY environment 尚未验证的 Session 调用 `synapse_status`
+- **WHEN** 外部客户端对已 Sharing 且 PTY running、但 current PTY environment 尚未验证且输出可用的 Session 调用 `synapse_status`
 - **THEN** 返回 `status: not_ready`、可重试的 guidance 和未验证的 environment 摘要，不得声称 ready；guidance MUST 告知外部客户端重复调用 status 不会触发 Probe，提示符就绪后先观察再请求执行
 
 #### Scenario: Verified POSIX environment
@@ -47,7 +47,7 @@ Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 
 
 #### Scenario: Guide the client past a not-ready status
 
-- **WHEN** 外部客户端按共享文本检查状态并收到未就绪结果
+- **WHEN** 外部客户端按共享文本检查状态，发现输出可用但当前环境尚未就绪
 - **THEN** Share Text MUST 提示外部客户端避免循环查询 `synapse_status`。用户完成当前交互、Shell 提示符稳定后，先观察再决定是否请求执行，由 Synapse Term 在执行前运行 Probe。收到 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
 
 #### Scenario: Share Text establishes an execution context
@@ -74,10 +74,10 @@ Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 
 
 ### Requirement: First execution guidance in status tools
 
-`synapse_status` 的工具说明和环境未验证时的 `not_ready` 恢复指引 MUST 各自说明首次请求执行所需的观察步骤与提交参数。
+`synapse_status` 的工具说明 MUST 说明首次请求执行所需的观察步骤与提交参数。输出可用且当前环境未验证或不完整时，`not_ready` 的恢复指引 MUST 提供同样的说明。
 
 #### Scenario: Follow one entry point without Share Text
 
-- **WHEN** 外部客户端只看到工具说明或只收到当前环境未验证的状态指引
+- **WHEN** 外部客户端只看到工具说明，或只收到输出可用时因环境未验证或不完整返回的状态指引
 - **THEN** 两处均先指向 `synapse_observe` 核对当前输出，再说明如何将返回的执行上下文 ID 原样作为 `expectedContextId` 传给 `synapse_execute` 或 `synapse_start_interactive`
 - **AND** 工具说明和指引均强调状态查询只读、不会触发 Probe，提醒避免循环查询。只读核对止于观察，状态响应不提供执行上下文 ID。
