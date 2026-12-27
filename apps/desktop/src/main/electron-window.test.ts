@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { createBrowserWindowOptions, resolveTitleBarOverlay } from './electron-window.js';
+import {
+  createBrowserWindowOptions,
+  resolveTitleBarOverlay,
+  rendererDocument,
+} from './electron-window.js';
 
 describe('electron window options', () => {
+  it('uses the same application document for startup, navigation and events', () => {
+    const development = 'http://127.0.0.1:4173/';
+    const file = 'file:///app/renderer/index.html';
+    const packaged = rendererDocument(file, true, development);
+    expect(packaged.url).toBe(file);
+    expect(packaged.matches(file + '#settings')).toBe(true);
+    expect(packaged.matches(development)).toBe(false);
+    expect(packaged.matches('about:blank')).toBe(false);
+    expect(packaged.matches('')).toBe(false);
+    const dev = rendererDocument(file, false, development);
+    expect(dev.url).toBe(development);
+    expect(dev.matches(development + 'other.html')).toBe(false);
+    expect(dev.matches(development)).toBe(true);
+  });
   it('uses hidden titleBarOverlay on Windows synced to scheme', () => {
     const dark = createBrowserWindowOptions('/preload.cjs', { platform: 'win32', scheme: 'dark' });
     expect(dark.titleBarStyle).toBe('hidden');

@@ -26,11 +26,12 @@ import {
   DesktopWindowRegistry,
   createBrowserWindowOptions,
   registerWindowLifecycle,
+  rendererDocument,
   resolveTitleBarOverlay,
   resolveWindowBackgroundColor,
 } from './electron-window.js';
 import { buildApprovalNotification } from './approval-notification.js';
-import { runBoundedShutdown } from './bounded-shutdown.js';
+import { runBoundedShutdown, SHUTDOWN_TIMEOUT_MS } from './bounded-shutdown.js';
 import { GeneralSettingsController } from './settings/general-settings-controller.js';
 import { sanitizeGeneralSettings } from './settings/general-settings.js';
 import { SessionIpcAdapter } from './session-ipc-adapter.js';
@@ -44,11 +45,14 @@ import { MacosUpdateAdapter } from './updates/macos-update-adapter.js';
 import { SparkleProcess } from './updates/sparkle-process.js';
 
 const windows = new DesktopWindowRegistry<BrowserWindow>();
+const directory = import.meta.dirname ?? join(app.getAppPath(), 'dist/main');
+const renderer = rendererDocument(
+  pathToFileURL(join(directory, '../renderer/index.html')).href,
+  app.isPackaged,
+  process.env.SYNAPSE_TERM_RENDERER_URL,
+);
 let windowControls: ReturnType<typeof registerWindowLifecycle> | undefined;
 let tray: Tray | undefined;
-
-// 退出清理的硬上限：任一清理环节挂起都不能让进程或安装程序无限等待。
-const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 const userDataOverride = process.env.SYNAPSE_TERM_USER_DATA_DIR?.trim();
 if (userDataOverride !== undefined && userDataOverride.length > 0) {
@@ -74,7 +78,7 @@ function buildThemeState(settings: GeneralSettings): ThemeState {
 function syncWindowChromeScheme(scheme: 'light' | 'dark'): void {
   const background = resolveWindowBackgroundColor(scheme);
   const overlay = resolveTitleBarOverlay(scheme);
-  for (const window of BrowserWindow.getAllWindows()) {
+  for (const window of windows) {
     if (window.isDestroyed()) continue;
     window.setBackgroundColor(background);
     if (process.platform === 'win32' && typeof window.setTitleBarOverlay === 'function') {
@@ -141,7 +145,6 @@ function promptWindowClose(window: BrowserWindow): 'cancel' | 'detach' | 'quit' 
 }
 
 function createWindow(): void {
-  const directory = import.meta.dirname ?? join(app.getAppPath(), 'dist/main');
   const preloadPath = join(directory, '../preload/preload.cjs');
   const scheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   const window = windows.retain(
@@ -178,9 +181,14 @@ function createWindow(): void {
     }
     return { action: 'deny' };
   });
-  const developmentUrl = process.env.SYNAPSE_TERM_RENDERER_URL;
-  if (developmentUrl !== undefined) void window.loadURL(developmentUrl);
-  else void window.loadFile(join(directory, '../renderer/index.html'));
+  const guard = (event: { url: string; preventDefault(): void }) => {
+    if (!renderer.matches(event.url)) event.preventDefault();
+  };
+  window.webContents.on('will-navigate', guard);
+  window.webContents.on('will-redirect', guard);
+  void window
+    .loadURL(renderer.url)
+    .catch((error: unknown) => console.error('[desktop-main] renderer load failed', error));
 }
 
 function registerIpc(
@@ -218,26 +226,13 @@ function registerIpc(
 }
 
 function isTrustedRendererEvent(event: Electron.IpcMainInvokeEvent): boolean {
-  if (!BrowserWindow.fromWebContents(event.sender) || event.senderFrame !== event.sender.mainFrame)
-    return false;
-  const url = event.senderFrame?.url;
-  if (typeof url !== 'string' || url.length === 0) return false;
-  try {
-    const parsed = new URL(url);
-    const directory = import.meta.dirname ?? join(app.getAppPath(), 'dist/main');
-    const expected = new URL(
-      !app.isPackaged && process.env.SYNAPSE_TERM_RENDERER_URL
-        ? process.env.SYNAPSE_TERM_RENDERER_URL
-        : pathToFileURL(join(directory, '../renderer/index.html')).href,
-    );
-    return (
-      parsed.protocol === expected.protocol &&
-      parsed.host === expected.host &&
-      parsed.pathname === expected.pathname
-    );
-  } catch {
-    return false;
-  }
+  const window = BrowserWindow.fromWebContents(event.sender);
+  return (
+    !!window &&
+    windows.has(window) &&
+    event.senderFrame === event.sender.mainFrame &&
+    renderer.matches(event.senderFrame.url)
+  );
 }
 
 function notifyBackgroundApproval(payload: unknown): void {
@@ -249,15 +244,16 @@ function notifyBackgroundApproval(payload: unknown): void {
 }
 
 function broadcast(channel: DesktopIpcEventChannel, payload: unknown): void {
-  const openWindows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
-  if (channel === 'mcp:approval') {
-    const hasFocused = openWindows.some(
-      (window) => !window.isMinimized() && window.isVisible() && window.isFocused(),
-    );
-    if (!hasFocused) notifyBackgroundApproval(payload);
-  }
-  for (const window of openWindows) {
+  let hasFocused = false;
+  for (const window of windows) {
+    if (
+      window.isDestroyed() ||
+      window.webContents.isDestroyed() ||
+      !renderer.matches(window.webContents.getURL())
+    )
+      continue;
     if (channel === 'mcp:approval') {
+      hasFocused ||= !window.isMinimized() && window.isVisible() && window.isFocused();
       if (window.isMinimized()) window.restore();
       window.show();
       window.focus();
@@ -266,12 +262,13 @@ function broadcast(channel: DesktopIpcEventChannel, payload: unknown): void {
 
     window.webContents.send(channel, payload);
   }
+  if (channel === 'mcp:approval' && !hasFocused) notifyBackgroundApproval(payload);
 }
 
 function registerMcpIpc(controller: McpController, lifecycle: DesktopLifecycle): void {
   const handlers: Record<string, (args: readonly unknown[]) => Promise<unknown> | unknown> = {
     'mcp:get-settings': () => controller.getSettings(),
-    'mcp:update-settings': (args) => controller.updateSettings(args[0] as never),
+    'mcp:update-settings': (args) => controller.updateSettings(args[0]),
     'mcp:regenerate-token': () => controller.regenerateToken(),
     'mcp:revoke-token': () => controller.revokeToken(),
     'mcp:get-status': () => controller.getStatus(),
@@ -279,7 +276,7 @@ function registerMcpIpc(controller: McpController, lifecycle: DesktopLifecycle):
     'mcp:share-session': (args) => controller.share(String(args[0])),
     'mcp:unshare-session': (args) => controller.unshare(String(args[0])),
     'mcp:get-pending-approval': () => controller.getPendingApproval(),
-    'mcp:decide-approval': (args) => controller.decideApproval(String(args[0]), args[1] as never),
+    'mcp:decide-approval': (args) => controller.decideApproval(String(args[0]), args[1]),
   };
   for (const [channel, handler] of Object.entries(handlers)) {
     ipcMain.handle(channel, async (event, ...argumentsValue: unknown[]) => {
