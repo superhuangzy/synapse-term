@@ -21,3 +21,11 @@ P1 `69b8dd9` 与 `round-3-p1` 已核对。
 
 - REQ-002 关联 [设置](../../../openspec/specs/settings-workspace/spec.md) 的 MCP Service Configuration Section 和 Identify individual unshare actions，要求名称、登记时间、逐项撤销。[工作区](../../../openspec/specs/desktop-terminal/spec.md)要求允许同名、按 ID 更新摘要。关联 [Sharing](../../../CONTEXT.md) 与 ADR-0014。
 - 新需求 0，既有偏差 1 项 FIX-006 转 P5。用户仍可按完整 ID 核对或在标签菜单中操作。历史别名检索见[需求池](../BACKLOG.md)。快捷键复杂度按 TD-001 转 P6。文档、格式和差异检查退出 0。 Codex 验收通过。
+
+P2 `1a6e94d` 与 `round-3-p2` 已核对。
+
+## P3 评审
+
+05:26 · 结果 NO-CANDIDATE。名称可随时重复，重用的旧名会让两个 ID 都命中。历史搜索增加歧义与状态维护，预期收益缺少证据。改为按当前清单辨认、完整 ID 核对，沿用 REQ-001/002，待出现旧名为唯一线索且无可用 ID 的反馈再审。目录线索仍缺摘要支持。给登记时的快照加注能保留历史，但会继续误导逐项撤销。应满足现有契约，保持首次登记时间与 ID，由 P5 回归交换名称的反例。
+
+- 本轮无新增行为、决策依赖或变更。词汇与 ADR 边界已足够。清单和撤销按[首次共享指南](../../getting-started/share-a-session.md)操作，用户步骤相同。维护者按[测试矩阵](../../development/testing.md)补充改名场景。另核对快捷键参考与输入分派测试。文档、格式和差异检查退出 0。 Codex 验收通过。
