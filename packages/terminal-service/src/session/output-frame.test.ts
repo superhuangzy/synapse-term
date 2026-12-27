@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { splitTerminalOutput } from './output-frame.js';
 
 describe('splitTerminalOutput', () => {
+  it.each(['\x1b>', '\x1b7', '\x1b]0;title\x9c'])('flushes %j before an idle prompt', (control) => {
+    const data = control + '$ ';
+    expect(splitTerminalOutput(data, 64)).toEqual({ chunks: [data], carry: '' });
+  });
+
   it('splits plain text by byte budget', () => {
     expect(splitTerminalOutput('abcdef', 3).chunks).toEqual(['abc', 'def']);
   });
