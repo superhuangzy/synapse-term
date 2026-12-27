@@ -35,7 +35,11 @@ describe('SettingsWorkspace', () => {
         onToggleEnabled={vi.fn()}
         onToggleShowToken={vi.fn()}
         onUnshare={vi.fn()}
-        shared={[{ id: 'session-1', title: 'build', sharedAt: '2026-08-25T00:00:00Z' }]}
+        shared={['b1234', 'a1234', 'xy'].map((id) => ({
+          id,
+          title: 'build',
+          sharedAt: '2026-08-25T00:00:00Z',
+        }))}
         showToken={false}
         settings={{ enabled: true, approvalMode: 'full', port: 4_739, token: 'token-value' }}
         status={{ running: true, connectionString: 'http://127.0.0.1:4739/mcp' }}
@@ -44,7 +48,9 @@ describe('SettingsWorkspace', () => {
     expect(markup).toContain('MCP 服务');
     expect(markup).toContain('完全权限会自动执行高风险命令');
     expect(markup).toContain('http://127.0.0.1:4739/mcp');
-    expect(markup).toContain('取消共享');
+    for (const suffix of ['a1234', 'b1234', 'xy']) {
+      expect(markup).toContain(`aria-label="取消共享 build（ID 后缀 ${suffix}）"`);
+    }
     expect(markup).not.toContain('暂无设置项');
   });
 

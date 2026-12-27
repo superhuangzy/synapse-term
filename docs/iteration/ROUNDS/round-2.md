@@ -26,3 +26,13 @@ P2 `5dac93d` 与 `round-2-p2` 已核对。
 04:29 · REQ-002 入选。完整 ID 逐行可读，是维持现状的最强理由。单独按 Tab 听按钮名时行内文字缺失，按同名组加后缀即可辨认。逐个读 UUID 过长，按序号在重排时会漂移。沿用已有 ID 和共享清单，撤回 Renderer 与测试即可回退。没有跨会话决策或迁移。其余线索沿用 P2 去向。
 
 `identify-unshare-targets` 使用 spec-driven。核对 proposal、design、settings-workspace 增量与 tasks 正文，场景 1 对应 1.1，场景 2 对应 1.2，2.1 整体验收。`openspec status --change identify-unshare-targets --json` 规划完整，四项 done。`openspec validate identify-unshare-targets --type change --strict --no-interactive --json` valid=true，`openspec instructions apply --change identify-unshare-targets --json` ready，0/3，无缺件。均退出 0。结果 DONE。 Codex 验收通过。
+
+P3 `2cc6d3e` 与 `round-2-p3` 已核对。
+
+## P4 开发
+
+04:30–04:36 · Codex 执行 `identify-unshare-targets` 3/3，结果 DONE，已实现，待整轮验收。
+
+- 设置组件先因缺少「ID 后缀 a1234」失败（退出 1），共用 Renderer 的 getSessionLabel 后 `pnpm test settings-workspace.test.tsx all-sessions-popover.test.tsx session-alias.test.ts` 19/19。覆盖同尾冲突、短 ID、倒序和筛选稳定性。
+- [键盘 E2E](../../../apps/desktop/e2e/mcp-access.spec.ts) 保留私有项，按 Tab 定位再按 Enter，只有第二项撤销，第一项恢复短名。隔离 Electron 双 PTY 按 UUID 核对两个按钮，返回后两项均能聚焦原终端。浅深色 360、420、850、1280 宽度，合成 UUID 可见，按钮中心可点击，焦点框 2px，文字对比度浅 5.91、深 6.93，控制台错误 0。首版探针重复配置剪贴板且主题未切换，移除注入并经外观面板核实属性后复测，计 1 次返工。等待、错误路径按 P1 基线交 P5。
+- 设置辨认以 settings-workspace 为准。为使用者修改[首次共享](../../getting-started/share-a-session.md)，为维护者同步[验证矩阵](../../development/testing.md)。无新术语、接口或授权，核对 ADR-0014、受限 preload 与安全文档。`pnpm verify`（含格式、链接、Lint、类型，802 通过 / 5 条件跳过）、`pnpm build`、`pnpm test:e2e`（68 通过 / 3 真实环境单列）、严格校验与 `git diff --check` 均退出 0。 Codex 验收通过。

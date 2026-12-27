@@ -94,6 +94,43 @@ test('refreshes MCP status and Sharing after cancellation and token changes', as
   await expect(workspace.getByText('暂无共享 Session')).toBeVisible();
 });
 
+test('按 ID 后缀只取消第二个同名 Session 的共享', async ({ page }) => {
+  await page.goto('/?sessions=3');
+  const tabs = page.getByRole('tab');
+  await tabs.nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '重命名' }).click();
+  const rename = page.getByRole('dialog', { name: '重命名会话' });
+  await rename.getByLabel('名称').fill('session 1');
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(rename).toHaveCount(0);
+
+  for (const tab of [tabs.first(), tabs.nth(1)]) {
+    await tab.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '共享到 MCP' }).click();
+    const dialog = page.getByRole('dialog', { name: '共享终端会话' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await page.getByRole('button', { name: '设置' }).click();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: /MCP 服务/ })
+    .click();
+  const shared = page.getByRole('region', { name: '已共享 Session' });
+  await shared.getByRole('button', { name: /取消共享 session 1.*on-1/ }).press('Tab');
+  const second = shared.getByRole('button', { name: /取消共享 session 1.*on-2/ });
+  await expect(second).toBeFocused();
+  await second.press('Enter');
+  await expect(shared.getByRole('button')).toHaveAccessibleName('取消共享 session 1');
+  await expect(shared.locator('code')).toHaveText(['session-1']);
+  await page.getByRole('button', { name: '返回工作区' }).click();
+  await expect(tabs).toHaveCount(3);
+  await expect(page.locator('.session-tab .session-shared-indicator')).toHaveCount(1);
+  await expect(tabs.first().locator('.session-shared-indicator')).toBeVisible();
+});
+
 test('shares a session, approves an external call once, and keeps local typing available', async ({
   page,
 }) => {

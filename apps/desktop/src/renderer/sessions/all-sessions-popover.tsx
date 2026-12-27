@@ -4,12 +4,11 @@ import { Search, Share2, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
+import { getSessionLabel, MIN_ID_FRAGMENT_LENGTH } from '../session-alias.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { UnseenOutputIndicator } from './unseen-output-indicator.js';
-
-const MIN_ID_FRAGMENT_LENGTH = 4;
 
 function searchKey(value: string): string {
   // 同一个 Σ 在查询末尾会转成 ς，在名称中间会转成 σ。
@@ -27,20 +26,6 @@ function filterSessions(sessions: SessionSummary[], query: string): SessionSumma
       searchKey(value).includes(term),
     );
   });
-}
-
-function sessionIdSuffix(session: SessionSummary, sessions: SessionSummary[]): string {
-  const peers = sessions.filter((item) => item.title === session.title && item.id !== session.id);
-  if (peers.length === 0) return '';
-
-  let length = MIN_ID_FRAGMENT_LENGTH;
-  while (
-    length < session.id.length &&
-    peers.some((item) => item.id.endsWith(session.id.slice(-length)))
-  ) {
-    length += 1;
-  }
-  return session.id.slice(-length);
 }
 
 export function AllSessionsPopover({
@@ -123,8 +108,7 @@ export function AllSessionsPopover({
       <div aria-label="会话列表" className="session-all-list" id={listId} role="listbox">
         {visibleSessions.map((session) => {
           const availability = getSessionAvailability(session);
-          const suffix = sessionIdSuffix(session, sessions);
-          const name = suffix ? `${session.title}（ID 后缀 ${suffix}）` : session.title;
+          const { name, suffix } = getSessionLabel(session, sessions);
           const interactive = isInteractiveSession(session);
           const shared = isShared?.(session.id) === true;
           const unseen = unseenSessionIds?.has(session.id);

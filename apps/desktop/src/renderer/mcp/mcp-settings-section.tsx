@@ -7,6 +7,7 @@ import type {
   McpSettings,
   SharedMcpSession,
 } from '../../shared/contracts.js';
+import { getSessionLabel } from '../session-alias.js';
 
 const MODES: Array<{
   label: string;
@@ -372,7 +373,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                     {new Date(session.sharedAt).toLocaleString()}
                   </time>
                   <button
-                    aria-label={`取消共享 ${session.title}`}
+                    aria-label={`取消共享 ${getSessionLabel(session, props.shared).name}`}
                     className="mcp-action-button is-danger is-compact"
                     onClick={() => props.onUnshare(session.id)}
                     type="button"
