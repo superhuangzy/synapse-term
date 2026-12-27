@@ -7,7 +7,7 @@
 第 1 轮 `identify-sessions-in-quick-switch` 已通过开工审查。[方案决策](../../openspec/changes/identify-sessions-in-quick-switch/design.md) · [增量场景](../../openspec/changes/identify-sessions-in-quick-switch/specs/desktop-terminal/spec.md)
 
 - 在多个同名 Shell 间工作的用户只能逐个切换核对或预先重命名。用户拿着审批卡片中的 Session ID，或想找列表中显示「终端启动失败」的项，也无法用这两条线索缩小范围。
-- [本地复现](ROUNDS/round-1.md)和[同任务对照及原帖](RESEARCH/round-1.md)指向同一结果。历史[导航讨论](https://github.com/superhuangzy/synapse-term/issues/17#issuecomment-6245172337)有类似设想，当前只有名称、终端类型和 PTY 原值能匹配。缺少误选率数据。
+- [本地复现](ROUNDS/round-1.md)和[同任务对照及原帖](RESEARCH/round-1.md)指向同一结果。历史[导航讨论](https://github.com/superhuangzy/synapse-term/issues/17#issuecomment-6245172337)有类似设想，轮初只有名称、终端类型和 PTY 原值能匹配。缺少误选率数据。
 - 归属为 [desktop-terminal](../../openspec/specs/desktop-terminal/spec.md) 的全部会话选择，兼顾[交互反馈](../../openspec/specs/interaction-feedback/spec.md)的宽度与确认要求。用户入口见[终端工作区](../guides/terminal-workspace.md)，验证见[工作区回归矩阵](../development/testing.md)。
 - 验收应在同名、同类型、同状态下让用户辨认并选择指定 ID，保住旧查询、退出项、空结果、候选消失、输入法和取消归焦。增加标识会占用窄窗空间，需实际检查。
 

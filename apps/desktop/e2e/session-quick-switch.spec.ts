@@ -70,7 +70,12 @@ test('全部会话：辨认同名目标，取消关闭后按 ID 切换', async (
   await expect(confirmation).toContainText('第 2 个标签');
   await confirmation.getByRole('button', { name: '取消' }).click();
   await expect(tabs).toHaveCount(2);
+  await expect(page.locator('[data-session-id="session-1"] .xterm-helper-textarea')).toBeFocused();
   await page.keyboard.press('Control+Shift+O');
+  await search.fill('on-2');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await search.clear();
+  await expect(list.getByRole('option')).toHaveText([/on-1/, /on-2/]);
   await search.fill(' SESSION-2 ');
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(second).toBeVisible();

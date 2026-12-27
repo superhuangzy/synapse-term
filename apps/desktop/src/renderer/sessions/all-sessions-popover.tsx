@@ -11,15 +11,20 @@ import { UnseenOutputIndicator } from './unseen-output-indicator.js';
 
 const MIN_ID_FRAGMENT_LENGTH = 4;
 
+function searchKey(value: string): string {
+  // 同一个 Σ 在查询末尾会转成 ς，在名称中间会转成 σ。
+  return value.toLowerCase().replaceAll('ς', 'σ');
+}
+
 function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
-  const term = query.trim().toLowerCase();
+  const term = searchKey(query.trim());
   if (!term) return sessions;
   return sessions.filter((session) => {
-    const id = session.id.toLowerCase();
+    const id = searchKey(session.id);
     if (id === term || (term.length >= MIN_ID_FRAGMENT_LENGTH && id.includes(term))) return true;
     const status = getSessionAvailability(session).label;
     return [session.title, session.terminalType, session.pty, status].some((value) =>
-      value.toLowerCase().includes(term),
+      searchKey(value).includes(term),
     );
   });
 }

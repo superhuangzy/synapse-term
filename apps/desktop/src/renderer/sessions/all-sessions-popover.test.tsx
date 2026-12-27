@@ -86,6 +86,18 @@ it.each(['  SESSION-20  ', 'N-20', '已退出', 'EXITED'])(
   },
 );
 
+it('希腊字母 Σ 在查询末尾和名称中间仍匹配，回车选择原顺序首项', () => {
+  const first: SessionSummary = {
+    id: 'one',
+    title: 'ΚΟΣΜΟΣ',
+    terminalType: 'Bash',
+    pty: 'running',
+  };
+  const search = render([first, { ...first, id: 'two', title: 'ΚΟΣ' }], 'ΚΟΣ');
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(first);
+});
+
 it('短词能匹配完整短 ID，忽略其他 ID 的片段', () => {
   const target: SessionSummary = { id: 'abc', title: '本地', terminalType: 'Bash', pty: 'running' };
   const search = render([{ ...target, id: 'xyz-abc' }, target], 'ABC');
