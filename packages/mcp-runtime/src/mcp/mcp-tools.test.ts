@@ -63,6 +63,22 @@ describe('MCP tool contract', () => {
         await client.connect(clientTransport);
         const tool = (await client.listTools()).tools.find((entry) => entry.name === name);
         expect(tool?.inputSchema.required).toContain('expectedContextId');
+        expect(tool?.inputSchema.required).toContain('sessionId');
+        for (const [toolName, args, expected] of [
+          ['synapse_status', {}, /^SESSION_EXPIRED:/],
+          ['synapse_observe', { sessionId: 's', maxBytes: -1 }, /^POLICY_DENIED:/],
+          [
+            'synapse_execute',
+            { sessionId: 's', command: 123, expectedContextId: 'ctx' },
+            /^COMMAND_NOT_AUDITABLE:/,
+          ],
+        ] as const) {
+          const invalid = await client.callTool({ name: toolName, arguments: args });
+          expect(invalid).toMatchObject({
+            isError: true,
+            content: [{ text: expect.stringMatching(expected) }],
+          });
+        }
         const args = {
           sessionId: 'session-1',
           command: 'pwd',
