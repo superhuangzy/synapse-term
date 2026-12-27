@@ -18,7 +18,7 @@
 
 ## REQ-002 · 按按钮名称辨认要取消共享的 Session
 
-**可访问性 · 候选**
+**可访问性 · 入选** · [identify-unshare-targets](../../openspec/changes/identify-unshare-targets/design.md)
 
 - 用键盘和读屏软件管理同名 Session 时，逐行读出完整 ID 才能核对对象。两个「取消共享」动作在按钮列表中同名。[真实 Electron 复现](ROUNDS/round-2.md) · [产品对照](RESEARCH/round-2.md)
 - 希望单独听到按钮名称时就能核对目标，提交后只撤销该 Session 的 Sharing。现有[设置规格](../../openspec/specs/settings-workspace/spec.md)规定逐项撤销。REQ-001 覆盖工作区快速切换，设置中还没有同等的辨认线索。

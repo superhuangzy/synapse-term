@@ -18,3 +18,11 @@ P1 `9d0e334` 与 `round-2-p1` 已核对。
 ## P2 收集
 
 04:25 · `openspec context`、`list` 和 `list --specs` 的 JSON 输出核对成功。17 份生效规格中，settings-workspace 承诺逐项取消，mcp-session-sharing 规定显式共享，interaction-feedback 约束异步与防连点。更新变更只重申受限 preload，文件传输未涉及本问题。合并为 [REQ-002](../BACKLOG.md) 一个候选，交 P5 核对 FIX-002 与已有文案，长段落交 P6。结果 DONE。 Codex 验收通过。
+
+P2 `5dac93d` 与 `round-2-p2` 已核对。
+
+## P3 评审
+
+04:29 · REQ-002 入选。完整 ID 逐行可读，是维持现状的最强理由。单独按 Tab 听按钮名时行内文字缺失，按同名组加后缀即可辨认。逐个读 UUID 过长，按序号在重排时会漂移。沿用已有 ID 和共享清单，撤回 Renderer 与测试即可回退。没有跨会话决策或迁移。其余线索沿用 P2 去向。
+
+`identify-unshare-targets` 使用 spec-driven。核对 proposal、design、settings-workspace 增量与 tasks 正文，场景 1 对应 1.1，场景 2 对应 1.2，2.1 整体验收。`openspec status --change identify-unshare-targets --json` 规划完整，四项 done。`openspec validate identify-unshare-targets --type change --strict --no-interactive --json` valid=true，`openspec instructions apply --change identify-unshare-targets --json` ready，0/3，无缺件。均退出 0。结果 DONE。 Codex 验收通过。
