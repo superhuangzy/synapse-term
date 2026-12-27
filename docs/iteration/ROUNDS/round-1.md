@@ -28,3 +28,12 @@ P1 提交 `1d60f51`，已核对 `round-1-p1` 指向。
 - [应用更新](../../../openspec/changes/add-github-app-updates/tasks.md)余两项外部验收，[文件传输与状态](../../../openspec/changes/add-terminal-file-transfer-and-status/proposal.md)尚未实施，二者均与本次查找行为无重叠。`gh issue list --state open` 为空。
 - [弹层](../../../apps/desktop/src/renderer/sessions/all-sessions-popover.tsx)的过滤与候选更新共用同一函数，选择与关闭交给 [workspace-overlays](../../../apps/desktop/src/renderer/workspace/workspace-overlays.tsx) 按 ID 处理。把同名辨认、ID 查找和可读状态筛选合为 [REQ-001](../BACKLOG.md)。现有选项旁的状态与输入法测试复用。旧工单中的整套页面改版超出本次障碍，后续按具体路径复核。
 - [TD-001](../TECH_DEBT.md) 仅跟踪键盘路由复杂度，待 P6 审查。轮前无门禁失败。结果 DONE，Codex 验收通过，新增候选 1 项，未新增缺陷。
+
+P2 提交 `2163bfb`，`round-1-p2` 已核对。
+
+## P3 评审
+
+- 03:04–03:08 总控选中 REQ-001。已有改名和上下键，但用户事先没改名时，同名项缺少可核对身份。最强反对意见是额外信息挤压名称，且搜索一个字符可能误匹配大多数 UUID。决定仅给同名项补足能区分的末位，按完整列表计算，ID 片段从 4 位开始。窄窗若不能辨认就调整布局。保留所有旧检索与完整 ID 选择，排除内容预览和新增外部能力。失败可回退弹层、样式、配套用例与指南，并逆向恢复新增条目。
+- 单上下文下采用 grilling 和 domain-modeling 核对正常路径、目标变更、空结果与权限。身份来自已有摘要，可逆呈现无需新增术语、ADR 或决策地图。涉及用户的「找到已有 Session」与开发者的「工作区回归矩阵」。其余文档检查既有工作区快捷键、受限 preload 和显式 Sharing。
+- `identify-sessions-in-quick-switch` 执行 `openspec new change` 与各产物 instructions，逐次读取依赖并核对正文。ID 与状态查找对应 1.1，同名与关闭对应 1.2，布局与边界对应 1.3，集成门禁对应 2.1。`openspec status --change … --json` 返回 isPlanningComplete=true、4/4 done，`openspec validate … --type change --strict --no-interactive --json` 为 valid=true、0 issues，`openspec instructions apply --change … --json` 为 ready、0/4、无缺件。三项退出码均为 0。
+- 结果 DONE，Codex 验收通过。规划独立提交后由 Codex 实施（含验证与文档超过 3 个项目文件）。
