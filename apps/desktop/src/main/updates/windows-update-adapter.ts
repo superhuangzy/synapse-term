@@ -22,6 +22,7 @@ export class WindowsUpdateAdapter implements UpdateAdapter {
   #cancellation: CancellationToken | null = null;
   #rejectInstall: ((error: Error) => void) | null = null;
   #installRequested = false;
+  #checking = false;
 
   constructor(currentVersion: string, onInstallError: () => void) {
     this.#currentVersion = currentVersion;
@@ -29,9 +30,21 @@ export class WindowsUpdateAdapter implements UpdateAdapter {
   }
 
   async check(signal: AbortSignal) {
+    // electron-updater 的检查阶段不接受取消令牌，超时后仍需等原调用结算。
+    if (this.#checking) throw new Error('Windows update check still pending');
+    this.#checking = true;
+    try {
+      return await this.#check(signal);
+    } finally {
+      this.#checking = false;
+    }
+  }
+
+  async #check(signal: AbortSignal) {
     this.#release = null;
     this.#downloaded = null;
     const release = await discoverRelease('win32', this.#currentVersion, signal);
+    signal.throwIfAborted();
     if (!release) return null;
     const updater = new NsisUpdater({
       provider: 'generic',

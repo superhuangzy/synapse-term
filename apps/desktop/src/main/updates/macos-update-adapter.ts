@@ -80,7 +80,10 @@ export class MacosUpdateAdapter implements UpdateAdapter {
   ): Promise<void> {
     const candidate = this.#candidate;
     if (!candidate || !this.#release) throw new Error('No macOS update candidate');
-    await (this.#cacheReady ??= this.#clearStagingCache());
+    await (this.#cacheReady ??= this.#clearStagingCache().catch((error: unknown) => {
+      this.#cacheReady = null;
+      throw error;
+    }));
     signal.throwIfAborted();
     this.#file = null;
     if (this.#directory) await rm(this.#directory, { recursive: true, force: true });
@@ -111,7 +114,7 @@ export class MacosUpdateAdapter implements UpdateAdapter {
         await reader.cancel();
       }
       onProgress({ phase: 'verifying' });
-      await verifyPackage(path, candidate);
+      await verifyPackage(path, candidate, signal);
       signal.throwIfAborted();
       this.#file = path;
       this.#directory = directory;
@@ -154,7 +157,11 @@ export class MacosUpdateAdapter implements UpdateAdapter {
   }
 }
 
-async function verifyPackage(path: string, candidate: SparkleCandidate): Promise<void> {
+async function verifyPackage(
+  path: string,
+  candidate: SparkleCandidate,
+  signal?: AbortSignal,
+): Promise<void> {
   const info = await lstat(path);
   if (!info.isFile() || info.size !== candidate.length || info.size > MAX_UPDATE_BYTES) {
     throw new UpdateVerificationError('Invalid macOS update file');
@@ -167,7 +174,14 @@ async function verifyPackage(path: string, candidate: SparkleCandidate): Promise
       x: Buffer.from(candidate.publicKey, 'base64').toString('base64url'),
     },
   });
-  if (!verify(null, await readFile(path), key, Buffer.from(candidate.signature, 'base64'))) {
+  const data = await readFile(path, { signal });
+  signal?.throwIfAborted();
+  const verified = await new Promise<boolean>((resolve, reject) => {
+    verify(null, data, key, Buffer.from(candidate.signature, 'base64'), (error, valid) =>
+      error ? reject(error) : resolve(valid),
+    );
+  });
+  if (!verified) {
     throw new UpdateVerificationError('Invalid Ed25519 update signature');
   }
 }
