@@ -94,6 +94,26 @@ describe('McpController', () => {
     actor.dispose();
   });
 
+  it('共享后交换名称，清单按 ID 读取当前名称并保留登记时间', async () => {
+    const { controller, sessions } = await createController(true);
+    const first = await sessions.add('a');
+    const second = await sessions.add('b');
+    await controller.share('a');
+    const initial = await controller.share('b');
+
+    await first.actor.rename('b');
+    await second.actor.rename('a');
+    const expected = [
+      { ...initial[0], title: 'b' },
+      { ...initial[1], title: 'a' },
+    ];
+    expect(controller.listShared()).toEqual(expected);
+    expect(await controller.share('a')).toEqual(expected);
+    expect(await controller.unshare('b')).toEqual([expected[0]]);
+    first.actor.dispose();
+    second.actor.dispose();
+  });
+
   it('keeps Sharing and the same endpoint while changing only approval mode', async () => {
     const { controller, sessions, serverOperations } = await createController();
     await controller.updateSettings({ enabled: true });

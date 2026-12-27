@@ -261,6 +261,8 @@ export function createMockDesktopApi(): DesktopApi {
         if (current === undefined) throw new Error('Session not found');
         const next = { ...current, title: alias };
         sessions.set(sessionId, next);
+        const shared = sharedSessions.get(sessionId);
+        if (shared) sharedSessions.set(sessionId, { ...shared, title: alias });
         emitSession(next);
         return next;
       },

@@ -35,3 +35,11 @@ P3 `f4d5fba` 与 `round-3-p3` 已核对。
 ## P4 开发
 
 05:26 · 结果 NO-CHANGE。复核 P3 结论与 `git diff --name-only round-2-done...HEAD -- apps packages openspec scripts`，输出为空。未入选新需求，当前两个活动变更另有范围。沿用轮初工程基线，文档、格式和差异检查退出 0。 Codex 验收通过。
+
+P4 `d206592` 与 `round-3-p4` 已核对。
+
+## P5 修复
+
+05:26–05:34 · 结果 DONE。[FIX-006](../P5-3.md) 修复存量 P1，控制器和 Mock 两条路径均先红后绿，Meitner 对基线与修补后分别复核通过。无新增权限、IPC、订阅或外部契约。共享指南的逐项操作仍准确，[矩阵](../../development/testing.md)已补改名和日期核对。自愈 2/15，E2E 初稿在进入设置后才尝试改名，已调回进入设置前，并在旧实现上确认因找不到同名按钮而失败。另 1 次为缺陷修补。
+
+- `pnpm verify`、`pnpm build`、`pnpm test:e2e`、`pnpm docs:check`、`git diff --check` 退出 0，Vitest 808 通过 / 5 条件跳过，浏览器 68 通过 / 3 条件跳过。既有 canvas、AttachConsole 与体积提示。57 个 Renderer 文件，复杂度最大 83，315/8951 行重复。构建 main/preload/renderer 为 309/45/2050 ms，JS 727259 B、CSS 541509 B。生产首屏 1376、128、72、72、68 ms，中位 72 ms。 Codex 验收通过。

@@ -11,3 +11,5 @@
 可访问性。在设置 → MCP 服务 → 已共享 Session 中，按 Tab 通过按钮的会话名和 ID 后缀核对同名目标，按 Enter 逐项撤销。等待中防连点，失败后可重试。[首次共享](../getting-started/share-a-session.md) · [需求](BACKLOG.md) · [第 2 轮](ROUNDS/round-2.md)
 
 实现 `521c285`，补正 `85465e5`。[设置测试](../../apps/desktop/src/renderer/settings/settings-feedback.test.tsx) · [浏览器验证](../../apps/desktop/e2e/mcp-access.spec.ts)
+
+第 3 轮补正 [FIX-006](P5-3.md)。共享后改名，再进入设置可按当前名称撤销；同名时按 ID 后缀区分。
