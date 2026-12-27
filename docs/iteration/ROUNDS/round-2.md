@@ -12,3 +12,9 @@
 - 冲突已告知用户。CONTEXT.md 以复制描述共享时点，[实际入口](../../../apps/desktop/src/renderer/workspace/use-mcp-workspace.ts)先登记，复制为后续动作，Escape 仍保留共享，符合[生效场景](../../../openspec/specs/mcp-session-sharing/spec.md)。[交互反馈](../../../openspec/specs/interaction-feedback/spec.md)已要求等待状态和防重复点击。两处均交 P5 查证。`git diff --exit-code round-1-p5 -- apps packages scripts pnpm-lock.yaml package.json` 为 0，`gh issue list --state open` 为空。
 
 04:23 · 复核 Volta 的[三产品对照](../RESEARCH/round-2.md)。Live Share 指南有逐项撤销，Warp 源码区分当前窗格和整个标签，Zellij 独立呈现服务与当前会话状态。核对 #109348、#9736、#6127 原帖。均未量化同名误操作。[W3C APG](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/) 建议同角色不同对象使用可区分的短名称。项目自身障碍以本地真实 Electron 复现为准。结果 DONE。 Codex 验收通过。
+
+P1 `9d0e334` 与 `round-2-p1` 已核对。
+
+## P2 收集
+
+04:25 · `openspec context`、`list` 和 `list --specs` 的 JSON 输出核对成功。17 份生效规格中，settings-workspace 承诺逐项取消，mcp-session-sharing 规定显式共享，interaction-feedback 约束异步与防连点。更新变更只重申受限 preload，文件传输未涉及本问题。合并为 [REQ-002](../BACKLOG.md) 一个候选，交 P5 核对 FIX-002 与已有文案，长段落交 P6。结果 DONE。 Codex 验收通过。
