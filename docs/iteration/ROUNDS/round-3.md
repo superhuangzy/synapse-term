@@ -12,3 +12,12 @@
 再分别以「构建日志」和「发布日志」登记，交换两者名称。按无障碍名称「取消共享 发布日志」并按 Enter，预期撤销第 1 项，实际撤销第 2 项。两端徽标均为第 1 项保留、第 2 项移除（退出 1）。合成会话未连接外部客户端，进程退出后清理。`McpController` 和 Mock 都缓存登记时的名称，真实 `titleOf` 已能按 ID 读取当前摘要。与桌面端重命名广播和设置会话名契约冲突，已说明影响。
 
 05:24 · 结果 DONE。复核 [Chandrasekhar 报告](../RESEARCH/round-3.md)中的 VS Code #192715 与 #194621 实例选择、kitty 0.51.1 的名称和 ID 字段、Zellij #4998 与 0.46.2 旧名复用测试。外部证据各自支持实例引用、按新名显示、按 ID 匹配。报告内复现来自总控隔离测试，已纠正归属。缺少实际发生率与用户原帖直接证明本产品的影响。[历史讨论](https://github.com/superhuangzy/synapse-term/issues/18)已关闭，聚焦审批身份。文档、格式和差异检查退出 0。 Codex 验收通过。
+
+P1 `69b8dd9` 与 `round-3-p1` 已核对。
+
+## P2 收集
+
+05:25 · 结果 DONE。核对 `openspec context`、`list`、`list --specs`，当前仓库 17 个能力，主规格严格通过。两个在途提案处理更新、文件传输与状态，未覆盖清单改名。
+
+- REQ-002 关联 [设置](../../../openspec/specs/settings-workspace/spec.md) 的 MCP Service Configuration Section 和 Identify individual unshare actions，要求名称、登记时间、逐项撤销。[工作区](../../../openspec/specs/desktop-terminal/spec.md)要求允许同名、按 ID 更新摘要。关联 [Sharing](../../../CONTEXT.md) 与 ADR-0014。
+- 新需求 0，既有偏差 1 项 FIX-006 转 P5。用户仍可按完整 ID 核对或在标签菜单中操作。历史别名检索见[需求池](../BACKLOG.md)。快捷键复杂度按 TD-001 转 P6。文档、格式和差异检查退出 0。 Codex 验收通过。
