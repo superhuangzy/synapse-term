@@ -12,11 +12,21 @@ export function useThemeState(api: DesktopApi): ThemeState | undefined {
   const [themeState, setThemeState] = useState<ThemeState | undefined>(undefined);
 
   useEffect(() => {
+    let initial = true;
+    const unsubscribe = api.theme.onChanged((value) => {
+      initial = false;
+      setThemeState(value);
+    });
     void api.theme
       .getState()
-      .then(setThemeState)
+      .then((value) => {
+        if (initial) setThemeState(value);
+      })
       .catch(() => undefined);
-    return api.theme.onChanged(setThemeState);
+    return () => {
+      initial = false;
+      unsubscribe();
+    };
   }, [api]);
 
   useEffect(() => {

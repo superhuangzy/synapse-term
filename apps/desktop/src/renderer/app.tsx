@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState, type JSX } from 'react';
 import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js';
 import { createMockDesktopApi } from './mock-api.js';
 import type { SettingsCategoryId } from './settings/settings-workspace.js';
-import { useUpdateState } from './settings/use-update-state.js';
+import { useHasUpdate } from './settings/use-update-state.js';
 import { TerminalWorkspaceProvider } from './terminal/terminal-workspace.js';
 import { CommandPalette } from './workspace/command-palette.js';
 import { executeCommandPaletteItem } from './workspace/command-palette-items.js';
@@ -23,13 +23,16 @@ let browserMockApi: DesktopApi | undefined;
 
 function getApi(): DesktopApi {
   if (window.synapseTerm !== undefined) return window.synapseTerm;
+  if (window.location.protocol === 'file:' || navigator.userAgent.includes('Electron/')) {
+    throw new Error('无法加载桌面服务，请重新加载窗口。');
+  }
   browserMockApi ??= createMockDesktopApi();
   return browserMockApi;
 }
 
 export function App(): JSX.Element {
   const api = useMemo(getApi, []);
-  const { state: updateState } = useUpdateState(api.updates);
+  const hasUpdate = useHasUpdate(api.updates);
   const isMac =
     api.platform === 'darwin' ||
     (api.platform === undefined &&
@@ -153,8 +156,6 @@ export function App(): JSX.Element {
     mcp.dismissShareDialog();
     openSettings('mcp');
   }, [mcp.dismissShareDialog, openSettings]);
-
-  const hasUpdate = Boolean(updateState?.candidate);
 
   return (
     <div

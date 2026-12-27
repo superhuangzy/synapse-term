@@ -214,7 +214,7 @@ export function WorkspaceOverlays({
   mcp: McpWorkspace;
   onBack: () => void;
   onCloseShareDialog: () => void;
-  onGeneralSettingsChanged: (settings: GeneralSettings) => void;
+  onGeneralSettingsChanged: (settings: GeneralSettings, appearanceChanged: boolean) => void;
   onOpenMcpSettings: () => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged: (shared: readonly SharedMcpSession[]) => void;
