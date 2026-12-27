@@ -78,6 +78,9 @@ export function WorkspaceHeader({
   sharedSessionIds: Set<string>;
   unseenSessionIds: ReadonlySet<string>;
 }): JSX.Element {
+  const allSessionsTitle = `全部会话 (${getShortcutLabel('allSessions', isMac)})`;
+  const unseenCount = unseenSessionIds.size;
+
   return (
     <header className="prototype-header flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
       <div className="prototype-brand flex shrink-0 items-center gap-2 border-r border-border pr-3">
@@ -120,11 +123,14 @@ export function WorkspaceHeader({
           <button
             aria-expanded={isAllSessionsOpen}
             aria-label="全部会话"
-            className="session-tab-tool session-tab-tool-wide"
+            className="session-tab-tool session-tab-tool-wide relative"
             onClick={onToggleAllSessions}
-            title={`全部会话 (${getShortcutLabel('allSessions', isMac)})`}
+            title={
+              unseenCount ? `${allSessionsTitle}，${unseenCount} 个会话有新输出` : allSessionsTitle
+            }
             type="button"
           >
+            {unseenCount > 0 && <span aria-hidden="true" className="session-activity-dot" />}
             <List aria-hidden="true" size={15} />
             <span className="session-all-label">全部会话</span>
             {sessions.length > 0 && <span className="session-count">{sessions.length}</span>}

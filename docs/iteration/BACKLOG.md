@@ -32,7 +32,7 @@
 
 ## REQ-003 · 在固定入口发现屏幕外隐藏会话的新输出
 
-**交互与可访问性 · 已规划** · [第 5 轮](ROUNDS/round-5.md) · [surface-hidden-session-activity](../../openspec/changes/surface-hidden-session-activity/design.md)
+**交互与可访问性 · 已实现，待整轮验收** · [第 5 轮](ROUNDS/round-5.md) · [surface-hidden-session-activity](../../openspec/changes/surface-hidden-session-activity/design.md)
 
 - 同时观察多个后台任务时，当前标签保持焦点，想知道是否需要去看其他 Session。在 420×640 的 20 项工作区，只有第 20 项收到输出时，标签标记和列表里的标记都位于初始可视区之外。需定期水平滚动或打开列表逐项浏览。[复现](ROUNDS/round-5.md) · [tmux #5599 与 kitty #5881](RESEARCH/round-5.md)
 - [现行规格](../../openspec/specs/desktop-terminal/spec.md)要求逐项标记并在显示时清除。固定入口仅显示 Session 总数。希望无需滚动即可感知后台活动，保留逐项标记、顺序和焦点。查看一项后其他项仍应可察觉。

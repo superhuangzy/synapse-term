@@ -1364,6 +1364,16 @@ button:focus-visible {
   color: var(--ui-text-muted);
 }
 
+.session-activity-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-status-info-fg);
+}
+
 .session-unseen-output {
   flex: none;
   color: var(--ui-status-info-fg);

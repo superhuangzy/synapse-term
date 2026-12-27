@@ -26,3 +26,13 @@ P2 `934c713` 与 `round-5-p2` 已核对。
 
 - 按 grilling 和 domain-modeling 核对焦点、清除时机与已显示的分屏。现有隐藏会话与新输出提示已定义，本地汇总无需新术语、ADR 或跨会话决策。本轮 Codex 负责顶栏、测试和两份指南。回退范围见 [design](../../../openspec/changes/surface-hidden-session-activity/design.md)。
 - OpenSpec 2.4.2 `new change surface-hidden-session-activity` 后按 instructions 逐项核对 proposal、specs、design、tasks。`status` 规划完整，4 项 done，`validate --type change --strict --no-interactive` valid=true，`instructions apply` ready，3 项待实施。命令均退出 0。保留原逐项场景并增加屏幕外提示和单独清除。 Codex 验收通过。
+
+P3 `a08fba0` 与 `round-5-p3` 已核对。
+
+## P4 开发
+
+06:32–06:43 · 结果 DONE，REQ-003 已实现，待整轮验收。复核 `a08fba0` 中四份规划及 `instructions apply`。按受限 Renderer 入口和现有标记集合展示 6×6 圆点。按钮名称「全部会话」，原快捷键标题兼作无障碍描述，有提示时追加数量。改动只涉及展示层，无额外订阅、持久化或 IPC。
+
+- [入口回归](../../../apps/desktop/e2e/session-quick-switch.spec.ts)最初把无输出描述写成空串，核对旧快捷键标题后更正。旧版收到两段后仍只有快捷键，缺少「1 个会话有新输出」，退出 1。补实现后，本文件 5 项通过，相关 Vitest 31 项通过。检查总数 20、提示数 1→2→1→0、按 ID 选择、关闭、筛选与取消。
+- 生产 Chromium 在 360、420、1280 宽度浅深色实测。第 20 项输出 1000 段，焦点与输入 x 保留。关闭、悬停、展开三态对比度最低 5.78（浅）和 10.05（深），圆点和按钮中心可命中，重载清空。截图在本地 `.tmp-iteration/activity-{light,dark}-{360,420,1280,list}.png`，无控制台错误。真实 Electron 三路 Node PTY 核对描述 2→2→1→2。辅助技术核对浏览器无障碍描述，未实测读屏。
+- 用户的[终端指南](../../guides/terminal-workspace.md)和维护者的[测试矩阵](../../development/testing.md)已同步。核对 CONTEXT、ADR、架构、安全及快捷键，沿用已有定义。未新增异步操作或焦点停靠点。`pnpm verify`、`pnpm build`、`pnpm test:e2e`、`git diff --check`、OpenSpec 严格检查及任务检查退出 0。810 项通过、5 项条件跳过；浏览器 70 项通过、3 项条件跳过。既有 Canvas 及大包提示。3 项 all_done，remaining=0。 Codex 验收通过。

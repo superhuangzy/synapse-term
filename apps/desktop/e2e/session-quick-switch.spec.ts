@@ -117,6 +117,51 @@ test('全部会话：辨认同名目标，取消关闭后按 ID 切换', async (
   expect(await writes.jsonValue()).toEqual([]);
 });
 
+test('固定入口汇总屏幕外的新输出，查看和移除后逐项清除', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await page.goto('/?sessions=20');
+  const all = page.getByRole('button', { name: '全部会话', exact: true });
+  const terminal = page.locator('[data-focused="true"] .xterm-helper-textarea');
+  await expect(terminal).toBeFocused();
+  const originalTitle = '全部会话 (Ctrl+Shift+O)';
+  await expect(all).toHaveAccessibleDescription(originalTitle);
+  await page.evaluate(() => {
+    const emit = window.__synapseMockTerminalOutput;
+    if (!emit) throw new Error('缺少终端输出入口');
+    emit('session-20', '开始');
+    emit('session-20', '继续');
+  });
+  await expect(page.getByRole('tab').last()).not.toBeInViewport();
+  const indicator = all.locator('.session-activity-dot');
+  await expect(indicator).toBeInViewport({ ratio: 1 });
+  await expect(all).toHaveAccessibleDescription(/1 个会话有新输出/);
+  await expect(all).toHaveAttribute('title', /1 个会话有新输出/);
+  await expect(all).toContainText('20');
+  await expect(terminal).toBeFocused();
+
+  await all.click();
+  const search = page.getByRole('combobox', { name: '搜索会话' });
+  await search.fill('session-20');
+  await search.press('Escape');
+  await expect(all).toHaveAccessibleDescription(/1 个会话有新输出/);
+  await page.evaluate(() => window.__synapseMockTerminalOutput?.('session-19', '后台输出'));
+  await expect(all).toHaveAccessibleDescription(/2 个会话有新输出/);
+  await page.keyboard.press('Control+Shift+O');
+  await search.fill('session-20');
+  await search.press('Enter');
+  await expect(all).toHaveAccessibleDescription(/1 个会话有新输出/);
+  await expect(page.getByRole('tab', { selected: true })).toHaveAccessibleName(
+    'session 20 Git Bash',
+  );
+  await all.click();
+  await page.getByRole('dialog').getByRole('button', { name: '关闭 session 19' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '关闭终端' }).click();
+  await expect(all).toHaveAccessibleDescription(originalTitle);
+  await expect(indicator).toHaveCount(0);
+  await expect(all).toHaveAttribute('title', originalTitle);
+  await expect(all).toContainText('19');
+});
+
 test('可见分屏无提示，隐藏会话的新输出同时标在标签和列表，查看后清除', async ({ page }) => {
   await page.goto('/?sessions=2');
   const panes = page.locator('[data-pane-id]');
