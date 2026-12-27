@@ -101,7 +101,17 @@
 
 ### Requirement: Honest External Session Status
 
-`synapse_status` MUST 只检查调用方提供的单个 `sessionId`，不得创建外部 Lease 或写入 PTY。Session 不存在、未 Sharing、PTY 尚未运行、PTY 已退出或 Sharing 已失效时 MUST 返回 `status: expired`；PTY 运行但 current PTY environment 未验证或不完整时 MUST 返回 `status: not_ready`；PTY 运行且 dialect、platform 和 verificationStatus 均已验证时 MUST 返回 `status: ready`。返回值可以包含受限的 `environment` 摘要（仅含 dialect、platform、verificationStatus）、`readinessReason` 和 active transaction 信息，但不得返回 Token、Lease、capability epoch、`executionContextId` 或其他 Session 列表。`readinessReason` MUST 只描述本地 PTY 生命周期、当前环境验证或用户接管事实，不得声称远程主机、SSH 阶段或连接拓扑。`not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；当远端 Shell 提示符已就绪时，外部客户端应直接调用 `synapse_execute`，由执行管线在发送用户命令前运行固定明文 Probe。
+`synapse_status` MUST 只检查调用方提供的单个 `sessionId`，不得创建外部 Lease 或写入 PTY。Session 不存在、未 Sharing、PTY 尚未运行、PTY 已退出或 Sharing 已失效时 MUST 返回 `status: expired`；PTY 运行但 current PTY environment 未验证或不完整时 MUST 返回 `status: not_ready`；PTY 运行且 dialect、platform 和 verificationStatus 均已验证时 MUST 返回 `status: ready`。返回值可以包含受限的 `environment` 摘要（仅含 dialect、platform、verificationStatus）、`readinessReason` 和 active transaction 信息，但不得返回 Token、Lease、capability epoch、`executionContextId` 或其他 Session 列表。
+
+#### Scenario: Explain local readiness
+
+- **WHEN** 状态快照提供就绪原因
+- **THEN** `readinessReason` MUST 只描述本地 PTY 生命周期、当前环境验证或用户接管事实，不得声称远程主机、SSH 阶段或连接拓扑。
+
+#### Scenario: Recover from an unverified environment
+
+- **WHEN** 状态快照返回未就绪
+- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；当远端 Shell 提示符已就绪时，外部客户端应直接调用 `synapse_execute`，由执行管线在发送用户命令前运行固定明文 Probe。
 
 #### Scenario: Running Session without verified environment
 
@@ -177,7 +187,17 @@
 
 ### Requirement: Auditable Share Text
 
-Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 MCP Server、MCP 服务中配置 `Authorization: Bearer <Token>` 请求头、工具使用顺序、用户命令按原文发送、current PTY environment 以运行时 Probe/status 为准，以及 Probe 可能被目标 Shell、SSH 或远程服务器记录。Share Text MUST NOT 包含真实 Token、Token URL、其他 Session 列表、过时启动 Shell 作为当前事实，或要求外部客户端添加隐式翻译、编码和 wrapper。Session Alias 等用户可编辑字段写入 Share Text 前 MUST 被限制为单行安全文本。外部客户端在首次 `synapse_execute` 前 MUST 先调用 `synapse_observe` 获取终端内容和 `executionContextId`，再将其作为 `expectedContextId` 传入；上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新取得内容和 ID。对于 `synapse_status` 返回的 `not_ready`，Share Text MUST 指导外部客户端不要循环查询 status；在远端提示符就绪后直接使用 `synapse_execute`，由 Synapse Term 先运行 Probe，并在 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
+Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 MCP Server、MCP 服务中配置 `Authorization: Bearer <Token>` 请求头、工具使用顺序、用户命令按原文发送、current PTY environment 以运行时 Probe/status 为准，以及 Probe 可能被目标 Shell、SSH 或远程服务器记录。Share Text MUST NOT 包含真实 Token、Token URL、其他 Session 列表、过时启动 Shell 作为当前事实，或要求外部客户端添加隐式翻译、编码和 wrapper。Session Alias 等用户可编辑字段写入 Share Text 前 MUST 被限制为单行安全文本。
+
+#### Scenario: Observe before the first execution or after a conflict
+
+- **WHEN** 外部客户端按共享文本准备首次执行或处理上下文冲突
+- **THEN** 外部客户端在首次 `synapse_execute` 前 MUST 先调用 `synapse_observe` 获取终端内容和 `executionContextId`，再将其作为 `expectedContextId` 传入；上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新取得内容和 ID。
+
+#### Scenario: Guide the client past a not-ready status
+
+- **WHEN** 外部客户端按共享文本检查状态并收到未就绪结果
+- **THEN** 对于 `synapse_status` 返回的 `not_ready`，Share Text MUST 指导外部客户端不要循环查询 status；在远端提示符就绪后直接使用 `synapse_execute`，由 Synapse Term 先运行 Probe，并在 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
 
 #### Scenario: Share Text establishes an execution context
 

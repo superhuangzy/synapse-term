@@ -100,9 +100,14 @@ MCP Server MUST 作为 Electron Main 的可选内嵌模块运行，仅监听本�
 
 ### Requirement: Structured Execution Write Uncertainty
 
-`synapse_execute` 在「写入尝试已经发起，但 PTY 后端抛错或无法确认用户命令是否交付」时 MUST 以稳定错误码 `EXECUTION_WRITE_UNKNOWN` 失败，且 MUST NOT 返回可操作的 transactionId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch 并轮换 executionContextId。`synapse_execute` 只有在写入调用正常返回后才可返回 transactionId。用户命令可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 `synapse_observe` 并由用户判断后续动作。
+`synapse_execute` 在「写入尝试已经发起，但 PTY 后端抛错或无法确认用户命令是否交付」时 MUST 以稳定错误码 `EXECUTION_WRITE_UNKNOWN` 失败，且 MUST NOT 返回可操作的 transactionId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch 并轮换 executionContextId。用户命令可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 `synapse_observe` 并由用户判断后续动作。
 
 写入尝试发起之前的失败不属于本要求：缺少或失配 `expectedContextId`、environment 未验证、Session 不再运行时 MUST 保持既有稳定错误码，MUST NOT 使用 `EXECUTION_WRITE_UNKNOWN`，并 MUST NOT 失效 environment 或轮换 executionContextId。
+
+#### Scenario: Successful write precedes transaction visibility
+
+- **WHEN** 外部客户端等待结构化执行的事务标识
+- **THEN** `synapse_execute` 只有在写入调用正常返回后才可返回 transactionId。
 
 #### Scenario: Structured execute write outcome is unknown
 
@@ -158,7 +163,22 @@ MCP Server MUST 作为 Electron Main 的可选内嵌模块运行，仅监听本�
 ### Requirement: Synapse Tool Surface
 MCP 端点 MUST 暴露且仅暴露八个工具：`synapse_execute`（按执行上下文执行结构化命令并开启事务）、`synapse_start_interactive`（启动显式交互事务）、`synapse_input`（发送事务内或自由输入）、`synapse_finish_interactive`（发送交互事务的终结 Probe）、`synapse_observe`（分页读取 PTY 输出历史）、`synapse_wait`（等待事务收敛）、`synapse_interrupt`（向进行中的事务所属 PTY 发送中断）和 `synapse_status`（只读探测会话状态）。所有工具 MUST 以 `sessionId` 寻址，Schema MUST 完整声明参数与含义，MUST NOT 提供清单之外的工具。
 
-`synapse_execute` MUST 接收 `expectedContextId`、原文 `command` 和可选的观察窗口，并保持结构化完成 Probe 语义；`synapse_start_interactive` MUST 接收 `command`、`expectedContextId` 和 `inputGrantMode`，允许通过字面审计但被结构化入口拒绝的已知交互式 command；`synapse_input` MUST 接收互斥的事务字段或自由字段、`inputRequestId` 以及至少一个 `text`/`keys`；`synapse_finish_interactive` MUST 接收 `transactionId` 和 `observedCursor`；`synapse_observe` MUST 接收可选的 `afterCursor`、`tail` 和 `maxBytes`；`synapse_wait` MUST 接收 transactionId 和单次等待时限，默认 30 秒且不得超过 60 秒；`synapse_interrupt` MUST 接收 transactionId；`synapse_status` MUST 保持只读且不得返回 `executionContextId`。工具响应 MUST 能表达即时输出、事务输出范围、下一游标、截断状态和当前执行上下文 ID；输入响应不得回显 `text` 原文、原始 PTY 字节、Probe 原文或屏幕快照。
+工具响应 MUST 能表达即时输出、事务输出范围、下一游标、截断状态和当前执行上下文 ID；输入响应不得回显 `text` 原文、原始 PTY 字节、Probe 原文或屏幕快照。
+
+#### Scenario: Schema for starting a transaction
+
+- **WHEN** 外部客户端检查结构化执行和交互启动的参数
+- **THEN** `synapse_execute` MUST 接收 `expectedContextId`、原文 `command` 和可选的观察窗口，并保持结构化完成 Probe 语义。`synapse_start_interactive` MUST 接收 `command`、`expectedContextId` 和 `inputGrantMode`，允许通过字面审计但被结构化入口拒绝的已知交互式 command。
+
+#### Scenario: Schema for input and completion
+
+- **WHEN** 外部客户端检查输入和交互终结的参数
+- **THEN** `synapse_input` MUST 接收互斥的事务字段或自由字段、`inputRequestId` 以及至少一个 `text`/`keys`。`synapse_finish_interactive` MUST 接收 `transactionId` 和 `observedCursor`。
+
+#### Scenario: Schema for observation and transaction control
+
+- **WHEN** 外部客户端检查观察、等待、中断和状态查询的参数
+- **THEN** `synapse_observe` MUST 接收可选的 `afterCursor`、`tail` 和 `maxBytes`。`synapse_wait` MUST 接收 transactionId 和单次等待时限，默认 30 秒且不得超过 60 秒。`synapse_interrupt` MUST 接收 transactionId。`synapse_status` MUST 保持只读且不得返回 `executionContextId`。
 
 #### Scenario: HTTP tool listing exposes exactly eight tools
 
@@ -194,11 +214,25 @@ MCP 端点 MUST 暴露且仅暴露八个工具：`synapse_execute`（按执行�
 
 系统 MUST 通过 `synapse_start_interactive` 建立显式交互事务。该工具 MUST 要求已共享 Session、当前 `expectedContextId`、原文 command 和 `inputGrantMode: "one_shot" | "bounded"`，并在 environment Probe、风险分类、审批及所有等待阶段结束后再次验证执行上下文。交互启动的 command MUST 通过字面 Shell 审计、保留标记和 Shell 方言校验；`INTERACTIVE_COMMAND_UNSUPPORTED` 只适用于结构化 `synapse_execute`，不得阻止交互入口接收已知交互式 command。交互启动 MUST 只向 PTY 写入 command 及其终止回车，不得在同一次写入中附加完成 Probe；只有 `write()` 正常返回、表示本地 PTY 后端接受了写入调用后才返回 transactionId 和 inputGrantId，且这不证明远端程序已消费完整 command。
 
-如果启动写入调用已经开始，之后 `write()` 抛错，或 PTY 后端无法确认 command 是否交付，系统 MUST 以 `INTERACTIVE_START_WRITE_UNKNOWN` 失败，不得返回可用于 `input`/`finish` 的 transactionId 或 inputGrantId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch、轮换 executionContextId、撤销未使用的 input grant 并释放交互租约；command 可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 observe 并由用户判断后续动作。该尝试可以有短生命周期的内部清理记录，但不得作为客户端可操作事务或持久化状态。
+#### Scenario: Release resources on uncertain startup
 
-`synapse_finish_interactive` MUST 只接受 `kind: interactive` 且仍为 `running` 的事务，并要求 `observedCursor` 来自调用方最近一次 `synapse_observe` 响应。服务端 MUST 只校验该游标属于当前 Sharing 且不早于最近一次输入的输出位置，不得尝试以提示符启发式代替调用方判断；随后 MUST 在同一 Session 串行顺序中进入内部 `finishing` 阶段，并将新的完成 Probe 作为独立 PTY 写入。收到匹配完成帧时事务 MUST 变为 `completed`；Probe 被目标程序消费、等待超时或 PTY 断开时 MUST 变为 `unknown`，并 MUST 标记 `retryable: false` 与 `safeToResubmit: false`。`finishing` 阶段 MUST 拒绝新的 input 和 interrupt 写入；并发 finish 请求 MUST 复用第一次请求的结果，不得发送第二个 Probe。
+- **WHEN** 外部客户端请求启动交互事务，后端在写入途中报错
+- **THEN** 如果启动写入调用已经开始，之后 `write()` 抛错，或 PTY 后端无法确认 command 是否交付，系统 MUST 以 `INTERACTIVE_START_WRITE_UNKNOWN` 失败，不得返回可用于 `input`/`finish` 的 transactionId 或 inputGrantId。系统 MUST 立即失效当前 PTY environment、递增 capability epoch、轮换 executionContextId、撤销未使用的 input grant 并释放交互租约；command 可能已经部分写入或执行，系统 MUST NOT 自动重试，外部客户端 MUST 先重新 observe 并由用户判断后续动作。该尝试可以有短生命周期的内部清理记录，但不得作为客户端可操作事务或持久化状态。
 
-交互事务 MUST 对外使用现有 `running`、`completed`、`interrupted`、`unknown` 四种状态；`finishing` 只作为内部阶段。`synapse_finish_interactive` 和事务内 `synapse_input` MUST 校验当前外部调用方拥有该事务的输入/终结能力；`synapse_wait` 在交互事务未 finish 时 MUST 只返回 `running` 快照，不得自行发送完成 Probe。
+#### Scenario: Serialize the completion probe
+
+- **WHEN** 外部客户端请求终结交互事务
+- **THEN** `synapse_finish_interactive` MUST 只接受 `kind: interactive` 且仍为 `running` 的事务，并要求 `observedCursor` 来自调用方最近一次 `synapse_observe` 响应。服务端 MUST 只校验该游标属于当前 Sharing 且不早于最近一次输入的输出位置，不得尝试以提示符启发式代替调用方判断；随后 MUST 在同一 Session 串行顺序中进入内部 `finishing` 阶段，并将新的完成 Probe 作为独立 PTY 写入。
+
+#### Scenario: Resolve concurrent finish requests
+
+- **WHEN** 终结请求已经发起，服务端等待完成帧
+- **THEN** 收到匹配完成帧时事务 MUST 变为 `completed`；Probe 被目标程序消费、等待超时或 PTY 断开时 MUST 变为 `unknown`，并 MUST 标记 `retryable: false` 与 `safeToResubmit: false`。`finishing` 阶段 MUST 拒绝新的 input 和 interrupt 写入；并发 finish 请求 MUST 复用第一次请求的结果，不得发送第二个 Probe。
+
+#### Scenario: Expose only public transaction states
+
+- **WHEN** 外部客户端访问交互事务或请求其状态
+- **THEN** 交互事务 MUST 对外使用现有 `running`、`completed`、`interrupted`、`unknown` 四种状态；`finishing` 只作为内部阶段。`synapse_finish_interactive` 和事务内 `synapse_input` MUST 校验当前外部调用方拥有该事务的输入/终结能力；`synapse_wait` 在交互事务未 finish 时 MUST 只返回 `running` 快照，不得自行发送完成 Probe。
 
 #### Scenario: Start a sudo interactive transaction
 
@@ -249,13 +283,30 @@ MCP 端点 MUST 暴露且仅暴露八个工具：`synapse_execute`（按执行�
 
 `synapse_input` MUST 支持两种且仅两种模式。事务内模式 MUST 同时携带 `transactionId`、`inputGrantId` 和唯一 `inputRequestId`，新的输入只能作用于仍为 `running` 的活动交互事务；此前已登记且已完成的相同 requestId 可在事务终态后只读返回缓存结果，不得再次写入。自由模式 MUST 携带 `expectedContextId` 和 `inputRequestId`，且当前 Session 不得存在活动外部事务。两种模式的前提字段 MUST 互斥，`text` 与 `keys` MUST 至少提供其一；规范化后文本为空且键序列为空的请求 MUST 被拒绝且不得消耗授权。
 
-`synapse_execute` MUST NOT 返回后续输入授权；任何预期会读取 stdin 的 command MUST 通过 `synapse_start_interactive`。交互启动 MUST 根据显式的 `inputGrantMode` 返回一次性或有界输入授权。授权 MUST 绑定 Session、事务、外部调用方和用途，不能由原启动调用的 `allow_once` 审批隐式扩大为未声明的输入权限。授权终态、清理或空闲超时后 MUST 撤销。
+#### Scenario: Input authorization follows the declared mode
 
-输入 MUST 先完成规范化和整体校验，再按“先 text、后 keys”的顺序作为一次逻辑 payload 写入 PTY。`text` 只允许可打印 Unicode 字符和 `\n`，换行 MUST 转换为 `\r`；其他 C0/C1 控制字符、DEL、原始 ESC 和任意原始字节 MUST 被拒绝。`keys` MUST 只接受 `up`、`down`、`left`、`right`、`enter`、`esc`、`tab`、`backspace`、`delete`、`home`、`end`、`pageup`、`pagedown`、`space`、`f1` 至 `f12`，并使用设计中固定的 xterm normal-mode 编码。
+- **WHEN** 外部客户端启动命令并需要后续输入
+- **THEN** `synapse_execute` MUST NOT 返回后续输入授权；任何预期会读取 stdin 的 command MUST 通过 `synapse_start_interactive`。交互启动 MUST 根据显式的 `inputGrantMode` 返回一次性或有界输入授权。授权 MUST 绑定 Session、事务、外部调用方和用途，不能由原启动调用的 `allow_once` 审批隐式扩大为未声明的输入权限。授权终态、清理或空闲超时后 MUST 撤销。
 
-服务端 MUST 在写入前检查规范化文本 UTF-8 字节数、按键数量和合并 payload UTF-8 字节数；初始上限分别为 8 KiB、128 项和 16 KiB。任一超限时整次调用 MUST 拒绝，任何前缀都不得写入，也不得消耗授权配额。只有首次通过完整校验并实际发起写入的请求才消耗配额；校验/审批拒绝和相同 requestId 的幂等重放不得重复扣减。`textLength` MUST 表示规范化文本的 UTF-8 字节数。
+#### Scenario: Normalize the full payload before writing
 
-事务内输入 MUST 不校验或轮换 executionContextId，也不得递增 capability epoch；交互事务句柄和 inputGrantId 取代 executionContext 前提，但不取代 Session 就绪前提——Session 不再运行或当前 PTY environment 已不再验证时 MUST 拒绝写入，且该拒绝 MUST NOT 递增 capability epoch 或轮换 executionContextId。自由输入 MUST 原子校验 expectedContextId，并在进入后端写入尝试的同一 Session 队列边界失效 PTY environment、递增 capability epoch 并轮换 executionContextId；即使 write 抛错或交付不确定也不得恢复旧 context，且 MUST 返回 `INPUT_WRITE_UNKNOWN`。自由输入不得创建 transactionId。自由输入遇到活动事务 MUST 返回 `SESSION_BUSY`。
+- **WHEN** 服务端接收文本或按键输入
+- **THEN** 输入 MUST 先完成规范化和整体校验，再按“先 text、后 keys”的顺序作为一次逻辑 payload 写入 PTY。`text` 只允许可打印 Unicode 字符和 `\n`，换行 MUST 转换为 `\r`；其他 C0/C1 控制字符、DEL、原始 ESC 和任意原始字节 MUST 被拒绝。`keys` MUST 只接受 `up`、`down`、`left`、`right`、`enter`、`esc`、`tab`、`backspace`、`delete`、`home`、`end`、`pageup`、`pagedown`、`space`、`f1` 至 `f12`，并使用设计中固定的 xterm normal-mode 编码。
+
+#### Scenario: Apply byte limits before charging quota
+
+- **WHEN** 服务端核对输入大小与可用额度
+- **THEN** 服务端 MUST 在写入前检查规范化文本 UTF-8 字节数、按键数量和合并 payload UTF-8 字节数；初始上限分别为 8 KiB、128 项和 16 KiB。任一超限时整次调用 MUST 拒绝，任何前缀都不得写入，也不得消耗授权配额。只有首次通过完整校验并实际发起写入的请求才消耗配额；校验/审批拒绝和相同 requestId 的幂等重放不得重复扣减。`textLength` MUST 表示规范化文本的 UTF-8 字节数。
+
+#### Scenario: Validate readiness with a transaction handle
+
+- **WHEN** 外部客户端提交事务内输入
+- **THEN** 事务内输入 MUST 不校验或轮换 executionContextId，也不得递增 capability epoch；交互事务句柄和 inputGrantId 取代 executionContext 前提，但不取代 Session 就绪前提——Session 不再运行或当前 PTY environment 已不再验证时 MUST 拒绝写入，且该拒绝 MUST NOT 递增 capability epoch 或轮换 executionContextId。
+
+#### Scenario: Invalidate the context on a free input attempt
+
+- **WHEN** 外部客户端提交自由输入
+- **THEN** 自由输入 MUST 原子校验 expectedContextId，并在进入后端写入尝试的同一 Session 队列边界失效 PTY environment、递增 capability epoch 并轮换 executionContextId；即使 write 抛错或交付不确定也不得恢复旧 context，且 MUST 返回 `INPUT_WRITE_UNKNOWN`。自由输入不得创建 transactionId。自由输入遇到活动事务 MUST 返回 `SESSION_BUSY`。
 
 #### Scenario: Transactional input supplies a password
 
@@ -284,7 +335,12 @@ MCP 端点 MUST 暴露且仅暴露八个工具：`synapse_execute`（按执行�
 
 ### Requirement: Idempotent Input Requests
 
-每个输入调用 MUST 携带 1–256 字符、不含控制字符的 `inputRequestId`。服务端 MUST 先以 `(caller identity, sessionId, inputRequestId)` 定位运行期去重记录，再比较输入模式、`inputGrantId` 与规范化 payload 的 SHA-256 摘要，之后才检查授权额度或 `expectedContextId`。模式、grant 与摘要完全相同的重试 MUST 返回首次结果摘要且不重复写入；任一不匹配 MUST 以 `POLICY_DENIED` 拒绝。新 requestId MUST 在审批或写入前登记为处理中。记录不得保存原始 `text`，结果摘要 MUST 已脱敏，并随 Sharing 关闭、Session 清理、token 撤销、端点关闭、所属 MCP 连接关闭或应用重启销毁。`caller identity` MUST 按 MCP 连接派生，连接关闭后其记录 MUST NOT 被其他连接复用。写入异常或交付不确定时，事务内输入 MUST 置 `unknown` 并返回 `INPUT_WRITE_UNKNOWN`，自由输入 MUST 返回 `INPUT_WRITE_UNKNOWN`；不得要求换新 requestId 自动重放。
+每个输入调用 MUST 携带 1–256 字符、不含控制字符的 `inputRequestId`。服务端 MUST 先以 `(caller identity, sessionId, inputRequestId)` 定位运行期去重记录，再比较输入模式、`inputGrantId` 与规范化 payload 的 SHA-256 摘要，之后才检查授权额度或 `expectedContextId`。模式、grant 与摘要完全相同的重试 MUST 返回首次结果摘要且不重复写入；任一不匹配 MUST 以 `POLICY_DENIED` 拒绝。新 requestId MUST 在审批或写入前登记为处理中。记录不得保存原始 `text`，结果摘要 MUST 已脱敏，并随 Sharing 关闭、Session 清理、token 撤销、端点关闭、所属 MCP 连接关闭或应用重启销毁。`caller identity` MUST 按 MCP 连接派生，连接关闭后其记录 MUST NOT 被其他连接复用。
+
+#### Scenario: Uncertain input delivery preserves request identity
+
+- **WHEN** 输入请求已开始写入，交付无法确认
+- **THEN** 写入异常或交付不确定时，事务内输入 MUST 置 `unknown` 并返回 `INPUT_WRITE_UNKNOWN`，自由输入 MUST 返回 `INPUT_WRITE_UNKNOWN`；不得要求换新 requestId 自动重放。
 
 #### Scenario: Retrying the same input does not duplicate bytes
 
@@ -455,7 +511,22 @@ managed 模式下需要人工裁决的调用 MUST 同步阻塞等待：Main 持 
 - **THEN** 状态栏 MUST 截断或折叠命令摘要并保留可访问的完整命令，Terminal Session 的输出内容 MUST 仍可阅读
 
 ### Requirement: Stable External Error Codes
-所有 `synapse_*` 工具的错误结果 MUST 以稳定可解析的错误码开头：认证撤销为 `AUTHORIZATION_REVOKED`，会话未就绪为 `SESSION_NOT_READY`，会话失效为 `SESSION_EXPIRED`，租约不可用为 `SESSION_BUSY`，事务不存在为 `TRANSACTION_NOT_FOUND`，策略拒绝为 `POLICY_DENIED`，Shell 方言不匹配为 `SHELL_MISMATCH`，命令违反字面审计边界为 `COMMAND_NOT_AUDITABLE`，已知交互式命令不支持为 `INTERACTIVE_COMMAND_UNSUPPORTED`，缺少执行上下文为 `EXECUTION_CONTEXT_REQUIRED`，执行上下文失配为 `EXECUTION_CONTEXT_STALE`，输出游标失效为 `OUTPUT_CURSOR_STALE`，审批超时为 `APPROVAL_TIMEOUT`，审批拒绝为 `APPROVAL_DENIED`，输入授权失效或额度耗尽为 `INPUT_GRANT_EXHAUSTED`，输入写入交付无法确认为 `INPUT_WRITE_UNKNOWN`，交互启动写入交付无法确认为 `INTERACTIVE_START_WRITE_UNKNOWN`，结构化执行写入交付无法确认为 `EXECUTION_WRITE_UNKNOWN`。MUST NOT 暴露 `TRANSACTION_NOT_ACTIVE`。事务已终态、未知或不属于当前 Sharing 的未知事务调用统一使用 `TRANSACTION_NOT_FOUND`；已登记 requestId 的相同输入重试例外地只读返回缓存结果。错误文本 MUST 同时包含错误码、原因与下一步指引，且不得泄露其他会话信息。
+所有 `synapse_*` 工具的错误结果 MUST 以稳定可解析的错误码开头。MUST NOT 暴露 `TRANSACTION_NOT_ACTIVE`。事务已终态、未知或不属于当前 Sharing 的未知事务调用统一使用 `TRANSACTION_NOT_FOUND`；已登记 requestId 的相同输入重试例外地只读返回缓存结果。错误文本 MUST 同时包含错误码、原因与下一步指引，且不得泄露其他会话信息。
+
+#### Scenario: Session and authorization errors
+
+- **WHEN** 调用因授权、会话、事务或策略前提失败
+- **THEN** 认证撤销为 `AUTHORIZATION_REVOKED`，会话未就绪为 `SESSION_NOT_READY`，会话失效为 `SESSION_EXPIRED`，租约不可用为 `SESSION_BUSY`，事务不存在为 `TRANSACTION_NOT_FOUND`，策略拒绝为 `POLICY_DENIED`。
+
+#### Scenario: Command and observation errors
+
+- **WHEN** 命令、上下文或输出游标校验失败
+- **THEN** Shell 方言不匹配为 `SHELL_MISMATCH`，命令违反字面审计边界为 `COMMAND_NOT_AUDITABLE`，已知交互式命令不支持为 `INTERACTIVE_COMMAND_UNSUPPORTED`，缺少执行上下文为 `EXECUTION_CONTEXT_REQUIRED`，执行上下文失配为 `EXECUTION_CONTEXT_STALE`，输出游标失效为 `OUTPUT_CURSOR_STALE`。
+
+#### Scenario: Approval and write errors
+
+- **WHEN** 审批、输入授权或写入交付失败
+- **THEN** 审批超时为 `APPROVAL_TIMEOUT`，审批拒绝为 `APPROVAL_DENIED`，输入授权失效或额度耗尽为 `INPUT_GRANT_EXHAUSTED`，输入写入交付无法确认为 `INPUT_WRITE_UNKNOWN`，交互启动写入交付无法确认为 `INTERACTIVE_START_WRITE_UNKNOWN`，结构化执行写入交付无法确认为 `EXECUTION_WRITE_UNKNOWN`。
 
 #### Scenario: No public pre-send transaction race
 

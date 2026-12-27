@@ -7,3 +7,5 @@
 ## TD-002 · 主规格严格校验警告
 
 第 1 轮 `openspec validate --specs --strict --no-interactive --json` 退出 1。[mcp-access](../../openspec/specs/mcp-access/spec.md) 有 7 条、[mcp-session-sharing](../../openspec/specs/mcp-session-sharing/spec.md) 有 3 条，均为用途占位和长段落警告。两份文件与轮初相同。普通校验 17/17，本轮修改的 desktop-terminal 严格校验通过。P5 核实占位文案，P6 评估能否等价整理场景。
+
+第 2 轮已处理。P5 清除两处用途占位并核对条款。P6 将 8 段超过 500 字符的正文按原要求拆为可核对的场景，保留两个文件的 37 个要求标题、原 141 个场景和条款。`openspec validate --specs --strict --no-interactive --json` 从 15/17 升至 17/17。[过程与回滚点](ROUNDS/round-2.md)可查。在途文件传输变更将来同步同名要求时需按届时版本再验证。
