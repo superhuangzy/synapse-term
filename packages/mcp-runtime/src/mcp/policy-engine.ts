@@ -88,7 +88,6 @@ const POWERSHELL_MUTATING = new Set([
   'new-item',
   'set-content',
   'set-location',
-  'start-process',
 ]);
 
 const POSIX_CONTROL_KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'fi']);
@@ -190,6 +189,10 @@ export class PolicyEngine {
         reasons.push({ code: 'destructive-command', subject: name });
         return 'destructive';
       }
+      if (tokens.some((token) => /[{}]/.test(token))) {
+        reasons.push({ code: 'dynamic-shell-structure' });
+        return 'unknown';
+      }
       if (POWERSHELL_READ_ONLY.has(name)) return 'read_only';
       if (POWERSHELL_MUTATING.has(name)) {
         reasons.push({ code: 'state-changing-command', subject: name });
@@ -199,7 +202,21 @@ export class PolicyEngine {
       return 'unknown';
     }
 
+    const hasOption = (pattern: RegExp) =>
+      tokens.some((token) => pattern.test(stripSimpleShellQuotes(token)));
+    if (
+      (name === 'sort' && hasOption(/^--compress-program(?:=|$)/)) ||
+      (name === 'rg' && hasOption(/^--pre(?:=|$)/)) ||
+      (name === 'git' && hasOption(/^--(?:ext-diff|textconv|exec-path)(?:=|$)/))
+    ) {
+      reasons.push({ code: 'dynamic-shell-structure' });
+      return 'unknown';
+    }
     if (name === 'git' && ['status', 'log', 'diff', 'show'].includes(tokens[1] ?? '')) {
+      if (hasOption(/^--output(?:=|$)/)) {
+        reasons.push({ code: 'state-changing-command', subject: name });
+        return 'mutating';
+      }
       return 'read_only';
     }
     if (name === 'systemctl' && ['status', 'is-active', 'show'].includes(tokens[1] ?? '')) {
@@ -230,7 +247,7 @@ export class PolicyEngine {
         reasons.push({ code: 'destructive-command', subject: 'find' });
         return 'destructive';
       }
-      if (options.some((option) => option.startsWith('-fprint'))) {
+      if (options.some((option) => option.startsWith('-fprint') || option === '-fls')) {
         reasons.push({ code: 'state-changing-command', subject: 'find' });
         return 'mutating';
       }
@@ -242,6 +259,21 @@ export class PolicyEngine {
         // 原地改写文件不是低危写：`managed` 必须弹卡而不是自动放行。
         context.requiresConfirmation = true;
         return 'mutating';
+      }
+      // 只认打印行和简单替换，其他 sed 脚本无法证明为只读。
+      const script = tokens
+        .slice(1)
+        .filter((t) => !['-n', '-e', '--quiet', '--silent'].includes(t))[0];
+      if (
+        !script ||
+        !/^(?:(?:\d+(?:,\d+)?)?p|s\/[^/]*\/[^/]*\/[gip0-9]*)$/.test(
+          stripSimpleShellQuotes(script),
+        ) ||
+        tokens.filter((t) => t === '-e').length > 1 ||
+        hasOption(/^-(?:[a-zA-Z]*f|-[a-z])/)
+      ) {
+        reasons.push({ code: 'dynamic-shell-structure' });
+        return 'unknown';
       }
       return 'read_only';
     }
@@ -291,7 +323,7 @@ function hasSortOutputOption(tokens: string[]): boolean {
     const normalized = stripSimpleShellQuotes(token).toLowerCase();
     return (
       normalized === '-o' ||
-      normalized.startsWith('-o') ||
+      /^-[a-z]*o/.test(normalized) ||
       normalized === '--output' ||
       normalized.startsWith('--output=')
     );
