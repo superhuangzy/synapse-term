@@ -12,6 +12,23 @@ function completion(nonce: string, exitCode = 0): string {
 }
 
 describe('SessionActor', () => {
+  it('keeps normal prompt text after a completion frame with an unrelated nonce', async () => {
+    const backend = createFakeTerminalBackend();
+    const actor = new SessionActor('s1', backend, { title: '终端', terminalType: 'zsh' });
+    const terminal: string[] = [];
+    actor.onEvent((event) => {
+      if (event.type === 'terminal_output') terminal.push(event.data);
+    });
+    await actor.markPtyRunning();
+    const { echoPattern, probe } = new PosixShellDriver().buildDispatch('ls', 'nonce-1');
+    actor.suppressInputEcho(echoPattern);
+    backend.emitData('$ ' + probe + '\r\n');
+    backend.emitData(completion('777') + '$ normal\r\n');
+    await actor.releaseInputEcho(echoPattern);
+    actor.dispose();
+    expect(terminal.join('')).toBe('$ $ normal\r\n');
+  });
+
   it('serializes pty output into ordered events', async () => {
     const backend = createFakeTerminalBackend();
     const actor = new SessionActor('s1', backend, {

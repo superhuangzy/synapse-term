@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createSessionState,
   invalidateSessionEnvironment,
+  parseCompletionPayload,
   replaceSessionExecutionContext,
   resizeSession,
   selectWritePremise,
@@ -22,6 +23,7 @@ import {
 
 import { splitTerminalOutput, TERMINAL_OUTPUT_FRAME_BYTES } from './output-frame.js';
 import { TerminalTextSanitizer } from './terminal-text-sanitizer.js';
+import { takeStringFromEnd } from './utf8.js';
 
 export interface SessionActorOptions {
   title: string;
@@ -479,12 +481,10 @@ export class SessionActor {
   }
 
   #markCompletionProbeFrame(payload: string): void {
-    if (!payload.startsWith('TA;')) return;
-    const nonceEnd = payload.indexOf(';', 3);
-    if (nonceEnd <= 3) return;
-    const nonce = payload.slice(3, nonceEnd);
+    const frame = parseCompletionPayload(payload);
+    if (!frame) return;
     for (const [start, state] of this.#suppressedInputEchoes) {
-      if (state.start.includes(nonce) || state.end.includes(nonce)) {
+      if (state.nonce === frame.nonce) {
         this.#suppressedInputEchoes.set(start, { ...state, completionFrameSeen: true });
       }
     }
@@ -701,6 +701,7 @@ function findOscTerminator(
 }
 
 export interface InputEchoPattern {
+  readonly nonce?: string;
   readonly start: string;
   readonly end: string;
 }
@@ -1026,19 +1027,6 @@ function isLineStart(input: string, position: number): boolean {
   if (position === 0) return true;
   const before = new TerminalTextSanitizer().push(input.slice(0, position));
   return before.length === 0 || before.endsWith('\n');
-}
-
-function takeStringFromEnd(value: string, maxBytes: number): string {
-  let bytes = 0;
-  let result = '';
-  const characters = [...value];
-  for (const character of characters.reverse()) {
-    const size = Buffer.byteLength(character, 'utf8');
-    if (bytes + size > maxBytes) break;
-    result = character + result;
-    bytes += size;
-  }
-  return result;
 }
 
 function stripEnvironmentProbeEcho(

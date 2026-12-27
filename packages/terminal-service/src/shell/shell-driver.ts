@@ -12,6 +12,7 @@ export interface ShellDispatch {
   readonly payload: string;
   readonly transportMode: typeof LITERAL_SHELL_TRANSPORT;
   readonly echoPattern: {
+    readonly nonce: string;
     readonly start: string;
     readonly end: string;
   };
@@ -116,6 +117,7 @@ export class PosixShellDriver extends BaseShellDriver {
 
   protected createEchoPattern(nonce: string): ShellDispatch['echoPattern'] {
     return {
+      nonce,
       start: `printf '\\033]777;TA;%s;%s\\007' ${shellSingleQuote(nonce)} `,
       end: '"$?"',
     };
@@ -137,6 +139,7 @@ export class PowerShellDriver extends BaseShellDriver {
   protected createEchoPattern(nonce: string): ShellDispatch['echoPattern'] {
     const quotedNonce = powerShellSingleQuote(nonce);
     return {
+      nonce,
       start: `[Console]::Write(([char]27+']777;TA;'+${quotedNonce}+';'+`,
       end: '+[char]7))',
     };
@@ -235,8 +238,15 @@ function powerShellSingleQuote(value: string): string {
 
 export function isKnownInteractiveCommand(command: string): boolean {
   const tokens = tokenizeCommand(command);
-  const executable = tokens[0]?.toLowerCase().replaceAll('\\', '/').split('/').pop();
+  const executable = tokens[0]
+    ?.toLowerCase()
+    .replaceAll('\\', '/')
+    .split('/')
+    .pop()
+    ?.replace(/\.exe$/, '');
   if (executable === undefined) return false;
+  if (executable === 'cmd') return tokens.length === 1 || tokens[1]?.toLowerCase() === '/k';
+  if (executable === 'wsl') return tokens.length === 1;
   if (
     [
       'ssh',
@@ -279,12 +289,14 @@ export function isKnownInteractiveCommand(command: string): boolean {
     );
   }
   if (
-    (executable === 'docker' || executable === 'podman') &&
+    ['docker', 'podman', 'kubectl'].includes(executable) &&
     tokens.some((token) => token.toLowerCase() === 'exec')
   ) {
     const execIndex = tokens.findIndex((token) => token.toLowerCase() === 'exec');
     const execArguments = execIndex < 0 ? [] : tokens.slice(execIndex + 1);
-    const hasInteractive = execArguments.some((token) => /^(?:-[^-]*i|--interactive)/i.test(token));
+    const hasInteractive = execArguments.some((token) =>
+      /^(?:-[^-]*i|--interactive|--stdin)/i.test(token),
+    );
     const hasTty = execArguments.some((token) => /^(?:-[^-]*t|--tty)/i.test(token));
     return hasInteractive && hasTty;
   }
