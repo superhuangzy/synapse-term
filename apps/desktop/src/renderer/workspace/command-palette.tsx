@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type JSX, type KeyboardEvent } from 'react';
 
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { filterCommandPaletteItems, type CommandPaletteItem } from './command-palette-items.js';
@@ -26,14 +26,9 @@ export function CommandPalette({
 }): JSX.Element {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => filterCommandPaletteItems(items, query), [items, query]);
   const activeItem = filtered[activeIndex];
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     if (activeIndex < filtered.length) return;
@@ -106,7 +101,6 @@ export function CommandPalette({
             }}
             onKeyDown={handleKeyDown}
             placeholder="搜索命令…"
-            ref={inputRef}
             role="combobox"
             type="text"
             value={query}

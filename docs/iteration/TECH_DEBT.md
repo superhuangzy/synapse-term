@@ -27,3 +27,7 @@
 ## TD-003 · 终端焦点与查找的测试分派
 
 第 8 轮已处理。工作区仅对新命令执行一次聚焦或翻页，App 测试桩从窗格参数读取上次命令，切换 Session 后仍显示旧翻页。删除这条额外路径，让测试桩与 xterm 共用工作区分派。[切换断言](../../apps/desktop/src/renderer/app.test.tsx) · [真实 xterm 对照](../../apps/desktop/e2e/terminal-continuity.spec.ts) · [前后指标与回退点](ROUNDS/round-8.md)
+
+## TD-004 · 命令面板打开时的重复聚焦
+
+第 9 轮已处理。搜索框已有 `autoFocus`，挂载后的 effect 再次向同一元素请求焦点。删除重复请求和专用 ref，生产版每次打开调用 2 → 1 次，开发 StrictMode 3 → 1 次，两者焦点事件仍各一次。[面板](../../apps/desktop/src/renderer/workspace/command-palette.tsx) · [组件断言](../../apps/desktop/src/renderer/workspace/command-palette.test.tsx) · [15 组对照与回退点](ROUNDS/round-9.md)
