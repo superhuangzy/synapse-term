@@ -1,0 +1,17 @@
+# 第 8 轮过程记录
+
+2026-12-28 16:09（北京时间）起，`auto/round-8`，轮初 `441a8b27346a5bd03f9c15fb050ff2703249161d`。核心流程提效 / 用户体验提升。重构间隔 3 轮，连续空轮 0/2，单项最多修复 3 次，自愈 0/15，AUTO_MERGE=false。
+
+## P1 调研
+
+- McClintock 负责同类终端中关闭唯一可见窗格后的切换与恢复，只写 `RESEARCH/round-8.md`。Codex 核对本项目关闭窗格、仅关闭 Session、空窗格接管、窗口重开以及后续首键的实际收件方。
+- 轮前 Windows、Node 24.24.0，沿用[第 7 轮末](round-7.md)同一代码与依赖的测量。归档后 `pnpm verify` 退出 0，Vitest 820 通过、5 条件跳过，格式、88 份文档链接、Lint、类型通过。浏览器 77/3，真实 Electron 3/3。覆盖率 85.63/81.49/84.69/88.53%。Renderer 最大复杂度 55，重复 315/8978 行（3.51%）。构建 Main/preload/Renderer 253/29/1110 ms，JS/CSS 727983/541607 B。生产预览 Chromium 151、1280×720、5 个 Session，五次 FCP 复测中位数 64 ms。
+- 16:15 · 重测静态指标和包体与上轮一致。本轮生产预览五次 FCP 为 272、104、84、88、76 ms，中位数 88 ms。仅显示 A，保留 B、C。确认「关闭窗格」后 B 自动接焦，x 只写入 B。仅关闭 A 的标签同样选 B。仅有 A 时关闭窗格后无写入。右侧是空窗格时，关闭左侧唯一绑定的 A 也会自动选择 B。
+- 隔离 Windows Electron 与三个真实 Node PTY，先逐项核对启动行，再关闭唯一可见的 Alpha。Beta 收到 `probe_one`，按 Ctrl+2 后 Gamma 收到 `probe_two`。关窗再从第二次启动返回，两个 Session ID 均保留，自动选中 Beta，首行新输入可见，之前两行均未回放。页面和控制台错误 0。本地脚本见忽略目录 `.tmp-iteration/r8-real.mjs`。
+- 在原有分屏中向右拆分，再按 Ctrl+W 仅关闭新 Session，焦点留在「收起空窗格」。Chromium 151 分别保留 1、2、3 个 Session，对照上一项、下一项、两条同名命令和「全部会话」共 15 次。保留三项时 Ctrl+Shift+Tab 后 x 写入第二项，命令面板「上一个会话」后写入第三项。保留两项时分别写入第一、第二项。正向都选首项。仅一项时双向快捷键均无效、面板禁用，「全部会话」可恢复该项。观察到的每次写入均为单个 x，页面与控制台错误 0。见 `.tmp-iteration/r8-choice.mjs`。
+- `gh issue list --state all` 与 `gh issue view` 核对历史[导航讨论](https://github.com/superhuangzy/synapse-term/issues/17#issuecomment-6245172337)和[窗口决议](https://github.com/superhuangzy/synapse-term/issues/15#issuecomment-6231375476)。两项均以 NOT_PLANNED 关闭，早于分屏交付。原型提出的标签右邻优先和当前首个可交互项的选择有差异，不能将原型的标签规则直接套用到关闭窗格。未找到本项目误输入频率或用户偏好统计。
+- 16:18 · 本轮 `pnpm build` 退出 0，Main/preload/Renderer 348/37/1670 ms，JS/CSS 文件名和字节数同上轮。另在空窗格比较查找、关闭、拆分、打开全部会话与命令面板。按 Ctrl+F 时未显示查找框，再按 Ctrl+2 时查找框出现，焦点却在终端，x 写入第二个 Session。其余 4 条在切换前后均无查找框。见 `.tmp-iteration/r8-empty-commands.mjs`，交 P5 评估。
+- 16:23 · 浏览器给 B 开启 Sharing，再给隐藏的 B、C 发送不同标记。关闭唯一可见窗格 A 后，B 自动显示，提示数从 2 减至 1，B 的 Sharing 保留，先前和新收到的输出均可见。见 `.tmp-iteration/r8-sharing.mjs`。
+- [调研报告](../RESEARCH/round-8.md)对照 Windows Terminal 1.25 与 GNU Screen 5.0.1。Codex 核对固定版 TabManagement.cpp、process.c 及 #17244、#19819、#7916 的原帖和修复记录。关闭后倾向最近使用或右邻的反馈均存在。Screen 的空白页支持下一项从头、上一项从尾，适用于显式切换。竞品键入去向缺实机数据。补明 #7916 实际未关闭标签。
+
+P1 结果 DONE，Codex 验收通过。
