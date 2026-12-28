@@ -150,11 +150,31 @@ describe('buildCommandPaletteItems', () => {
     expect(byId.get('close-all-sessions')?.disabledReason?.length).toBeGreaterThan(0);
   });
 
-  it('只有一个 Session 时禁用上一个与下一个命令', () => {
-    const { items } = createRegistry();
-    const byId = new Map(items.map((item) => [item.id, item]));
-    expect(byId.get('next-session')?.enabled).toBe(false);
-    expect(byId.get('previous-session')?.enabled).toBe(false);
+  it.each([
+    { sessions: [], activeSession: undefined },
+    { sessions: [firstSession], activeSession: firstSession },
+  ])('没有可切换目标时禁用两个命令并说明原因（$sessions.length 项）', (options) => {
+    const { items } = createRegistry(options);
+    for (const id of ['next-session', 'previous-session']) {
+      const command = items.find((item) => item.id === id);
+      expect(command?.enabled).toBe(false);
+      expect(command?.disabledReason?.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each([
+    { sessions: [firstSession], previous: firstSession },
+    { sessions: [firstSession, secondSession], previous: secondSession },
+  ])('空窗格从首尾选择会话（$sessions.length 项）', ({ sessions, previous }) => {
+    const { actions, items } = createRegistry({ activeSession: undefined, sessions });
+    for (const id of ['next-session', 'previous-session']) {
+      const command = items.find((item) => item.id === id);
+      if (!command) throw new Error(`未找到 ${id}`);
+      expect(executeCommandPaletteItem(command)).toBe(true);
+      expect(command.disabledReason).toBeUndefined();
+    }
+    expect(actions.selectSession).toHaveBeenNthCalledWith(1, firstSession.id);
+    expect(actions.selectSession).toHaveBeenNthCalledWith(2, previous.id);
   });
 
   it('多个 Session 时下一个命令选择相邻会话', () => {

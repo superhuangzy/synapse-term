@@ -66,7 +66,7 @@
 
 ## REQ-007 · 从空窗格按上一项或下一项选回会话
 
-**键盘体验 · 已入选** · [本项目 15 组操作](ROUNDS/round-8.md) · [同任务对照](RESEARCH/round-8.md) · [命令目录](../../openspec/specs/command-palette/spec.md) · [终端键盘](../../openspec/specs/desktop-terminal/spec.md)
+**键盘体验 · 已实现，待整轮验收** · [本项目 15 组操作](ROUNDS/round-8.md) · [同任务对照](RESEARCH/round-8.md) · [命令目录](../../openspec/specs/command-palette/spec.md) · [终端键盘](../../openspec/specs/desktop-terminal/spec.md)
 
 - 从分屏里的空窗格继续工作时，用户想用一次「上一个会话」切到末项。保留三项时，命令面板选第三项，同名快捷键却让第二项接收输入。只剩一个可选目标时，两种命令和快捷键都无法切入。可改用数字键、标签或「全部会话」。
 - 现行规格要求命令按状态可用、展示快捷键、界面按键与 PTY 隔离。无选中项时的起点与唯一目标可用性尚未约定。期望快捷键和命令面板各按同一顺序选中同一个 ID，选中已显示项只移动焦点，选中隐藏会话填入空窗格。需覆盖 0、1、多项与已有活动项。实际使用频率未知。

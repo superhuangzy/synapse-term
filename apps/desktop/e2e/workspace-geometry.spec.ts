@@ -376,6 +376,33 @@ async function closeFocusedPane(page: Page): Promise<void> {
   await confirmClose(page);
 }
 
+for (const count of [1, 3]) {
+  test(`从空窗格切换到首尾会话，首键只写入所选目标（${count} 项）`, async ({ page }) => {
+    await page.goto(`/?sessions=${count}`);
+    const panes = page.locator('[data-pane-id]');
+    const empty = page.getByRole('button', { name: '收起空窗格' });
+    await expect(panes.first().locator('.xterm-helper-textarea')).toBeFocused();
+    await page.keyboard.press('Control+Shift+D');
+    await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+    await page.keyboard.press('Control+w');
+    await confirmClose(page);
+    await expect(empty).toBeFocused();
+    const writes = await observeWrites(page);
+
+    await page.keyboard.press('Control+Tab');
+    await expect(panes.first().locator('.xterm-helper-textarea')).toBeFocused();
+    await expect(panes.nth(1)).toHaveAttribute('data-session-id', '');
+    await page.keyboard.press('Control+Alt+ArrowRight');
+    await expect(empty).toBeFocused();
+    await page.keyboard.press('Control+Shift+Tab');
+    await page.keyboard.press('x');
+    expect(await writes.jsonValue()).toEqual([[`session-${count}`, 'x']]);
+    await expect(page.getByRole('tab').last()).toHaveAttribute('aria-selected', 'true');
+    await expect(panes).toHaveCount(2);
+    await expect(panes.first()).toHaveAttribute('data-session-id', 'session-1');
+  });
+}
+
 for (const closing of ['右下', '右上'] as const) {
   test(`关闭${closing}窗格后，首键只写入接管右侧的 Session`, async ({ page }) => {
     const panes = await openNestedPanes(page);

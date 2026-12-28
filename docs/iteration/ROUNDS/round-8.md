@@ -32,3 +32,15 @@ P2 结果 DONE，Codex 验收通过。
 - Codex 按 CLI 指令核对提案、两份增量、设计和任务。工作区三个场景对应 1.2，面板两个场景对应 1.1，2.1 覆盖整体验收。`openspec status --change select-session-from-empty-pane --json` 报 isPlanningComplete=true，4/4 done。指定变更 `validate --type change --strict --no-interactive --json` 报 valid=true、issues 为空，`instructions apply` 报 ready、0/3，均退出 0。
 
 P3 结果 DONE，Codex 开工验收通过。
+
+## P4 显式切换
+
+- P3 `ffa42f0`，已核对 `round-8-p3`。Codex 先在[命令目录](../../../apps/desktop/src/renderer/workspace/command-palette-items.test.ts)复现唯一可选项被禁用，抽取并修正原有选择逻辑，目录测试 29/29。再在[浏览器](../../../apps/desktop/e2e/workspace-geometry.spec.ts)复现唯一目标未接焦、三项中 x 写入第二项。两个入口共用 [adjacentSession](../../../apps/desktop/src/renderer/session-selection.ts)，同一命令的目标和可用性一致，定向 2/2。
+- 生产预览 15 组切换全部符合预期。另测空列表、唯一活动项、终态只读、取消和长按 Enter。浅深色各 360×600、420×640、1280×720。命令名、原因和快捷键均可见，启用项选中背景下文字估算对比度浅色 14.61、深色 9.18。禁用原因受整项透明度影响，约 2.35 和 2.40，交 P5 核对。页面和控制台错误 0。[工作区指南](../../guides/terminal-workspace.md)指向[快捷键参考](../../reference/shortcuts.md)，[测试矩阵](../../development/testing.md)补首键与终态。沿用既有领域、ADR、架构及安全边界。
+- Windows Electron 真实 PTY 验证唯一目标、三项首尾与循环切换，只有 Gamma 收到首行。浏览器确认窗格及三个 Session 的 ID、Sharing、历史与实时输出。证据在本地忽略目录 `.tmp-iteration/r8-{choice,choice-shared,matrix,real-choice}.mjs`、浅深色截图与 `r8-p4-*.log`。macOS、Linux 和读屏设备未实测。
+- Standards · Copernicus 发现指南与参考重复，按 ADR-0022 改为操作提示和链接后复核通过。两个独立断言循环保留以定位失败，建议关闭。Spec · Nietzsche 核对两个增量、原分屏条款及只读终态，零项遗漏。自愈 2/15，含上述文档修订与浏览器辅助脚本误用 Electron API，改从标签和窗格核实后通过，各 1 次。
+- 17:02 · `pnpm verify` 退出 0，Vitest 823/5，格式、Lint、6 包类型与 90 份文档链接通过。`pnpm build`、`pnpm test:e2e` 79/3、启用 `SYNAPSE_TERM_ELECTRON_E2E=1` 的三个 Electron 用例均退出 0。保留原 ConPTY、jsdom canvas 诊断。文档修改后复验格式、链接及 `git diff --check`。变更严格校验通过，4/4 规划和 3/3 任务完成，apply 为 all_done。
+
+- 17:04 · 额外强制对 docs 运行 Prettier，三份指南、参考与测试文档在 P3 与当前均有原格式差异。保留原表格格式。项目 `pnpm format:check`、新增段落和独立台账检查通过。辅助对照脚本转义修正 1 次，自愈累计 3/15。
+
+P4 结果 DONE，Codex 验收通过，REQ-007 已实现，待整轮验收。

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
+import { adjacentSession } from '../session-selection.js';
 import { isImeKey } from './ime.js';
 import { getSplitShortcuts } from './shortcuts.js';
 import type { PaneFocusDirection } from './layout/pane-focus.js';
@@ -179,11 +180,7 @@ export function useWorkspaceShortcuts({
       // macOS 也使用 Ctrl+Tab 切换会话，先于平台修饰键判断。
       if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
         consume(event);
-        if (sessions.length < 2) return;
-        const currentIndex = sessions.findIndex((item) => item.id === activeSession?.id);
-        const delta = event.shiftKey ? -1 : 1;
-        const nextIndex = (currentIndex + delta + sessions.length) % sessions.length;
-        const next = sessions[nextIndex];
+        const next = adjacentSession(sessions, activeSession, event.shiftKey ? -1 : 1);
         if (next !== undefined) selectSession(next.id);
         return;
       }
