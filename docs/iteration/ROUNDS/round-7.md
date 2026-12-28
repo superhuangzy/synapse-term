@@ -22,3 +22,12 @@ P1 进行中。P2–P6 未开始。
 - 夹具纠正两次，各 1 次。拆分后等新窗格就绪，失败后先识别并关闭错误层。自愈 2/15，剩余 13。无产品回滚。
 
 P1 结果 DONE，Codex 验收通过。下一步按 OpenSpec 和需求池查重。
+
+## P2 收集
+
+09:31 · P1 提交 `bf41c94`，标签 `round-7-p1` 与 HEAD 一致，格式、87 份文档链接和差异检查退出 0。Codex 运行 OpenSpec 2.4.2 的 `context --json`、`list --json`、`list --specs --json`、`list --archived --json`，均退出 0。规划位于本仓库，17 项主规格，文件传输与状态（0/49）、应用更新（15/17）两份在途变更均未约定窗格折叠焦点。
+
+- 对照 [分屏](../../../openspec/specs/split-pane-layout/spec.md) 全部 10 项要求及[原设计](../../../openspec/changes/archive/2026-12-13-add-split-pane-layout/design.md)、[工作区可靠性设计](../../../openspec/changes/archive/2026-12-15-improve-terminal-workspace-reliability/design.md)。现行约定覆盖补位、终端连续性和输入唯一目标。选择 A 时三者均正常，新增体验为让接管区域接焦。将关闭焦点窗格与收起焦点空窗格合为 [REQ-005](../BACKLOG.md)，新增 1 项。
+- 仅关闭 Session 属于既有行为，复验取消、失败、确认优先级与普通输入隔离。再次拆分已通过。恢复已终止的 PTY 和滚屏涉及本地生命周期与持久化边界，缺少本项目需求依据。最近活动顺序作为同一问题的备选，交 P3。无已承诺功能失效或新增结构债证据。
+
+P2 结果 DONE，Codex 验收通过。

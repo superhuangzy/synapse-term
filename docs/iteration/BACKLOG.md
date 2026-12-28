@@ -46,3 +46,11 @@
 - [实际流程](ROUNDS/round-6.md)两种启动都缺执行上下文。两个状态入口指向执行，Share Text 先写执行、再写观察。GitHub MCP 的 #191 和 Playwright MCP 的 #1797 提供同类障碍，本项目的发生率未知。
 - [mcp-access](../../openspec/specs/mcp-access/spec.md)、[ADR-0018](../adr/0018-mcp-execution-context-guard.md)已要求先观察。第 6 轮将完整步骤落实到工具描述、只读响应与 Share Text，主规格已同步，变更已归档。先观察再提交的普通执行和交互启动、只读停止条件、失效拒绝、等待和撤销均纳入回归。
 - [文件传输草案](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)已区分输出可用与失同步，当前恢复顺序仅覆盖前者。状态里自动补发 ID 与[观察边界](../adr/0017-mcp-share-boundary-output-history.md)冲突。第 6 轮 P5 已核对连接指南、运行时提示和草案边界并修正，详见[复核记录](P5-6.md)。
+
+## REQ-005 · 折叠当前窗格后接着在补位区域操作
+
+**用户体验与键盘操作 · 待评审** · [本地复现](ROUNDS/round-7.md) · [同任务对照与原帖](RESEARCH/round-7.md)
+
+- 同时操作 A（左）、B（右上）、C（右下）时，关闭 C 或收起它留下的空窗格，想在刚扩大到右侧的 B 继续输入。目前下一键交给 A。需点击 B 或按 Ctrl+Alt+→ 纠正。Windows 真实 PTY 和浏览器记录确认了目标，偏好频率未知。
+- [分屏规格](../../openspec/specs/split-pane-layout/spec.md)已规定相邻区域填充及焦点、标签、输入一致，尚缺折叠后选中哪个窗格的约定。[交互反馈](../../openspec/specs/interaction-feedback/spec.md)约束确认、失败和审批优先级。影响 Renderer、[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)。
+- 评审需比较最近使用顺序和接管区域，覆盖另一侧也有分屏、接管位置空置、取消、失败及重新拆分。保留单独关闭 Session 的空窗格和普通字符零写入。现有方向键可改选其他目标。
