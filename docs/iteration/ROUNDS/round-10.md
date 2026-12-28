@@ -43,3 +43,16 @@ P3 结果 DONE。Codex 验收通过。
 - 00:22 · `pnpm format:check`、`pnpm docs:check`（96 份）、`git diff --check` 和目标变更严格校验通过。按 9 个场景逐项核对 `.tmp-iteration/r10-*-green.log` 与真实 Electron 记录。任务 3/3，`instructions apply` 为 `all_done`。对照[工作区指南](../../guides/terminal-workspace.md)、[架构](../../architecture/architecture.md)、[安全说明](../../security/security.md)及既有术语、ADR。局部焦点恢复沿用同一动作与权限，文档仅更新快捷键和测试矩阵。
 
 P4 结果 DONE，Codex 验收通过。REQ-009 已实现，待整轮验收。
+
+## P5 缺陷复核
+
+- 00:25 · P4 提交和标签 `round-10-p4` 均为 `114f96a`。CodeBuddy 两个只读上下文分别复核命令面板变更和 Windows 快速关闭的失败证据，Codex 独立检查终端服务退出、超时、资源与重试。
+
+- 00:27–00:39 · 两份复核均退出 0，排除查找框取消后焦点的误报。[FIX-019](../P5-10.md) 在 `114f96a` 红灯。`node .tmp-iteration/r10-close.mjs 0 4` 四次全部超时，`ready 4` 全部成功。`r10-pty.mjs` 直接观察三组进程消失和通知时间。脚本完成六次测量后 Node 仍存活，核实命令、创建时间与父进程后只结束诊断实例，三个子宿主随之退出。日志 `r10-{early,ready,raw}.log`。
+- [Session 生命周期](../../../openspec/specs/terminal-sessions/spec.md)要求撤销、退出证据、有限等待与重试。按 ADR-0001、0003、0004、0020 仅调整终端服务的 Windows 默认期限。维护者在[测试矩阵](../../development/testing.md)核对 1,500 和 2,500 ms。用户仍按[排障指南](../../guides/troubleshooting.md)重试。架构、术语与安全边界沿用现有约定。
+- 00:31–00:39 · 真实 Electron 无输出 PTY 与可控后端 1,500 ms 用例先红后绿，新增 2,500 ms 迟到。首轮修正通过，独立复核 `r10-p5-after.log` 退出 0，自愈 14/15。定向 62 项、分屏和静默 PTY 三轮 6 项通过。`node --experimental-transform-types .tmp-iteration/r10-sim.mjs` 模拟 win32、darwin、linux 默认及显式 0/15 ms，9 组通过。CodeBuddy 提醒 POSIX 强制结束可能晚于 1 秒，缺少实机证据。
+
+- 00:40–00:44 · `pnpm verify`、`pnpm build`、`pnpm test:e2e`、单独启用 `SYNAPSE_TERM_ELECTRON_E2E=1` 的 Electron 全套与 `pnpm test:coverage` 全部退出 0。Vitest 830/5，浏览器 90/4，Electron 4/4。续跑时已核对覆盖率原任务退出码与日志，结果有效。日志 `.tmp-iteration/r10-p5-*.log`。
+- 00:45–00:49 · `r10-resources.mjs count 3` 和 `r10-baseline-resources.mjs count 3` 均退出 0。按 Electron Main 自报 PID 做活动阳性对照，纠正按启动器 PID 测得的零计数。旧版与新版各做一次自然退出、三次有输出关闭、三次立即关闭。立即关闭超时 3 → 0，闲置后各有 4 个宿主，退出应用后均为 0。[TD-005](../TECH_DEBT.md) 跟踪资源释放。两版 `exit 7` 都被标为启动失败，转 [REQ-010](../BACKLOG.md) 查证。初版对照脚本误以为 Main 只有一个分块，按实际产物选择唯一入口后完成，自愈 15/15。后续阶段仅作首次实施。
+
+P5 结果 DONE，Codex 验收通过。修复 1 项 P1，排除 1 项误报，另留 1 项技术债和 1 条体验线索。

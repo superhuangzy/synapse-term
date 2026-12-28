@@ -112,3 +112,23 @@ test('真实 Electron：拆分、焦点、关闭窗格与重启复位', async ()
   await expect(page.locator('[data-pane-id]')).toHaveCount(1);
   await expect(page.getByRole('button', { name: '快速新建终端会话' })).toBeVisible();
 });
+
+test('真实 Electron：在首段输出到达前关闭新建的 Session', async () => {
+  const result = await page.evaluate(
+    async (input) => {
+      const { sessions } = window.synapseTerm!;
+      const { id } = await sessions.create(input);
+      const closed = await sessions.close(id);
+      return { closed, remaining: await sessions.list() };
+    },
+    {
+      title: 'silent',
+      terminalType: 'Node',
+      executable: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 1000)'],
+      env: {},
+      cwd: userDataDirectory,
+    },
+  );
+  expect(result).toEqual({ closed: true, remaining: [] });
+});

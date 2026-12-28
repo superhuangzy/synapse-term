@@ -46,7 +46,7 @@ const launch = {
 };
 
 describe('SessionRuntime', () => {
-  it.each([0, 500, 1_500, null])(
+  it.each([0, 500, 1_500, 2_500, null])(
     'revokes Sharing on close and waits for exit evidence (delay %s ms)',
     async (delay) => {
       vi.useFakeTimers();
@@ -63,21 +63,22 @@ describe('SessionRuntime', () => {
           else if (delay !== null) setTimeout(() => backend.emitExit(0), delay);
         });
 
+        const timeoutMs = process.platform === 'win32' ? 2_000 : 1_000;
         const closing = host.closeSession(id);
         const result =
-          delay !== null && delay <= 1_000
+          delay !== null && delay <= timeoutMs
             ? expect(closing).resolves.toBe(true)
             : expect(closing).rejects.toThrow('会话关闭超时');
         expect.soft(source.get(id)).toBeUndefined();
         expect.soft(removed.mock.calls).toEqual([[id]]);
-        await Promise.all([result, vi.advanceTimersByTimeAsync(1_000)]);
-        if (delay === null || delay > 1_000) {
+        await Promise.all([result, vi.advanceTimersByTimeAsync(timeoutMs)]);
+        if (delay === null || delay > timeoutMs) {
           expect(host.listSessions()).toMatchObject([{ id, pty: 'running' }]);
           expect(source.get(id)).toBeUndefined();
           if (delay === null) {
             terminate.mockImplementation(() => backend.emitExit(0));
           } else {
-            await vi.advanceTimersByTimeAsync(delay - 1_000);
+            await vi.advanceTimersByTimeAsync(delay - timeoutMs);
             expect(host.listSessions()).toMatchObject([{ id, pty: 'exited' }]);
           }
           expect(await host.closeSession(id)).toBe(true);
