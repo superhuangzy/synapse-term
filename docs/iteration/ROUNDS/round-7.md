@@ -31,3 +31,15 @@ P1 结果 DONE，Codex 验收通过。下一步按 OpenSpec 和需求池查重�
 - 仅关闭 Session 属于既有行为，复验取消、失败、确认优先级与普通输入隔离。再次拆分已通过。恢复已终止的 PTY 和滚屏涉及本地生命周期与持久化边界，缺少本项目需求依据。最近活动顺序作为同一问题的备选，交 P3。无已承诺功能失效或新增结构债证据。
 
 P2 结果 DONE，Codex 验收通过。
+
+## P3 需求评审与规格
+
+09:35 · P2 提交 `b30271d`，`round-7-p2` 已核对。链接 87 份，`git diff --check` 退出 0，仅台账变化，复用 P1 同版本格式检查。
+
+- 入选 REQ-005，变更 `focus-expanded-pane-after-collapse`。对照复现和两种产品策略，选用「用补位范围确定输入目标」。用户按最近使用习惯可能想回到 A，这是最强反例。现有方向键可改选，多叶子逐层选左侧或上方，保留空窗格的独立输入边界。此规则能在已复现流程少一次切换。若多叶子选择造成实测误写，停止交付并回退本次选择与配套文档。
+- 只有成功折叠焦点窗格才选接管窗格。普通标签关闭、非焦点移除、最后一项复位、关闭未成功和待决审批沿用既有路径。仅 Renderer 布局关注该决策，现有「窗格」「布局树」「Session」已覆盖，未形成新术语或难以回退的架构取舍。无相互依赖的待定问题。
+- REQ-001 至 004 已交付。历史别名、目录信息、即时预览和按提示筛选仍缺已有入口无法完成任务的记录。撤销误关涉及恢复已结束进程，超出本次可逆改动范围。
+- 文档核对：普通用户依 [工作区指南](../../guides/terminal-workspace.md)「关闭会话或窗格」操作，维护者依 [测试矩阵](../../development/testing.md) 检查首键。现有[快捷键](../../reference/shortcuts.md)、架构、权限和 ADR-0001、0015、0020、0022 适用。提案、增量、设计、任务分别按 CLI 指令写入，P4 同步两个正式页面。
+- Codex 核对四份正文和 5 个场景，依次对应 1.1 三窗格、1.2 反向/多叶/空窗格/失败与文档、2.1 整体验证。`openspec status --change focus-expanded-pane-after-collapse --json` 返回 isPlanningComplete=true、4/4 done。指定 change 的 `validate --type change --strict --no-interactive --json` 返回 valid=true、issues 为空，`instructions apply` 为 ready、0/3，均退出 0。仅提交规划产物和台账。
+
+P3 结果 DONE，Codex 开工验收通过。

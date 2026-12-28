@@ -49,7 +49,7 @@
 
 ## REQ-005 · 折叠当前窗格后接着在补位区域操作
 
-**用户体验与键盘操作 · 待评审** · [本地复现](ROUNDS/round-7.md) · [同任务对照与原帖](RESEARCH/round-7.md)
+**用户体验与键盘操作 · 已入选** · [本地复现](ROUNDS/round-7.md) · [同任务对照与原帖](RESEARCH/round-7.md) · [补位范围决策](../../openspec/changes/focus-expanded-pane-after-collapse/design.md) · [验收场景](../../openspec/changes/focus-expanded-pane-after-collapse/specs/split-pane-layout/spec.md)
 
 - 同时操作 A（左）、B（右上）、C（右下）时，关闭 C 或收起它留下的空窗格，想在刚扩大到右侧的 B 继续输入。目前下一键交给 A。需点击 B 或按 Ctrl+Alt+→ 纠正。Windows 真实 PTY 和浏览器记录确认了目标，偏好频率未知。
 - [分屏规格](../../openspec/specs/split-pane-layout/spec.md)已规定相邻区域填充及焦点、标签、输入一致，尚缺折叠后选中哪个窗格的约定。[交互反馈](../../openspec/specs/interaction-feedback/spec.md)约束确认、失败和审批优先级。影响 Renderer、[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)。
