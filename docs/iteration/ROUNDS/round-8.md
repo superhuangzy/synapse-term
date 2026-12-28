@@ -73,3 +73,12 @@ P5 结果 DONE，Codex 验收通过。
 - 20:15 · Kepler 独立终审通过。定向 102 项、两条浏览器用例各三次通过。开发和生产各跑 29 组连续切换，均无标签偏差或首键缺失。`pnpm verify`、构建、浏览器、真实 Electron 均退出 0，828/5、83/3、3/3。构建 255/31/1270 ms，JS/CSS 728199/541607 B，57 文件 8983 行，重复覆盖 315 行，最高复杂度 55。日志 `.tmp-iteration/r8-rapid-all-*.log`。原主题与命令对比度问题仍按 REQ-008 处理。
 
 P5 补充结果 DONE，Codex 验收通过。P6 按已审方案继续核对 TD-003。
+
+## P6 复验
+
+- 20:18 · 已核实补充提交 `bc505ab` 与 `round-8-p5-1`。以此为回退点，应用先前已审的 [TD-003](../TECH_DEBT.md) 七文件补丁。撤回这项整理时保留 FIX-017。生产端只通过工作区聚焦和翻页，测试桩替换终端渲染，保留同一分派与解绑路径。
+- 20:28 · 顺序运行 `pnpm verify`、`pnpm build`、`pnpm test:e2e`、开启 `SYNAPSE_TERM_ELECTRON_E2E=1` 的三项 Electron 和 `pnpm test:coverage`，均退出 0。Vitest 828 通过、5 项因平台和可用 Shell 跳过，浏览器 83 通过、3 项另跑，真实 Electron 3/3。格式、链接、Lint、类型通过。语句、分支、函数、行覆盖率 85.70/81.63/84.74/88.55%。Windows ConPTY、jsdom canvas 诊断及 Vite 大块提示沿用轮前记录。
+- 对照补充 P5，Renderer 57 文件、8983 → 8967 非空行，重复覆盖 315 → 311 行，3.51% → 3.47%，最大复杂度 55，键盘函数 47。构建 247/36/1080 ms，JS 728199 → 728008 B，CSS 541607 B。五次生产预览 FCP 为 316、148、92、60、68 ms，中位数较轮前 88 ms 增加 4 ms，单次测量有波动。
+- `.tmp-iteration/r8-final-*.log` 记录生产预览 29 组首键与标签一致、6 组浅深色尺寸、输出和 Sharing。隔离 Windows Electron 12 次双向快速切换，接焦时选中标签与绑定始终一致，三个真实 PTY 验证隐藏输出和写入 Gamma。`node .tmp-iteration/prod.mjs fixed` 的四种关闭路径与预期一致，页面与控制台错误 0。macOS、Linux、硬件读屏和触控未实测。
+
+P6 结果 DONE，Codex 验收通过。自愈 15/15，补丁一次应用通过。

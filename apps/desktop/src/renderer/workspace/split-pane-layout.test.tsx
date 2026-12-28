@@ -92,7 +92,6 @@ async function renderLayout(
     onSplitPane: vi.fn<(direction: PaneDirection) => void>(),
     onSplitRatioChange: vi.fn(),
     outputHistoryRef: { current: new Map() },
-    searchCommand: undefined,
     searchInputRef: { current: null },
     searchQuery: '',
     searchResults: { resultIndex: -1, resultCount: 0 },

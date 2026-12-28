@@ -111,11 +111,9 @@ export function TerminalView({
   appearance?: TerminalAppearance;
   /** 布局比例变化后由父层递增；在下一帧触发 FitAddon 重新适配。 */
   fitSignal?: number;
-  focusSignal?: number;
   initialEvents?: readonly TerminalOutputEvent[];
   onWriteError?: (error: unknown) => void;
   onSearchResults?: (results: TerminalSearchResults) => void;
-  searchCommand?: TerminalSearchCommand | undefined;
   searchQuery?: string;
   session: SessionSummary;
   themeState: ThemeState;

@@ -6,39 +6,46 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.js';
 import { createMockDesktopApi } from './mock-api.js';
 
-// App 级特征测试只验证编排行为；TerminalView 由 E2E 覆盖真实 xterm，这里用桩暴露传入的搜索与历史参数。
+// 用 DOM 代替 xterm，焦点和查找翻页仍由工作区分派。
 vi.mock('./terminal/terminal-view.js', async () => {
-  const { createElement, useEffect, useRef } = await import('react');
+  const { createElement, useContext, useLayoutEffect, useRef } = await import('react');
+  const { TerminalWorkspaceContext } = await import('./terminal/terminal-workspace.js');
   interface MockTerminalViewProps {
     active: boolean;
-    focusSignal?: number;
     appearance: { fontSize: number; scrollback: number };
     initialEvents: readonly unknown[];
-    searchCommand?: { id: number; direction: 'next' | 'prev' } | undefined;
     searchQuery: string;
     session: { id: string };
   }
   return {
     TerminalView: ({
       active,
-      focusSignal,
       appearance,
       initialEvents,
-      searchCommand,
       searchQuery,
       session,
     }: MockTerminalViewProps) => {
+      const workspace = useContext(TerminalWorkspaceContext);
       const ref = useRef<HTMLDivElement>(null);
-      useEffect(() => {
-        if (active && (focusSignal ?? 0) > 0) ref.current?.focus({ preventScroll: true });
-      }, [active, focusSignal]);
+      useLayoutEffect(() => {
+        const terminal = ref.current;
+        if (!active || !workspace || !terminal) return;
+        workspace.active = {
+          terminal,
+          step(direction) {
+            terminal.dataset.searchCommand = direction;
+          },
+        };
+        return () => {
+          workspace.active = undefined;
+        };
+      }, [active, workspace]);
       return createElement('div', {
         'data-testid': 'terminal-view',
         'data-active': String(active),
         'data-font-size': String(appearance.fontSize),
         'data-scrollback': String(appearance.scrollback),
         'data-initial-events': String(initialEvents.length),
-        'data-search-command': searchCommand?.direction ?? '',
         'data-search-query': searchQuery,
         'data-session-id': session.id,
         ref,
@@ -267,7 +274,8 @@ describe('App 特征基线', () => {
     expect(query('[aria-label="MCP 审批"]')).toBeNull();
   });
 
-  it('Ctrl+F 打开搜索，输入驱动终端查询，Enter 触发下一步，Escape 关闭', async () => {
+  it('Ctrl+F 打开搜索，Enter 翻页，切换会话仅保留查询，Escape 关闭', async () => {
+    await createSession();
     await createSession();
     await press('f', { ctrlKey: true });
     const search = query('[role="search"]');
@@ -285,6 +293,11 @@ describe('App 特征基线', () => {
       );
     });
     expect(terminal?.getAttribute('data-search-command')).toBe('next');
+
+    await click(tabs()[0] ?? null);
+    expect(activeTerminal()).not.toBe(terminal);
+    expect(activeTerminal()?.dataset.searchQuery).toBe('build');
+    expect(activeTerminal()?.dataset.searchCommand).toBeUndefined();
 
     await press('Escape');
     expect(query('[role="search"]')).toBeNull();

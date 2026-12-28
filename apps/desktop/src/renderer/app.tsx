@@ -231,7 +231,6 @@ export function App(): JSX.Element {
             onSplitPane={(direction) => void session.splitFocusedPane(direction)}
             onSplitRatioChange={session.changeSplitRatio}
             outputHistoryRef={outputHistoryRef}
-            searchCommand={search.searchCommand}
             searchInputRef={terminalSearchInputRef}
             searchQuery={search.terminalSearch}
             searchResults={search.searchResults}

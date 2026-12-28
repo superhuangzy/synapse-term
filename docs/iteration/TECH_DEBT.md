@@ -26,4 +26,4 @@
 
 ## TD-003 · 终端焦点与查找的测试分派
 
-第 8 轮待 P6 验收。工作区仅对新命令执行一次聚焦或翻页，App 测试桩从窗格参数读取上次命令，切换 Session 后仍显示旧翻页。计划删除这条额外路径，让测试桩与 xterm 共用工作区分派。[切换断言](../../apps/desktop/src/renderer/app.test.tsx) · [真实 xterm 对照](../../apps/desktop/e2e/terminal-continuity.spec.ts) · [前后指标与回退点](ROUNDS/round-8.md)
+第 8 轮已处理。工作区仅对新命令执行一次聚焦或翻页，App 测试桩从窗格参数读取上次命令，切换 Session 后仍显示旧翻页。删除这条额外路径，让测试桩与 xterm 共用工作区分派。[切换断言](../../apps/desktop/src/renderer/app.test.tsx) · [真实 xterm 对照](../../apps/desktop/e2e/terminal-continuity.spec.ts) · [前后指标与回退点](ROUNDS/round-8.md)

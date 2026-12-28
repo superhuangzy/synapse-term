@@ -72,7 +72,10 @@ export class SessionTerminal {
 
 class TerminalWorkspace {
   active:
-    | { terminal: Terminal; step: (direction: TerminalSearchCommand['direction']) => void }
+    | {
+        terminal: Pick<Terminal, 'focus'>;
+        step: (direction: TerminalSearchCommand['direction']) => void;
+      }
     | undefined;
   private readonly terminals = new Map<string, SessionTerminal>();
   private known = new Set<string>();

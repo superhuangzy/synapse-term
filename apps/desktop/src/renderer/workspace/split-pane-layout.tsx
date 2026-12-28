@@ -20,7 +20,7 @@ import type {
 } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
 import { hasOverlayFocus } from '../feedback/dialog-navigation.js';
-import type { TerminalSearchCommand, TerminalSearchResults } from '../terminal/terminal-view.js';
+import type { TerminalSearchResults } from '../terminal/terminal-view.js';
 import { minimumPaneSize, splitRange } from './layout/pane-geometry.js';
 import type {
   LayoutNode,
@@ -60,7 +60,6 @@ interface PaneRenderContext {
   onSplitRatioChange: (path: SplitPath, ratio: number) => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
   requestFit: () => void;
-  searchCommand: TerminalSearchCommand | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -96,7 +95,6 @@ export function SplitPaneLayout({
   onSplitPane,
   onSplitRatioChange,
   outputHistoryRef,
-  searchCommand,
   searchInputRef,
   searchQuery,
   searchResults,
@@ -126,7 +124,6 @@ export function SplitPaneLayout({
   onSplitPane: (direction: PaneDirection) => void;
   onSplitRatioChange: (path: SplitPath, ratio: number) => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
-  searchCommand: TerminalSearchCommand | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -187,7 +184,6 @@ export function SplitPaneLayout({
     onSplitRatioChange,
     outputHistoryRef,
     requestFit,
-    searchCommand,
     searchInputRef,
     searchQuery,
     searchResults,
@@ -377,7 +373,6 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
           busy={context.busy}
           execution={execution}
           fitSignal={context.fitSignal}
-          focusSignal={context.focusSignal}
           hasSessions={context.sessions.length > 0}
           isFocused={isFocused}
           isSearchOpen={context.isSearchOpen}
@@ -389,7 +384,6 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
           onSearchResults={context.onSearchResults}
           onSearchStep={context.onSearchStep}
           outputHistoryRef={context.outputHistoryRef}
-          searchCommand={context.searchCommand}
           searchInputRef={context.searchInputRef}
           searchQuery={context.searchQuery}
           searchResults={context.searchResults}
