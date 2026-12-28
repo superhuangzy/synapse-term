@@ -99,7 +99,7 @@
 
 ## REQ-010 · 辨认已运行后异常退出的 Session
 
-**状态与恢复 · 第 11 轮已入选** · [真实 Windows 复现](P5-10.md) · [Session 生命周期](../../openspec/specs/terminal-sessions/spec.md) · [全部会话](../../openspec/specs/desktop-terminal/spec.md)
+**状态与恢复 · 第 11 轮已实现，待整轮验收** · [真实 Windows 复现](P5-10.md) · [Session 生命周期](../../openspec/specs/terminal-sessions/spec.md) · [全部会话](../../openspec/specs/desktop-terminal/spec.md)
 
 - 用户在多个同名终端中排查已经运行的 Shell 为何结束。PowerShell 显示提示符，执行 `exit 7` 后界面却提示「终端启动失败」。用户只能翻看仍可见的内容判断它有无运行过。状态文案还用于标签与全部会话的搜索。
 - 期望用户依据当前可见事实辨认终态，选对要查看或重新启动的 Session。核对正常退出、非零退出、真正创建失败、重开窗口、查询兼容和 Sharing 边界。需区分现有说明偏差与新增体验，实际频率及用户需要哪些退出细节尚待查证。

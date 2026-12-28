@@ -4,6 +4,7 @@ import { Search, Share2, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
+import { sessionPtyStatusZh } from '../i18n/zh-cn.js';
 import { getSessionLabel, MIN_ID_FRAGMENT_LENGTH } from '../session-alias.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
@@ -22,9 +23,14 @@ function filterSessions(sessions: SessionSummary[], query: string): SessionSumma
     const id = searchKey(session.id);
     if (id === term || (term.length >= MIN_ID_FRAGMENT_LENGTH && id.includes(term))) return true;
     const status = getSessionAvailability(session).label;
-    return [session.title, session.terminalType, session.pty, status].some((value) =>
-      searchKey(value).includes(term),
-    );
+    const fields = [
+      session.title,
+      session.terminalType,
+      session.pty,
+      sessionPtyStatusZh(session.pty),
+      status,
+    ];
+    return fields.some((value) => searchKey(value).includes(term));
   });
 }
 

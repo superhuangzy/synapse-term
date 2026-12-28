@@ -190,11 +190,42 @@ describe('SessionRuntime', () => {
     const left = await host.createSession(launch);
     const middle = await host.createSession(launch);
     const right = await host.createSession(launch);
-    const actor = host.getSessionSource().get(middle.id)!;
-    spawner.spawned[1]!.emitExit(1);
+    const source = host.getSessionSource();
+    const actor = source.get(middle.id)!;
+    const changed = vi.fn();
+    host.onSessionChanged(changed);
+    spawner.spawned[1]!.emitExit(7);
+    spawner.spawned[1]!.emitExit(23);
     await actor.waitForExit(1_000);
+    const failed = { ...middle, pty: 'failed', exitCode: 7 };
+    expect(changed).toHaveBeenCalledExactlyOnceWith(failed);
+    expect(source.get(middle.id)).toBeUndefined();
+    expect(host.listSessions()).toEqual([left, failed, right]);
+    const renamed = { ...failed, title: '日志' };
+    await expect(host.renameSession(middle.id, renamed.title)).resolves.toEqual(renamed);
+    vi.spyOn(spawner, 'spawn').mockImplementationOnce(() => {
+      throw new Error('启动失败');
+    });
+    await expect(host.restartSession(middle.id, launch)).rejects.toThrow('启动失败');
+    expect(host.listSessions()).toEqual([left, renamed, right]);
     const replacement = await host.restartSession(middle.id, launch);
+    expect(replacement).not.toHaveProperty('exitCode');
     expect(host.listSessions()).toEqual([left, replacement, right]);
+    await host.shutdown();
+  });
+
+  it.each([
+    [0, 15],
+    [7, 15],
+    [Number.NaN, 0],
+  ])('omits unreliable PTY exit codes (%s, signal %s)', async (code, signal) => {
+    const spawner = new FakePtySpawner();
+    const host = createRuntime(spawner);
+    const { id } = await host.createSession(launch);
+    const actor = host.getSessionSource().get(id)!;
+    spawner.spawned[0]!.emitExit(code, signal);
+    await actor.waitForExit(1_000);
+    expect(host.listSessions()[0]).not.toHaveProperty('exitCode');
     await host.shutdown();
   });
 

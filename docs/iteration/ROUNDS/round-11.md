@@ -27,3 +27,17 @@ P2 结果 DONE。Codex 验收通过。
 - Codex 检查本仓库 `spec-driven` 的 proposal、specs、design、tasks 正文与依赖。`openspec status --change show-session-exit-code --json` 规划 4/4，`validate --type change --strict --no-interactive` 有效且零问题，`instructions apply` 为 ready、0/3。跨层数据由 Codex 实现，P5 另交独立复核。
 
 P3 结果 DONE。Codex 验收通过。
+
+## P4 实现与验收
+
+- 01:22–01:25 · `round-11-p3` 对应 `828b3f5`。按 `instructions apply` 的 4 份文件依序实施。1.1 先在 [SessionRuntime 的公开接口](../../../packages/session-runtime/src/session-runtime.test.ts)触发退出 7 后重复通知 23，原版 16 通过、1 失败，变更事件缺 `exitCode: 7`。Codex 用首次退出事实代替标志，只向本地失败摘要映射可信数值。[Actor](../../../packages/terminal-service/src/session/session-actor.ts)、Manager、Runtime 62/62，撤销 Sharing、IPC、preload 和依赖 47/47，运行时类型与受影响文件格式退出 0。验证信号、非数值、零退出、重命名、重启失败与成功。[架构](../../architecture/architecture.md)已同步；权限和运行期范围符合现行安全与数据边界。
+
+- 01:26–01:32 · 1.2 [状态](../../../apps/desktop/src/renderer/session-status.test.ts)、[检索](../../../apps/desktop/src/renderer/sessions/all-sessions-popover.test.tsx)两项测试先红。缺值被报成启动失败，「退出码 7」未命中。共享的状态说明显示退出事实并保留错误色，筛选同时使用中文状态和原值。含工作区、创建失败和重启测试 64/64。已同步[会话指南](../../guides/terminal-workspace.md#找到已有-session)、[故障排查](../../guides/troubleshooting.md)和[开发验证](../../development/testing.md)。[列表、标签、终态入口](../../../apps/desktop/src/renderer/sessions/all-sessions-popover.tsx)沿用预加载摘要。`pnpm build`、P1 两组原实测及 `r11-pick.mjs` 退出 0。按 7 选中，重开窗口再选，重启只替换第二项，按 23 点击并关闭第一项，运行中的第三项保持原 ID。三组控制台错误 0。
+- 01:33–01:35 · `.tmp-iteration/r11-matrix.mjs` 隔离浏览器夹具给现有 Mock 注入同名、无数值和长整数，在浅深色 360×600、420×640、1280×720 下核对 7 和 70 的包含查询、方向键、确认前后 ID、空筛选、键盘焦点与已退出项字符零写入。标签与列表为红色点，列表状态、后缀和横幅文字最低对比度分别 5.53、13.58 和 5.91。长值 −2147483648 在提示条内完整，窄窗按原样省略末尾文字。列表数值和后缀无横向溢出，逐组核实 6 个关闭按钮和横幅两按钮命中。截图与日志 `.tmp-iteration/r11-*`。修正检索路径、三条命令参数、测试脚本的隐藏输入框和遮罩下按钮定位，自愈 12/15。
+
+- 01:35–01:43 · 2.1 完成。`pnpm verify` 退出 0，格式、99 份文档链接、Lint 和类型通过，Vitest 834 通过、5 跳过。浏览器 `pnpm test:e2e` 90 通过、4 跳过，另设 `SYNAPSE_TERM_ELECTRON_E2E=1` 单跑 Electron 4/4 通过。再次运行格式、文档、指定变更严格校验与 `git diff --check` 均为 0。测试日志中 jsdom Canvas 提示与 node-pty 子进程 `AttachConsole failed` 在第 10 轮亦可见。控制台宿主回收另见 [TD-005](../TECH_DEBT.md)。
+- 01:37–01:41 · CodeBuddy 用两份独立只读上下文复核从 `round-11-p3` 到工作树的 11 份交付文件。`.tmp-iteration/r11-p4-{review.diff,standards.log,spec.log}` 与实际差异核对一致。Standards 无硬违规，两项维护建议。中文短状态用于兼容旧查询，长状态用于显示，按使用情境保留。Actor 可报告真实零值，是否包含在本地失败摘要由唯一的 `toSummary` 控制。Spec 未发现遗漏、越界或错误。已验证前缀碰撞、本地数值校验与窗口重开，浏览器截图和真实多窗口检查为本轮专项证据。
+
+- 01:44 · `pnpm test:coverage` 退出 0，语句 85.69%、分支 81.58%、函数 84.79%、行 88.56%。`show-session-exit-code` 规划 4/4、任务 3/3、状态 `all_done`、严格校验有效。8 个场景逐项有证据，日志 `.tmp-iteration/r11-{s1,s2,p4}-*.log`。实机为 Windows，macOS 和实体读屏设备待验证。
+
+P4 结果 DONE，已实现，待整轮验收。Codex 验收通过。

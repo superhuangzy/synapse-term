@@ -17,6 +17,8 @@ export interface SessionSummary {
   title: string;
   terminalType: string;
   pty: 'starting' | 'running' | 'exited' | 'failed' | 'interrupted';
+  /** 本地 PTY 报告的非零退出码。 */
+  exitCode?: number;
 }
 
 export interface SessionEnvironment {
@@ -247,10 +249,12 @@ export class SessionRuntime {
 
 function toSummary(actor: SessionActor): SessionSummary {
   const state = actor.snapshot;
+  const exitCode = actor.ptyExitCode;
   return {
     id: state.id,
     title: state.title,
     terminalType: state.terminalType,
     pty: state.pty,
+    ...(state.pty === 'failed' && exitCode !== undefined ? { exitCode } : {}),
   };
 }

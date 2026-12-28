@@ -86,6 +86,26 @@ it.each(['  SESSION-20  ', 'N-20', '已退出', 'EXITED'])(
   },
 );
 
+it('按退出码选择同名 Session，保留原值和中文失败状态检索', () => {
+  const failed = { ...entries[1]!, pty: 'failed' as const, exitCode: 23 };
+  const target = { ...failed, id: 'session-3', exitCode: 7 };
+  const sessions = [entries[0]!, failed, target];
+  const search = render(sessions, '退出码 7');
+  const options = container.querySelectorAll('[role="option"]');
+  expect(options).toHaveLength(1);
+  expect(options[0]?.textContent).toContain('终端已退出，退出码 7');
+  expect(options[0]?.getAttribute('aria-description')).toBe('终端已退出，退出码 7');
+  expect(select).not.toHaveBeenCalled();
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(target);
+  for (const query of ['失败', ' FAILED ', '已退出']) {
+    render(sessions, query);
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(2);
+  }
+  render(sessions, '启动失败');
+  expect(container.querySelector('[role="option"]')).toBeNull();
+});
+
 it('希腊字母 Σ 在查询末尾和名称中间仍匹配，回车选择原顺序首项', () => {
   const first: SessionSummary = {
     id: 'one',

@@ -14,9 +14,10 @@ function session(pty: SessionSummary['pty']): SessionSummary {
 
 describe('session terminal availability', () => {
   it('maps terminal lifecycle states to stable status tones', () => {
-    expect(getSessionAvailability(session('failed'))).toEqual(
-      expect.objectContaining({ tone: 'error' }),
-    );
+    expect(getSessionAvailability(session('failed'))).toEqual({
+      tone: 'error',
+      label: '终端已结束',
+    });
     expect(getSessionAvailability(session('exited'))).toEqual(
       expect.objectContaining({ tone: 'muted' }),
     );

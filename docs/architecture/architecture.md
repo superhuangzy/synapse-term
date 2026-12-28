@@ -68,7 +68,9 @@ Renderer 与 Main 通过 Electron IPC 通信，通道与共享类型位于 `apps
 
 ## Session 运行模型
 
-Session 状态描述本地 PTY 生命周期：`starting`、`running`、`exited`、`failed`、`interrupted`。`SessionActor` 串行处理 PTY 输出、用户输入、resize、外部写入和退出事件；Renderer 只接收受限的实时输出事件。
+Session 状态描述本地 PTY 生命周期：`starting`、`running`、`exited`、`failed`、`interrupted`。`SessionActor` 串行处理 PTY 输出、用户输入、resize、外部写入和退出事件。
+
+首次退出通知决定终态。若本地 PTY 返回有效非零退出码且未报告信号终止，运行时将其作为可选的 `exitCode` 放入 `failed` 的 Session 摘要。Renderer 通过受限 preload 接收摘要和实时输出。列表、重命名和状态通知使用同一退出信息，重新启动生成的新 ID 有独立状态。
 
 `SessionManager` 在异步创建前预留名额。桌面端的 `sessions:restart` 只允许替换终态项，与创建共用启动参数校验、退出与安装约束。新 PTY 启动成功后才在原位置换入新 ID，失败保留原项。此能力仅供本机桌面端使用。
 
