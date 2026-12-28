@@ -10,7 +10,7 @@ import {
 import type { ViewMode } from './types.js';
 
 export interface CommandPaletteState {
-  close: (options?: { focusTerminal?: boolean }) => void;
+  close: (options?: { restoreFocus?: boolean }) => void;
   isOpen: boolean;
   items: CommandPaletteItem[];
   open: () => void;
@@ -18,7 +18,7 @@ export interface CommandPaletteState {
 
 /**
  * 命令面板状态：打开标记与按当前状态构建的命令注册表。
- * `close()` 默认归还终端焦点；执行模态命令时传入 `focusTerminal: false`，由目标弹窗接管。
+ * 取消时恢复当前页面的操作焦点，执行命令时由目标操作接管。
  */
 export function useCommandPalette({
   actions,
@@ -39,7 +39,7 @@ export function useCommandPalette({
   sharedSessionIds: ReadonlySet<string>;
   view: ViewMode;
 }): CommandPaletteState {
-  const [isOpen, setIsOpen] = useState(false);
+  const [focusOrigin, setFocusOrigin] = useState<Element | null>(null);
   const items = useMemo(
     () =>
       buildCommandPaletteItems({
@@ -55,16 +55,29 @@ export function useCommandPalette({
   );
 
   const open = useCallback((): void => {
-    setIsOpen(true);
+    setFocusOrigin(document.activeElement ?? document.body);
   }, []);
 
   const close = useCallback(
-    (options?: { focusTerminal?: boolean }): void => {
-      setIsOpen(false);
-      if (options?.focusTerminal !== false) requestTerminalFocus();
+    (options?: { restoreFocus?: boolean }): void => {
+      setFocusOrigin(null);
+      if (options?.restoreFocus === false) return;
+      if (view === 'workspace' && sessions.length > 0) {
+        requestTerminalFocus();
+        return;
+      }
+      if (focusOrigin instanceof HTMLElement && focusOrigin !== document.body) {
+        focusOrigin.focus();
+        if (document.activeElement === focusOrigin) return;
+      }
+      const fallback =
+        view === 'settings'
+          ? 'button[aria-current="page"]'
+          : 'button[aria-label="快速新建终端会话"]';
+      document.querySelector<HTMLElement>(fallback)?.focus();
     },
-    [requestTerminalFocus],
+    [focusOrigin, requestTerminalFocus, sessions.length, view],
   );
 
-  return { close, isOpen, items, open };
+  return { close, isOpen: focusOrigin !== null, items, open };
 }

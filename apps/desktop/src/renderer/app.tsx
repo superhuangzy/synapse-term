@@ -264,7 +264,7 @@ export function App(): JSX.Element {
           items={palette.items}
           onClose={() => palette.close()}
           onRun={(item) => {
-            palette.close({ focusTerminal: false });
+            palette.close({ restoreFocus: false });
             executeCommandPaletteItem(item);
           }}
         />

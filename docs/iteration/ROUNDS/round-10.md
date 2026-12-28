@@ -36,3 +36,10 @@ P3 结果 DONE。Codex 验收通过。
 - 23:53 · 规格中审批卡片优先场景在更早的按键时序仍有缺口。真实 Esc 在生产和开发预览中均偶发关闭面板。用 `node .tmp-iteration/r10-race.mjs` 和 `dev` 参数在首次接焦后立即投递合成 Esc，均第一次就观测到卡片仍在、面板消失，超时无法归焦。暂停 1.2，补记原承诺所需的焦点保护和时序验证，核对方案后再调整快捷键。
 
 - 23:54 · P3 设计补充核对。原 9 个场景与任务范围适用，`openspec status` 规划 4/4、指定变更严格通过、`instructions apply` 为 ready，1/3，已逐项复核场景、文档与回退办法。96 份文档链接、格式和差异检查通过。Codex 验收通过，恢复任务 1.2。
+
+- 23:55–23:58 · P3 补充提交 `38886bf` 与 `round-10-p3-r1` 指向一致。新回归在卡片接焦后立即派发 Escape，旧处理器关掉了面板。将原快捷键订阅改为同次布局生效，清理仍用同一捕获参数。修正后重复 3 次通过。开发和生产各 12 次接焦抢按、10 组点击和审批组合、30 组取消对照均通过。输入选区、终端和空窗格、禁用选项、超时、执行命令连续可用，额外写入为零。命令面板浏览器 9/9。CodeBuddy 复查规格无遗漏。Standards 怀疑缺少变更，`git ls-files` 与 `git show HEAD:openspec/changes/restore-focus-after-palette-cancel/specs/command-palette/spec.md` 确认五份文件及 9 个场景均已在 P3 提交，待轮末同步，排除误报。
+- 2026-12-29 00:00 · Windows 125% 缩放，隔离实例 `node .tmp-iteration/r10-native.mjs`，初次同步 `check()` 早于异步保存。改成单击并等待控件及设置回读，自愈 12/15。1280×720 浅色、420×640 深色，三条取消路径均可用原选区替换前景色末位，退出自定义配色后终端实收六行标记，均在 Alpha。关闭 Alpha 窗格后空态输入 x，显式切换前 Beta 只有启动标记，切换后收到 final。错误 0。图像与日志 `.tmp-iteration/r10-win-*`。
+- 00:06–00:21 · 任务 2.1。`pnpm verify` 退出 0，829 通过、5 条件跳过，Lint 和类型通过。`pnpm build` 为 258/29/1130 ms，JS/CSS 728396/541714 B。`pnpm test:e2e` 90 通过、3 跳过。另启 `SYNAPSE_TERM_ELECTRON_E2E=1` 的三个 Electron 用例，分屏曾报关闭超时，单独跑 3 次也有 1 次失败。跟踪和错误快照见 `.tmp-iteration/r10-split-failed/` 和 `r10-split-again/`。排除并发负载后串行整套复验 3/3 通过，追加一次排查，自愈 13/15。独立的首段输出前立即关闭仍可稳定复现，转 P5。`r10-matrix.mjs fixed` 生产预览，浅深色三尺寸、反色、无效值和中灰共 12 组，文字最低 4.630:1、选中轮廓最低 3.926:1。键鼠改选和空结果通过，溢出、隐藏与页面错误均为零。保留既有 ConPTY、canvas 和 Vite 提示。
+- 00:22 · `pnpm format:check`、`pnpm docs:check`（96 份）、`git diff --check` 和目标变更严格校验通过。按 9 个场景逐项核对 `.tmp-iteration/r10-*-green.log` 与真实 Electron 记录。任务 3/3，`instructions apply` 为 `all_done`。对照[工作区指南](../../guides/terminal-workspace.md)、[架构](../../architecture/architecture.md)、[安全说明](../../security/security.md)及既有术语、ADR。局部焦点恢复沿用同一动作与权限，文档仅更新快捷键和测试矩阵。
+
+P4 结果 DONE，Codex 验收通过。REQ-009 已实现，待整轮验收。

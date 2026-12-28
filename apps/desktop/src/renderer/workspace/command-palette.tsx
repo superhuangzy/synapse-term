@@ -75,6 +75,8 @@ export function CommandPalette({
     <div
       className="command-palette-backdrop"
       onMouseDown={(event) => {
+        if (event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
         if (event.target === event.currentTarget) onClose();
       }}
       role="presentation"
@@ -117,7 +119,6 @@ export function CommandPalette({
               id={optionId(item.id)}
               key={item.id}
               onClick={() => runItem(item)}
-              onMouseDown={(event) => event.preventDefault()}
               onMouseMove={() => setActiveIndex(index)}
               role="option"
             >

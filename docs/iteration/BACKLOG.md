@@ -87,7 +87,7 @@
 
 ## REQ-009 · 取消命令面板后继续原来的操作
 
-**键盘操作 · 第 10 轮已入选** · [本轮调研](RESEARCH/round-10.md) · [30 组对照](ROUNDS/round-10.md) · [第 9 轮复现](P5-9.md) · [命令面板](../../openspec/specs/command-palette/spec.md) · [设置工作区](../../openspec/specs/settings-workspace/spec.md)
+**键盘操作 · 第 10 轮已实现，待整轮验收** · [本轮调研](RESEARCH/round-10.md) · [30 组对照](ROUNDS/round-10.md) · [第 9 轮复现](P5-9.md) · [命令面板](../../openspec/specs/command-palette/spec.md) · [设置工作区](../../openspec/specs/settings-workspace/spec.md)
 
 - 键盘用户在「设置 → 外观」聚焦分类后，打开命令面板查找快捷键，再按 Esc、Ctrl+Shift+P 或点击遮罩取消。第 9 轮 Windows Chromium 实测，焦点落在页面根节点，Tab 回到「返回工作区」，需要从头导航或用鼠标重新定位。0、1、3 个 Session 均复现。终端零写入。
 - 用户希望取消后继续在原设置控件操作。[原设计](../../openspec/changes/archive/2026-12-13-add-command-palette/design.md)与现行规格要求工作区归还活动终端。设置下工作区隐藏，需核对同类产品、设置输入框、原控件失效时的可见目标，以及取消和真正执行命令之间的差异。沿用现有 Session、Sharing 和模态层边界。

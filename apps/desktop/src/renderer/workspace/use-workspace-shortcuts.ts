@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
@@ -91,7 +91,8 @@ export function useWorkspaceShortcuts({
   zoomOut: () => void;
 }): void {
   const heldByUi = useRef({ Escape: false, Enter: false });
-  useEffect(() => {
+  // 弹层在布局阶段接焦，首个按键也要按同一版界面分派。
+  useLayoutEffect(() => {
     const overlayOpen =
       hasBlockingModal || isCommandPaletteOpen || isSessionMenuOpen || isAllSessionsOpen;
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
