@@ -46,7 +46,7 @@ export function buildShareText(input: ShareTextInput): string {
     '',
     '操作规则：',
     '1. 先调用 synapse_status 检查上面的 Session 是否 ready。status 是只读快照，不会触发 Probe。not_ready 时不要重复调用 synapse_status；如果用户仍在进行 SSH、嵌套 Shell 或其他交互，请等待 Shell 提示符稳定。',
-    '2. 首次执行前必须调用 synapse_observe，核对当前终端内容并取得 executionContextId。只读核对到此为止。可省略 afterCursor 从本次 Sharing 边界的最早历史开始读取，也可用 tail: true 快速查看最近一页。',
+    '2. 首次执行前必须调用 synapse_observe，核对当前终端内容并取得 executionContextId。只读核对到此为止。可省略 afterCursor 从本次 Sharing 边界的最早历史开始读取，也可用 tail: true 快速查看最近一页。若要执行，Synapse Term 在发送用户命令前运行环境 Probe。',
     '3. 普通结构化命令调用 synapse_execute 时必须把 observe 返回的 executionContextId 原样作为 expectedContextId 传入，并按原文提交 command；返回 transactionId 后调用 synapse_wait，完整输出继续用 synapse_observe 分页读取。预期会读取 stdin 的 sudo、su、ssh、vim、REPL 或菜单命令不要使用 synapse_execute。',
     '4. 交互事务遵循 synapse_start_interactive -> synapse_input -> synapse_observe -> synapse_finish_interactive：start 必须把 observe 返回的 executionContextId 原样作为 expectedContextId 传入，选择 one_shot 或 bounded 并取得 inputGrantId；每次 input 都要携带调用方生成的 inputRequestId；先 observe 看到程序回到 Shell，再把最近一次 observe 的 nextCursor 作为 observedCursor 调用 finish。synapse_wait 在 finish 前不会注入 Probe。',
     '5. 已由用户在 PTY 中打开的菜单或交互程序可使用自由模式 synapse_input：只携带当前 expectedContextId、inputRequestId 和 text/keys；每次成功写入都会轮换 executionContextId，下一次输入前必须重新 observe。活动交互事务期间必须改用事务内 inputGrantId。',

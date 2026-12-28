@@ -45,3 +45,7 @@ P4 `06fd526` 与 `round-6-p4` 已核对。
 ## P5 修复
 
 07:46 · 独立复核将文件传输草案中“输出失同步”与输出可用但当前环境未验证的情况区分。两种情况都使用 not_ready。重跑 P3 开工检查，通过后再继续：planningComplete=true，4/4 done，目标严格有效，实际任务 all_done、3/3，全库严格 20/20。模拟未来同名条款替换，保留新建 Session 的恢复场景，并限制观察指引仅适用于输出可用的未验证状态。本次没有引入协议或新任务。Codex 修订验收通过。
+
+07:50–08:05 · 结果 DONE。补充 [P5-6](../P5-6.md)。本轮变更、工具清单、状态响应、Share Text、工具参考和文件传输草案交叉复核后，产品逻辑缺陷、权限边界缺陷和隔离缺陷均为 0。`pnpm verify` 812/5、`pnpm docs:check` 83 份、`pnpm build`、`pnpm test:e2e` 71/3、3 项 opt-in Electron 和 PowerShell PTY 1/1 均通过；目标变更和全库 OpenSpec 严格校验 20/20，通过 `git diff --check`。并发 ConPTY 的 `AttachConsole failed` 仅出现于一次启动时序，独立重跑通过，登记为既有平台提示。
+
+P5 `round-6-p5` 待提交。

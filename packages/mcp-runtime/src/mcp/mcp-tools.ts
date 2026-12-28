@@ -252,7 +252,7 @@ export function registerMcpTools(
   register('synapse_status', {
     title: '探测会话状态',
     description:
-      '只读查询 ready / not_ready / expired，不创建租约、不写入 PTY，也不会触发 Probe。not_ready 时避免轮询，等 Shell 提示符稳定。先调用 synapse_observe 核对当前输出。只读核对到此为止。若要执行，将返回的 executionContextId 原样作为 expectedContextId 传给 synapse_execute 或 synapse_start_interactive。',
+      '只读查询 ready / not_ready / expired，不创建租约、不写入 PTY，也不会触发 Probe。not_ready 时避免轮询。输出可用时，等 Shell 提示符稳定。先调用 synapse_observe 核对当前输出。只读核对到此为止。若要执行，将返回的 executionContextId 原样作为 expectedContextId 传给 synapse_execute 或 synapse_start_interactive。',
     inputSchema: {
       sessionId: z.string().min(1).max(256).describe('用户共享的 Terminal Session ID'),
     },

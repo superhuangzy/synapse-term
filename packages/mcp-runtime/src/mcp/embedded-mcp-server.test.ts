@@ -109,9 +109,12 @@ describe('EmbeddedMcpServer', () => {
       const statusTool = tools.tools.find((tool) => tool.name === 'synapse_status');
       expect(statusTool?.description).toContain('不会触发 Probe');
       expect(statusTool?.description).toContain('只读核对到此为止');
-      expect(statusTool?.description).toMatch(/executionContextId.*expectedContextId/);
-      expect(statusTool?.description?.match(/synapse_\w+/g)).toEqual([
+      expect(
+        statusTool?.description?.match(/synapse_\w+|executionContextId|expectedContextId/g),
+      ).toEqual([
         'synapse_observe',
+        'executionContextId',
+        'expectedContextId',
         'synapse_execute',
         'synapse_start_interactive',
       ]);

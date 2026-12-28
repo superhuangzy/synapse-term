@@ -176,9 +176,19 @@ test('verifies real MCP calls, interactive input, approvals, visibility, grants,
     ].sort(),
   );
 
+  const statusTool = tools.tools.find((tool) => tool.name === 'synapse_status');
+  expect(statusTool?.description).toMatch(
+    /synapse_observe.*executionContextId.*expectedContextId.*synapse_execute.*synapse_start_interactive/,
+  );
+
   const status = await callTool(client, 'synapse_status', { sessionId: runtime.sessionId });
   expect(status.isError).toBe(false);
-  expect(status.json).toMatchObject({ status: expect.stringMatching(/^(?:ready|not_ready)$/) });
+  expect(status.json).toMatchObject({
+    status: 'not_ready',
+    guidance: expect.stringMatching(
+      /synapse_observe.*执行上下文 ID.*expectedContextId.*synapse_execute.*synapse_start_interactive/,
+    ),
+  });
   expect(status.text).not.toContain('executionContextId');
 
   const firstObservation = await callTool(client, 'synapse_observe', {

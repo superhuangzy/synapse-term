@@ -35,11 +35,26 @@ test('covers approval decisions across the endpoint setup and four resolution pa
   );
   await expect(sharePreview).not.toContainText('就绪后直接调用');
   await shareDialog.getByRole('button', { name: '复制共享提示词块' }).click();
+  const previewText = (await sharePreview.textContent()) ?? '';
+  expect([
+    ...new Set(
+      previewText.match(
+        /synapse_(?:status|observe|execute|start_interactive)|executionContextId|expectedContextId/g,
+      ),
+    ),
+  ]).toEqual([
+    'synapse_status',
+    'synapse_observe',
+    'executionContextId',
+    'synapse_execute',
+    'expectedContextId',
+    'synapse_start_interactive',
+  ]);
   await expect
     .poll(() =>
       page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')),
     )
-    .toBe(await sharePreview.textContent());
+    .toBe(previewText);
   await shareDialog.getByLabel('关闭共享').click();
 
   await page.evaluate(() => window.__synapseMockMcpApproval?.('deploy-production.sh'));
