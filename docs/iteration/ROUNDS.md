@@ -104,3 +104,15 @@
 - [快捷键](../reference/shortcuts.md)和[测试矩阵](../development/testing.md)已对齐。[变更](../../openspec/changes/archive/2026-12-28-clarify-command-palette-selection/tasks.md)归档后全库严格校验 19/19。
 - Vitest 828 → 829，浏览器 83 → 86，真实 Electron 3/3，最大复杂度 55。六阶段均通过。
 - 连续空轮 0/2。下轮核对设置和工作区取消命令面板后的焦点与首键。
+
+## 第 10 轮 · `auto/round-10` · `round-10-done` · [过程与指标](ROUNDS/round-10.md)
+
+- P1 [Windows Terminal、VS Code 与键盘用户反馈](RESEARCH/round-10.md)。本地 30 组对照复现设置和遮罩取消后失焦。
+- P2 合并到 [REQ-009](BACKLOG.md)，补充设置控件失效、空窗格与零会话的恢复路径。
+- P3 [设计](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/design.md)明确取消目标和审批优先级。九个场景、三项任务检查通过。
+- P4 `114f96a` 恢复原选区或当前窗格。Windows 125% 缩放下，真实双 PTY 的首键投递正确。
+- P5 `1487a22` 修复一项 P1。快速关闭 PowerShell 超时由 3/3 降至 0/3。排除一项焦点误报。[复核](P5-10.md)
+- P6 `fe673a9` 复核覆盖率与资源，NO-CHANGE。重复率 3.47% → 3.46%，最大复杂度 55。
+- [快捷键](../reference/shortcuts.md)与[测试矩阵](../development/testing.md)同步。[变更](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/tasks.md)归档后全库严格校验 19/19。
+- Vitest 829 → 830，浏览器 86 → 90，真实 Electron 3 → 4 项通过。Windows 宿主残留见 [TD-005](TECH_DEBT.md)。
+- 连续空轮 0/2。下轮核对非零退出后的状态提示、同名 Session 检索与重新启动。

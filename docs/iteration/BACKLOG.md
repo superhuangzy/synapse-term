@@ -87,14 +87,15 @@
 
 ## REQ-009 · 取消命令面板后继续原来的操作
 
-**键盘操作 · 第 10 轮已实现，待整轮验收** · [本轮调研](RESEARCH/round-10.md) · [30 组对照](ROUNDS/round-10.md) · [第 9 轮复现](P5-9.md) · [命令面板](../../openspec/specs/command-palette/spec.md) · [设置工作区](../../openspec/specs/settings-workspace/spec.md)
+**键盘操作 · 第 10 轮已交付** · [本轮调研](RESEARCH/round-10.md) · [30 组对照](ROUNDS/round-10.md) · [第 9 轮复现](P5-9.md) · [命令面板](../../openspec/specs/command-palette/spec.md) · [设置工作区](../../openspec/specs/settings-workspace/spec.md)
 
 - 键盘用户在「设置 → 外观」聚焦分类后，打开命令面板查找快捷键，再按 Esc、Ctrl+Shift+P 或点击遮罩取消。第 9 轮 Windows Chromium 实测，焦点落在页面根节点，Tab 回到「返回工作区」，需要从头导航或用鼠标重新定位。0、1、3 个 Session 均复现。终端零写入。
 - 用户希望取消后继续在原设置控件操作。[原设计](../../openspec/changes/archive/2026-12-13-add-command-palette/design.md)与现行规格要求工作区归还活动终端。设置下工作区隐藏，需核对同类产品、设置输入框、原控件失效时的可见目标，以及取消和真正执行命令之间的差异。沿用现有 Session、Sharing 和模态层边界。
 - 另一路径见[第 9 轮 P6](ROUNDS/round-9.md)。在活动终端或终端查找框打开命令面板，按 Esc 或快捷键后键入 a，活动终端收到一次。左键点遮罩取消后焦点落到 body，a 丢失。只在遮罩按下时阻止默认行为即可恢复，设置页仍需明确原控件和回退目标。现有命令面板规格只明确了 Esc 的归焦。下一轮一起评审取消后如何继续之前的操作。
 - 取消与执行分别验收。取消后设置原控件可操作，输入框选区可继续编辑。控件失效时应有同页目标。工作区有活动 Session 时首键只送活动终端一次，空窗格与零会话保留可见操作目标且零写入。执行「返回工作区」「新建会话」或「搜索终端」仍由命令决定接焦。审批卡片优先。
 - 当前快捷键参考把 Esc 目标写成终端，设置页工作区隐藏，现行命令面板仅明确工作区 Esc 归焦。遮罩和设置下的目标需要新增约定。文件传输与应用更新均未定义该行为。原有设置编辑、Session 选择、Sharing 与权限由各自契约约束。
-- 第 10 轮入选。[提案](../../openspec/changes/restore-focus-after-palette-cancel/proposal.md) · [设计与回退](../../openspec/changes/restore-focus-after-palette-cancel/design.md) · [验收场景](../../openspec/changes/restore-focus-after-palette-cancel/specs/command-palette/spec.md) · [任务](../../openspec/changes/restore-focus-after-palette-cancel/tasks.md)。保留工作区 Esc 回终端，设置与零会话恢复原控件，缺失时回到当前分类或快速新建按钮。
+- 第 10 轮入选。[提案](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/proposal.md) · [设计与回退](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/design.md) · [验收场景](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/specs/command-palette/spec.md) · [任务](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/tasks.md)。保留工作区 Esc 回终端，设置与零会话恢复原控件，缺失时回到当前分类或快速新建按钮。
+- 实现 `114f96a`，Windows 快速关闭修复 `1487a22`。[验证结果](FEATURES.md)
 
 ## REQ-010 · 辨认已运行后异常退出的 Session
 

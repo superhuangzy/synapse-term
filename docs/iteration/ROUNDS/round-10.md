@@ -65,3 +65,10 @@ P5 结果 DONE，Codex 验收通过。修复 1 项 P1，排除 1 项误报，另
 - `node .tmp-iteration/metrics.mjs` 和 `node .tmp-iteration/prod.mjs fixed` 退出 0，Chromium 151 同条件 FCP 260/96/68/52/52 ms，中位数 60 → 68 ms。四种关闭路径无页面错误。格式、97 份文档链接、Lint、类型与变更严格校验通过。额外绕开项目忽略规则检查测试矩阵时，Prettier 提示表格对齐，逐行核对 P4 与 P5 的 30 行格式差异完全相同。新写台账单独检查通过。
 
 P6 结果 NO-CHANGE，Codex 验收通过。仅记录，沿用 P5 的同版本验证。
+
+## 整轮验收与归档
+
+- 00:53 · P6 `fe673a9` 和 `round-10-p6` 一致。逐项核对 [REQ-009](../BACKLOG.md) 的打开、Esc、切换快捷键、遮罩、设置选区、原控件失效、空态、审批和执行，共 9 个场景。真实 Electron、浏览器和可控后端证据见 P4、P5。与 `1487a22` 相比应用和包差异为空。文档、现行术语、进程边界及架构决策复核通过。Windows 以外平台与实体读屏设备尚缺实测。
+- 00:54 · `restore-focus-after-palette-cancel` 为仓库本地 `spec-driven`，规划 4/4，严格校验通过，apply 为 `all_done`，3/3，剩余 0。按归档指引将 [Palette Open and Close](../../../openspec/specs/command-palette/spec.md) 的 3 个场景扩为 9 个，另 13 个场景逐字保留。同步后主规格严格校验 17/17，全库 20/20。`openspec archive restore-focus-after-palette-cancel -y --json` 返回 [归档](../../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/tasks.md)，`specsUpdated=false`。核对 5 个文件与主规格正文，指定规格 1/1，全库 19/19。应用更新 15/17、文件传输 0/49。
+
+Codex 整轮验收通过。P3 有入选需求，P4 和 P5 有实质交付，连续空轮 0/2。下轮查证 [REQ-010](../BACKLOG.md) 和 [TD-005](../TECH_DEBT.md) 的上游处理边界。

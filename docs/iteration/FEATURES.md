@@ -45,3 +45,9 @@
 按方向键浏览时，轮廓标出当前命令。禁用项会显示原因，只有可执行时底部才提示「Enter 执行」。自定义配色下搜索框与空结果使用对应背景的可读文字色。[快捷键](../reference/shortcuts.md) · [第 9 轮](ROUNDS/round-9.md)
 
 面板 `9070aa7`，配色 `d5aa3e5`，聚焦整理 `5b74f6a`。[可用性与键盘](../../apps/desktop/src/renderer/workspace/command-palette.test.tsx) · [浅深色、窄窗与自定义配色](../../apps/desktop/e2e/visual-controls.spec.ts)
+
+## REQ-009 · 取消命令面板后继续输入
+
+按 Esc、再次按打开快捷键或点击遮罩，工作区回到活动终端或当前空窗格，设置页回到原控件并保留选区。失效控件回退到当前分类，零会话时可从快速新建继续。[快捷键](../reference/shortcuts.md) · [第 10 轮](ROUNDS/round-10.md)
+
+焦点恢复和审批优先级 `114f96a`，Windows 首段输出前关闭 `1487a22`。[取消、选区与审批](../../apps/desktop/e2e/command-palette.spec.ts) · [真实 PTY 关闭](../../apps/desktop/e2e/electron-split-pane.spec.ts)
