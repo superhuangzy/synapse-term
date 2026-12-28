@@ -12,3 +12,10 @@
 - 01:10–01:14 · CodeBuddy 独立研究退出 0。Codex 复核 Windows Terminal 1.25.3551.0 和 VS Code 1.151.1 源码、WezTerm 文档的默认值变更、四份原帖与项目 #17，限定各产品适用范围。查明 Windows 资源问题涉及不同退出路径，相关上游 PR 均在审。[调研报告](../RESEARCH/round-11.md)
 
 P1 结果 DONE。Codex 验收通过，重开窗口并非触发条件，误报与缺少退出数值均已复现。
+
+## P2 收集
+
+- 01:16 · P1 `e86a055`、`round-11-p1` 已核对。沿用 [REQ-010](../BACKLOG.md)，新增编号 0，合并实时与重开窗口两条证据。误报交 P5 跟踪。区分同名非零项并按退出码检索是新增体验，交 P3 决策，交付后 P5 复查已有契约与故障排查说明。[TD-005](../TECH_DEBT.md) 交 P6 复审。
+- `openspec context/list` 核对本仓库 17 份主规格及归档。文件传输 0/49 的操作终态、应用更新 15/17 的退出清理各有独立要求。终端生命周期、快速切换、受限 preload、Sharing 与小窗格沿用现行约定。第 2 轮后领域术语和 ADR 未改动。终端退出状态供本机辨认，用户操作见[工作区](../../guides/terminal-workspace.md)与[故障排查](../../guides/troubleshooting.md)，运行时维护者核对[架构](../../architecture/architecture.md)与[验证矩阵](../../development/testing.md)。
+
+P2 结果 DONE。Codex 验收通过。

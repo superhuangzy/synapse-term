@@ -37,3 +37,5 @@
 第 10 轮在 Node 24 裸进程与 Windows Electron 复现。PowerShell 在有输出后执行 `exit 7` 或首段输出前被关闭时，Shell 已结束，但 Electron Main 直系子进程仍多一个 `conhost.exe`，等待 5.1 秒后仍可见。普通有输出关闭的宿主数回到原值，活动管道计数仍增加。旧版和 [FIX-019](P5-10.md) 后各一次自然退出加三次早关均残留四个宿主，退出应用后清零。[PTY 适配](../../packages/terminal-service/src/shell/pty-adapter.ts) · [依赖的终止路径](https://github.com/microsoft/node-pty/blob/v1.1.0/src/windowsPtyAgent.ts#L151-L181)
 
 长期运行时可能累积本地资源。检查上游受支持的关闭接口及已发布版本，分别验证自然退出、静默进程、早关和普通关闭。处理前需要证明输出排空、进程树终止、重复关闭和迟到退出安全，避免依赖私有字段或对退出后可能重用的 PID 再次发送终止。POSIX 的 2 秒强制终止晚于 1 秒确认上限，需在对应系统用忽略 SIGTERM 的进程单独核对。
+
+第 11 轮查证稳定版仍为 1.1.0。原生退出监听与关闭路径分离，上游 #965 对应的 #990 和 #991 仍在审，另有不同条件下的管道与工作线程问题。待支持的版本提供可靠清理后，沿用第 10 轮正反对照验收。[上游证据](RESEARCH/round-11.md)

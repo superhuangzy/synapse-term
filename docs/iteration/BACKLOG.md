@@ -99,7 +99,9 @@
 
 ## REQ-010 · 辨认已运行后异常退出的 Session
 
-**状态与恢复 · 第 10 轮待调研** · [真实 Windows 复现](P5-10.md) · [Session 生命周期](../../openspec/specs/terminal-sessions/spec.md) · [全部会话](../../openspec/specs/desktop-terminal/spec.md)
+**状态与恢复 · 第 11 轮待评审** · [真实 Windows 复现](P5-10.md) · [Session 生命周期](../../openspec/specs/terminal-sessions/spec.md) · [全部会话](../../openspec/specs/desktop-terminal/spec.md)
 
 - 用户在多个同名终端中排查已经运行的 Shell 为何结束。PowerShell 显示提示符，执行 `exit 7` 后界面却提示「终端启动失败」。用户只能翻看仍可见的内容判断它有无运行过。状态文案还用于标签与全部会话的搜索。
 - 期望用户依据当前可见事实辨认终态，选对要查看或重新启动的 Session。核对正常退出、非零退出、真正创建失败、重开窗口、查询兼容和 Sharing 边界。需区分现有说明偏差与新增体验，实际频率及用户需要哪些退出细节尚待查证。
+- [第 11 轮调研](RESEARCH/round-11.md)与[两次真实对照](ROUNDS/round-11.md)。同名 Shell 分别以 7 和 23 退出，当前窗口与重新唤起后均搜不到任一退出码。ID 后缀能区分条目，用户仍需知道哪个 ID 对应退出码。期望标签、列表、终态提示和筛选一致，原值 `failed` 可查。用户按 `Enter` 后才选中，再显式重新启动。只认本地 PTY 结果。
+- [桌面规格](../../openspec/specs/desktop-terminal/spec.md)的退出场景仅列 `exited/interrupted`，查看场景和[终态替换约定](../../openspec/specs/terminal-sessions/spec.md)包含失败项。真正的创建失败在请求时拒绝。P3 评审新增数值与兼容范围，P5 核实启动失败误报、重复启动请求与[故障排查](../guides/troubleshooting.md)。目录和历史恢复缺少项目证据。
