@@ -23,14 +23,16 @@ function remainingSecondsOf(expiresAt: number | undefined): number | undefined {
 }
 
 export function ApprovalCard({
+  active = true,
   request,
   sessionTitle,
   onDecide,
 }: {
+  active?: boolean;
   request: McpApprovalRequest;
   sessionTitle?: string | undefined;
   onDecide: (decision: McpApprovalDecision) => void | Promise<void>;
-}): JSX.Element {
+}): JSX.Element | null {
   const cardRef = useRef<HTMLElement>(null);
   const commandRef = useRef<HTMLPreElement>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | undefined>(() =>
@@ -70,7 +72,7 @@ export function ApprovalCard({
         previous.focus({ preventScroll: true });
       }
     };
-  }, [request.id]);
+  }, [active, request.id]);
 
   useEffect(() => {
     const pre = commandRef.current;
@@ -78,7 +80,7 @@ export function ApprovalCard({
     setCommandOverflow(
       pre.scrollHeight > pre.clientHeight + 1 || pre.scrollWidth > pre.clientWidth + 1,
     );
-  }, [request.command, request.id]);
+  }, [active, request.command, request.id]);
 
   useEffect(() => {
     setRemainingSeconds(remainingSecondsOf(request.expiresAt));
@@ -89,6 +91,8 @@ export function ApprovalCard({
     return () => window.clearInterval(timer);
   }, [request.expiresAt, request.id]);
 
+  // 遮挡期间保留同一请求的提交状态和截止时间。
+  if (!active) return null;
   const pendingCount = request.pendingCount ?? 0;
 
   return (

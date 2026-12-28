@@ -97,13 +97,13 @@ export function useWorkspaceShortcuts({
       if (event.defaultPrevented || isImeKey(event)) return;
       const escape = event.key === 'Escape';
       if (event.key === 'Escape' || event.key === 'Enter') {
-        // 弹层关闭或标签激活会转移焦点，按住同一个键时不能把重复事件交给新目标。
+        // 弹层关闭或按钮激活会转移焦点，按住同一个键时不能把重复事件交给新目标。
         if (event.repeat && heldByUi.current[event.key]) return consume(event);
         heldByUi.current[event.key] =
           overlayOpen ||
           (escape
             ? view === 'workspace' && isSearchOpen
-            : event.target instanceof HTMLElement && event.target.getAttribute('role') === 'tab');
+            : event.target instanceof HTMLButtonElement);
       }
       if (hasBlockingModal) return;
       const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;

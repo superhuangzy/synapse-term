@@ -274,6 +274,34 @@ it('先打开关闭确认再收到审批，审批超时不改变取消按钮焦�
   expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
 });
 
+it.each([false, true])('关闭失败后按审批是否已超时（%s）归还焦点', async (timedOut) => {
+  const write = vi.spyOn(api.terminal, 'write');
+  const decide = vi.spyOn(api.mcp, 'decideApproval');
+  const terminal = element('.xterm-helper-textarea');
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭失败'));
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const error = element('[aria-label="运行错误"]');
+  expect(error.contains(document.activeElement)).toBe(true);
+  if (timedOut) {
+    await act(async () => window.__synapseMockMcpTimeout?.());
+    expect(error.contains(document.activeElement)).toBe(true);
+  }
+  await press(document.activeElement!, 'Escape');
+  expect(error.isConnected).toBe(false);
+  if (!timedOut) {
+    const approval = element('[aria-label="MCP 审批"]');
+    expect(approval.contains(document.activeElement)).toBe(true);
+    await press(document.activeElement!, 'x', { keyCode: 88 });
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => window.__synapseMockMcpTimeout?.());
+  }
+  expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
+  expect(decide).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(terminal);
+});
+
 it.each(['取消', '关闭终端'])(
   '审批先到，另一个会话的确认框选择%s后焦点回到待决卡片',
   async (label) => {
@@ -292,6 +320,38 @@ it.each(['取消', '关闭终端'])(
     expect(decide).not.toHaveBeenCalled();
   },
 );
+
+it('等待关闭期间取消共享失败，确认框结算后再显示错误和待决审批', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  let failUnshare!: (error: Error) => void;
+  let finishClose!: (closed: boolean) => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((_, reject) => {
+      failUnshare = reject;
+    }),
+  );
+  const close = vi.spyOn(api.sessions, 'close').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishClose = resolve;
+    }),
+  );
+  await chooseFromMenu(1, '取消共享');
+  await chooseFromMenu(2, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const confirm = element('[aria-label="操作确认"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => failUnshare(new Error('取消失败')));
+  expect(document.activeElement).toBe(confirm);
+  await press(confirm, 'Escape');
+  expect(close).toHaveBeenCalledExactlyOnceWith('session-3');
+  await act(async () => finishClose(true));
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('取消失败');
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+});
 
 it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再出现', async () => {
   let complete!: (closed: boolean) => void;
@@ -315,6 +375,52 @@ it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再�
   expect(dialog.isConnected).toBe(false);
   expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
   expect(decide).not.toHaveBeenCalled();
+});
+
+it('取消共享失败期间收到审批，消错后先处理审批再回到共享信息窗口', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  const write = vi.spyOn(api.terminal, 'write');
+  vi.spyOn(api.mcp, 'unshareSession').mockRejectedValueOnce(new Error('取消失败'));
+  await act(async () => buttonWithText('.share-dialog-actions button', '取消共享').click());
+  const error = element('[aria-label="运行错误"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+  await press(document.activeElement!, 'Escape');
+  await press(document.activeElement!, 'x', { keyCode: 88 });
+  expect(write).not.toHaveBeenCalled();
+  await act(async () => window.__synapseMockMcpTimeout?.());
+  expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
+});
+
+it('取消共享失败遮挡已提交的审批，消错后仍只允许一次未结算的裁决', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  let failUnshare!: (error: Error) => void;
+  let finishDecision!: () => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((_, reject) => {
+      failUnshare = reject;
+    }),
+  );
+  const decide = vi.spyOn(api.mcp, 'decideApproval').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishDecision = resolve;
+    }),
+  );
+  await act(async () => buttonWithText('.share-dialog-actions button', '取消共享').click());
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => element('[data-decision="denied"]').click());
+  await act(async () => failUnshare(new Error('取消失败')));
+  expect(element('[aria-label="运行错误"]').contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  const deny = element('[data-decision="denied"]');
+  expect(deny.matches(':disabled')).toBe(true);
+  await act(async () => deny.click());
+  expect(decide).toHaveBeenCalledOnce();
+  await act(async () => finishDecision());
+  expect(deny.isConnected).toBe(false);
+  expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
 });
 
 it('审批提交中不重复裁决，失败后保留卡片并允许重试', async () => {

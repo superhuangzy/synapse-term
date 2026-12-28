@@ -259,9 +259,10 @@ export function WorkspaceOverlays({
     updateRenameValue,
   } = session;
 
-  // 关闭确认位于独立的顶层 Portal。审批保留在 Main 的队列中，原截止时间不变。
+  // 顶层关闭确认先结算，再处理运行错误、待决审批和共享信息窗口。
   const confirmingClose =
     confirmClose !== undefined || confirmCloseAll || confirmCloseRange !== undefined;
+  const canShowApproval = !confirmingClose && runtimeError === undefined;
   const describeTab = (sessionId: string): string => {
     const index = sessions.findIndex((item) => item.id === sessionId);
     const target = sessions[index];
@@ -408,7 +409,7 @@ export function WorkspaceOverlays({
       {shareDialog !== undefined && (
         <ShareDialog
           key={shareDialog.sessionId}
-          active={runtimeError === undefined}
+          active={canShowApproval && approvalRequest === undefined}
           mcpStatus={shareDialog.mcpStatus}
           readApprovalMode={readApprovalMode}
           onClose={onCloseShareDialog}
@@ -420,9 +421,10 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {approvalRequest !== undefined && !confirmingClose && (
+      {approvalRequest !== undefined && (
         <ApprovalCard
           key={approvalRequest.id}
+          active={canShowApproval}
           onDecide={decideApproval}
           request={approvalRequest}
           sessionTitle={
@@ -431,7 +433,7 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {runtimeError !== undefined && (
+      {runtimeError !== undefined && !confirmingClose && (
         <div className="runtime-error-backdrop" role="presentation">
           <section
             aria-label="运行错误"

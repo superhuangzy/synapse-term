@@ -444,15 +444,43 @@ test('空窗格接管右侧时接焦且普通字符零写入', async ({ page }) 
   await expect(panes.nth(1)).toHaveAttribute('data-focused', 'true');
 });
 
-test('仅关闭 Session 后普通字符零写入，收起右下空窗格后首键写入右上 Session', async ({ page }) => {
+test('仅关闭 Session 后长按 Enter 收起空窗格，松开后首键只写入右上 Session', async ({ page }) => {
   const panes = await openNestedPanes(page);
   const rightId = await panes.nth(1).getAttribute('data-session-id');
   const writes = await closeSessionInPlace(page, panes);
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Enter');
   await expect(panes).toHaveCount(2);
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await writes.jsonValue()).toEqual([]);
   await page.keyboard.press('y');
   expect(await writes.jsonValue()).toEqual([[rightId, 'y']]);
   await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+});
+
+test('长按 Enter 拆分和关闭窗格，重复事件不写入新终端或取消关闭确认', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await observeWrites(page);
+  await page.getByRole('button', { name: '向右拆分窗格' }).focus();
+  await page.keyboard.down('Enter');
+  await expect(
+    page.locator('[data-pane-id]').nth(1).locator('.xterm-helper-textarea'),
+  ).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await writes.jsonValue()).toEqual([]);
+  await page.getByRole('button', { name: '关闭窗格' }).focus();
+  await page.keyboard.down('Enter');
+  const cancel = page.getByRole('button', { name: '取消', exact: true });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(2);
 });
 

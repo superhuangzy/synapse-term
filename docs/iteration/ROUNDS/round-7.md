@@ -60,3 +60,14 @@ P3 结果 DONE，Codex 开工验收通过。
 10:22 · 任务 2.1 完成。Windows、Node 24.24.0 串行 `pnpm verify` 退出 0，格式、87 份 Markdown 链接、Lint、6 个包类型检查通过，Vitest 102 个文件 815 项通过，4 个文件 5 项平台跳过。`pnpm test:coverage` 退出 0，815/5，语句、分支、函数、行 85.57/81.45/84.56/88.48%。两次均有既有 jsdom、ConPTY 诊断。`SYNAPSE_TERM_ELECTRON_E2E=1 pnpm test:e2e apps/desktop/e2e/electron-` 退出 0，全部 3 项通过。对照 P3 逐文件检查，业务改动仅在两个 Renderer 文件，沿用已有布局和输入更新，未新增订阅、外部契约或依赖。五个场景均有操作证据。`git diff --check`、指定变更与全库严格校验、status、instructions apply 均退出 0，规划 4/4、valid=true、20/20、all_done、剩余 0。
 
 P4 结果 DONE，Codex 验收通过。REQ-005 已实现，待整轮验收。
+
+## P5 规范、规格与运行复核
+
+- P4 提交 `025109d`，标签 `round-7-p4`。Galileo、Godel 分别从 P3 基点审查规范和规格，Sagan 复核修正后的差异。Codex 复现并修复三个 P1。FIX-009 防止按钮把重复 CR 交给新终端。FIX-010 保留被遮挡审批的截止时间、裁决状态及焦点。FIX-011 让待决关闭先结算再显示独立运行错误。详见[红绿记录](../P5-7.md)。
+- 独立终审通过。Vitest 全量与构建通过，Chromium 浅深色和 360 至 1280 像素视口检查通过。另发现关闭唯一窗格且仍有隐藏 Session 的行为与主规格分歧，登记 [REQ-006](../BACKLOG.md)。该路径没有相邻窗格接管，修正留待复核入口和兼容性。
+- [工作区指南](../../guides/terminal-workspace.md)补方向键及恢复入口，[测试矩阵](../../development/testing.md)补覆盖条件。继续使用 [CONTEXT](../../../CONTEXT.md) 的既有术语，Renderer 仍按 ADR-0001、0015、0020 与 Main 交互，文档归属依 ADR-0022。无新增领域概念或需要持久记录的架构取舍。
+- P5 完整门禁在 Windows、Node 24.24.0 串行通过。`pnpm verify` 执行格式、链接、Lint、6 个包的类型检查、Vitest 820/5。`pnpm test:e2e` 为 77/3。设置 `SYNAPSE_TERM_ELECTRON_E2E=1` 后执行 `pnpm test:e2e apps/desktop/e2e/electron-`，MCP 审批、分屏与窗口生命周期共 3/3。Build、coverage 同样退出 0。最终证据见本地忽略目录 `.tmp-iteration/r7-final-*.log`。
+- 生产预览复验关闭唯一可见窗格且有两个隐藏 Session，自动聚焦 B，首键只写入 B。仅关闭标签同样自动聚焦 B。仅有一个 Session 时关闭后零写入。确认文案符合现有实现。主规格的最后窗格条款与实现的唯一 Session 判定存在范围差异，交 REQ-006 评估。
+- FIX-009、010、011 分别使用 1、2、1 次修补，E2E 格式返工 1 次，自愈累计 9/15，剩余 6。Sagan 的终审为独立差异复核，门禁由 Codex 执行。
+
+P5 结果 DONE，Codex 验收通过。
