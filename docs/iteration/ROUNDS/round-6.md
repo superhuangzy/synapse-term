@@ -48,4 +48,12 @@ P4 `06fd526` 与 `round-6-p4` 已核对。
 
 07:50–08:05 · 结果 DONE。补充 [P5-6](../P5-6.md)。本轮变更、工具清单、状态响应、Share Text、工具参考和文件传输草案交叉复核后，产品逻辑缺陷、权限边界缺陷和隔离缺陷均为 0。`pnpm verify` 812/5、`pnpm docs:check` 83 份、`pnpm build`、`pnpm test:e2e` 71/3、3 项 opt-in Electron 和 PowerShell PTY 1/1 均通过；目标变更和全库 OpenSpec 严格校验 20/20，通过 `git diff --check`。并发 ConPTY 的 `AttachConsole failed` 仅出现于一次启动时序，独立重跑通过，登记为既有平台提示。
 
-P5 `round-6-p5` 待提交。
+P5 `round-6-p5` 已提交。
+
+## P6 重构评估
+
+第 6 轮编号可被 REFACTOR_EVERY=3 整除，复核 Renderer 静态指标、覆盖率和 P5 暴露的结构性问题。结果见 P6-6。
+
+- 57 个非测试、非声明 Renderer 文件，8960 行非空代码，重复覆盖 315 行，重复率 3.52%。最高复杂度 55，依次为 update-settings.tsx 55、use-workspace-shortcuts.ts 48、command-palette-items.ts 24、settings-workspace.tsx 22、mcp-settings-section.tsx 21。
+- 覆盖率为 statements 85.57%、branches 81.39%、functions 84.55%、lines 88.47%，与第 5 轮同口径持平。最高复杂度 55 → 55，重复率 3.52% → 3.52%。
+- 跨 UI 状态与受限入口的候选拆分暂无可证明的等价收益，记录 NO-CHANGE，不新增代码和技术债。Codex 独立复核通过。

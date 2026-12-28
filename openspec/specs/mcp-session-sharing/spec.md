@@ -110,13 +110,13 @@
 
 #### Scenario: Recover from an unverified environment
 
-- **WHEN** 状态快照返回未就绪
-- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；当远端 Shell 提示符已就绪时，外部客户端应直接调用 `synapse_execute`，由执行管线在发送用户命令前运行固定明文 Probe。
+- **WHEN** 输出可用，状态快照因当前环境未经验证或不完整返回未就绪
+- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；确认已回到 Shell 后，外部客户端应先调用 `synapse_observe` 核对当前输出，再请求执行，由执行管线在发送用户命令前运行固定明文 Probe。
 
 #### Scenario: Running Session without verified environment
 
-- **WHEN** 外部客户端对已 Sharing 且 PTY running、但 current PTY environment 尚未验证的 Session 调用 `synapse_status`
-- **THEN** 返回 `status: not_ready`、可重试的 guidance 和未验证的 environment 摘要，不得声称 ready；guidance MUST 告知外部客户端重复调用 status 不会触发 Probe，远端提示符就绪后应直接调用 `synapse_execute`
+- **WHEN** 外部客户端对已 Sharing 且 PTY running、但 current PTY environment 尚未验证且输出可用的 Session 调用 `synapse_status`
+- **THEN** 返回 `status: not_ready`、可重试的 guidance 和未验证的 environment 摘要，不得声称 ready；guidance MUST 告知外部客户端重复调用 status 不会触发 Probe，提示符就绪后先观察再请求执行
 
 #### Scenario: Verified POSIX environment
 
@@ -192,17 +192,17 @@ Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 
 #### Scenario: Observe before the first execution or after a conflict
 
 - **WHEN** 外部客户端按共享文本准备首次执行或处理上下文冲突
-- **THEN** 外部客户端在首次 `synapse_execute` 前 MUST 先调用 `synapse_observe` 获取终端内容和 `executionContextId`，再将其作为 `expectedContextId` 传入；上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新取得内容和 ID。
+- **THEN** 首次使用 `synapse_execute` 或 `synapse_start_interactive` 前，外部客户端 MUST 先调用 `synapse_observe` 核对当前输出，并将 `executionContextId` 原样作为 `expectedContextId` 传入；上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新核对内容和 ID，再决定是否提交。
 
 #### Scenario: Guide the client past a not-ready status
 
 - **WHEN** 外部客户端按共享文本检查状态并收到未就绪结果
-- **THEN** 对于 `synapse_status` 返回的 `not_ready`，Share Text MUST 指导外部客户端不要循环查询 status；在远端提示符就绪后直接使用 `synapse_execute`，由 Synapse Term 先运行 Probe，并在 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
+- **THEN** 对于 `synapse_status` 返回的 `not_ready`，Share Text MUST 指导外部客户端不要循环查询 status；在远端提示符就绪后先调用 `synapse_observe` 核对当前输出和 `executionContextId`，再决定是否请求 `synapse_execute` 或 `synapse_start_interactive`，由 Synapse Term 先运行 Probe，并在 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
 
 #### Scenario: Share Text establishes an execution context
 
 - **WHEN** 外部客户端读取新生成的 Share Text
-- **THEN** 文本 MUST 指导其先调用 `synapse_status`，再调用 `synapse_observe` 获取当前终端内容和 `executionContextId`，之后才调用带 `expectedContextId` 的 `synapse_execute`
+- **THEN** 文本 MUST 指导其先调用 `synapse_status`，再调用 `synapse_observe` 获取当前终端内容和 `executionContextId`，之后才介绍带 `expectedContextId` 的 `synapse_execute` 或 `synapse_start_interactive`；首次只读核对止于观察
 
 #### Scenario: Share Text after a PowerShell-to-macOS SSH hop
 
