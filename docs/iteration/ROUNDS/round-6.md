@@ -26,7 +26,7 @@ P2 `63f0ca0` 与 `round-6-p2` 已核对。
 
 07:20–07:24 · 结果 DONE。唯一入选 [REQ-004](../BACKLOG.md)。已有 SDK 必填参数、连接指南和缺参提示，外部客户端可以检查参数或在首次错误后自纠。但工具发现、状态响应和 Share Text 都能独立触发同一个错误。在首次接触的入口先说明观察，再指导传参，最多省去这次失败往返。实际节省次数取决于客户端。历史别名、目录和活动筛选均无新增证据。
 
-- 按 grilling 和 domain-modeling 核对[执行上下文 ID](../../../CONTEXT.md)、[只读边界](../../security/security.md)、[ADR-0018](../../adr/0018-mcp-execution-context-guard.md)和两条启动路径。只读、已就绪、需退出交互、失效与上下文冲突均有既定行为。`openspec show` 读取两能力，共 37 条要求。既有术语、权限与架构适用。回退与跨草案处理见 [design](../../../openspec/changes/clarify-first-execution-after-status/design.md)。不需要跨会话决策。
+- 按 grilling 和 domain-modeling 核对[执行上下文 ID](../../../CONTEXT.md)、[只读边界](../../security/security.md)、[ADR-0018](../../adr/0018-mcp-execution-context-guard.md)和两条启动路径。只读、已就绪、需退出交互、失效与上下文冲突均有既定行为。`openspec show` 读取两能力，共 37 条要求。既有术语、权限与架构适用。回退与跨草案处理见 [design](../../../openspec/changes/archive/2026-12-28-clarify-first-execution-after-status/design.md)。不需要跨会话决策。
 - `openspec new change clarify-first-execution-after-status --json`。按指令逐项编写、回读 proposal/specs/design/tasks。修订 2 条要求的完整 12 个场景，新增 1 条独立要求及场景。状态和先观察约束对应 1.1，Share Text 与用户指南对应 1.2，三档实测、文档、工程和规格对应 2.1。`status --change` 返回 isPlanningComplete=true、4/4 done，`validate --type change --strict --no-interactive` 为 valid=true，`instructions apply` 返回 ready、0/3、无缺件，均带 `--json`，退出 0。全库严格 20/20，待实施仅本轮 3 项。 Codex 验收通过。
 
 P3 `802ffe3` 与 `round-6-p3` 已核对。
@@ -57,3 +57,15 @@ P5 `round-6-p5` 已提交。
 - 57 个非测试、非声明 Renderer 文件，8960 行非空代码，重复覆盖 315 行，重复率 3.52%。最高复杂度 55，依次为 update-settings.tsx 55、use-workspace-shortcuts.ts 48、command-palette-items.ts 24、settings-workspace.tsx 22、mcp-settings-section.tsx 21。
 - 覆盖率为 statements 85.57%、branches 81.39%、functions 84.55%、lines 88.47%，与第 5 轮同口径持平。最高复杂度 55 → 55，重复率 3.52% → 3.52%。
 - 跨 UI 状态与受限入口的候选拆分暂无可证明的等价收益，记录 NO-CHANGE，不新增代码和技术债。Codex 独立复核通过。
+
+## 规格同步与归档
+
+归档前将 clarify-first-execution-after-status 的增量语义合入 [mcp-session-sharing 主规格](../../../openspec/specs/mcp-session-sharing/spec.md)，保留既有场景并加入工具说明要求。openspec validate --specs --strict 17/17、变更严格校验通过、全库严格校验归档前 20/20。openspec archive ... -y --json 报告 specsUpdated=true，归档目录为 archive/2026-12-28-clarify-first-execution-after-status。归档后全库严格校验 19/19，git diff --check 通过。
+
+## 轮末验收
+
+REQ-004 已交付并记录于 [能力索引](../FEATURES.md)。P5 时 pnpm verify 812/5、pnpm docs:check 83 份、build 通过、E2E 71/3。归档与台账更新后，Node 26.14.0 下复跑 pnpm verify 为 812/5、pnpm docs:check 为 85 份、全库严格 OpenSpec 为 19/19。覆盖率由 Node 24.24.0 复核。归档前确认规划 4/4 完成、任务 3/3 完成。P1–P6 全部结束，自愈预算 4/15，连续空轮 0/2。
+
+Windows ConPTY 复验中出现一次 AttachConsole failed 启动时序提示，Vitest 最终 102 文件通过、4 跳过，812 项通过、5 跳过；已有独立复验通过的基线提示，不影响本次退出结果。
+
+P6 round-6-p6 已提交。轮末汇总提交后快进合回集成分支。下一轮从集成分支开始研究关闭活动 Session 后的分屏焦点与连续性。

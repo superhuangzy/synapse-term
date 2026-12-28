@@ -21,3 +21,9 @@
 工作区「全部会话」右上角的圆点表示有隐藏会话收到新输出。悬停或读取按钮说明可获知涉及的会话数。浏览、筛选及取消保留标记，显示或移除目标后仅清除该项。[工作区指南](../guides/terminal-workspace.md) · [需求](BACKLOG.md) · [第 5 轮](ROUNDS/round-5.md)
 
 实现 `ffa62dd`，补测 `53c31a4`，合并同形圆点样式 `e310e98`。[按键回归](../../apps/desktop/src/renderer/workspace/workspace-keyboard.test.tsx) · [关闭与重载](../../apps/desktop/src/renderer/workspace-dialogs.test.tsx) · [浏览器验证](../../apps/desktop/e2e/session-quick-switch.spec.ts)
+
+## REQ-004 · 从首次状态查询找到可用的执行前提
+
+外部客户端根据 `synapse_status` 与工具说明先调用 `synapse_observe` 核对当前输出，再将 `executionContextId` 原样传入 `expectedContextId`，随后选择普通执行或交互启动。Share Text 与连接指南均说明首次只读核对止于观察，`not_ready` 不会由重复查询触发 Probe。[连接指南](../guides/connect-external-client.md) · [工具参考](../reference/mcp-tools.md) · [需求与归档设计](BACKLOG.md)
+
+实现 `06fd526`，P5 `f6c245d`，规格归档与同步 `267be3a`。[运行时回归](../../packages/mcp-runtime/src/mcp/mcp-tools.test.ts) · [Share Text 回归](../../apps/desktop/src/renderer/mcp/share-text.test.ts) · [第 6 轮](ROUNDS/round-6.md)

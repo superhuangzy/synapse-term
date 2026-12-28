@@ -111,7 +111,7 @@
 #### Scenario: Recover from an unverified environment
 
 - **WHEN** 输出可用，状态快照因当前环境未经验证或不完整返回未就绪
-- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照、不会触发 Probe；确认已回到 Shell 后，外部客户端应先调用 `synapse_observe` 核对当前输出，再请求执行，由执行管线在发送用户命令前运行固定明文 Probe。
+- **THEN** `not_ready` 的 guidance MUST 明确 status 是只读快照，不会触发 Probe。确认已回到 Shell 后，外部客户端先调用 `synapse_observe` 核对当前输出，再请求执行。执行管线在发送用户命令前运行固定明文 Probe。
 
 #### Scenario: Running Session without verified environment
 
@@ -192,17 +192,17 @@ Share Text MUST 只描述一个明确共享的 Session 和连接前提：内嵌 
 #### Scenario: Observe before the first execution or after a conflict
 
 - **WHEN** 外部客户端按共享文本准备首次执行或处理上下文冲突
-- **THEN** 首次使用 `synapse_execute` 或 `synapse_start_interactive` 前，外部客户端 MUST 先调用 `synapse_observe` 核对当前输出，并将 `executionContextId` 原样作为 `expectedContextId` 传入；上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新核对内容和 ID，再决定是否提交。
+- **THEN** 首次使用 `synapse_execute` 或 `synapse_start_interactive` 前，外部客户端 MUST 先调用 `synapse_observe` 核对当前输出，并将 `executionContextId` 原样作为 `expectedContextId` 传入。上下文冲突后 MUST 使用 `synapse_observe`（必要时 `tail: true`）重新核对内容和 ID，再决定是否提交。
 
 #### Scenario: Guide the client past a not-ready status
 
-- **WHEN** 外部客户端按共享文本检查状态并收到未就绪结果
-- **THEN** 对于 `synapse_status` 返回的 `not_ready`，Share Text MUST 指导外部客户端不要循环查询 status；在远端提示符就绪后先调用 `synapse_observe` 核对当前输出和 `executionContextId`，再决定是否请求 `synapse_execute` 或 `synapse_start_interactive`，由 Synapse Term 先运行 Probe，并在 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
+- **WHEN** 外部客户端按共享文本检查状态，发现输出可用但当前环境尚未就绪
+- **THEN** Share Text MUST 提示外部客户端避免循环查询 `synapse_status`。用户完成当前交互、Shell 提示符稳定后，先观察再决定是否请求执行，由 Synapse Term 在执行前运行 Probe。收到 `SESSION_NOT_READY` 或执行上下文冲突时停止盲目重试。
 
 #### Scenario: Share Text establishes an execution context
 
 - **WHEN** 外部客户端读取新生成的 Share Text
-- **THEN** 文本 MUST 指导其先调用 `synapse_status`，再调用 `synapse_observe` 获取当前终端内容和 `executionContextId`，之后才介绍带 `expectedContextId` 的 `synapse_execute` 或 `synapse_start_interactive`；首次只读核对止于观察
+- **THEN** 文本 MUST 按顺序指导其先调用 `synapse_status`，再调用 `synapse_observe` 获取当前输出和 `executionContextId`，之后才介绍带 `expectedContextId` 的普通执行与交互启动。首次只读核对止于观察。
 
 #### Scenario: Share Text after a PowerShell-to-macOS SSH hop
 
@@ -268,3 +268,13 @@ Sharing 对话框 MUST 分别呈现共享状态、服务运行状态与当前审
 
 - **WHEN** 用户在 600 像素高的窗口查看共享信息
 - **THEN** 两种复制动作和取消共享均可见可操作，Escape 或关闭信息窗口后保持共享，只有选择取消共享才撤销并清除徽标
+
+### Requirement: First execution guidance in status tools
+
+`synapse_status` 的工具说明 MUST 说明首次请求执行所需的观察步骤与提交参数。输出可用且当前环境未验证或不完整时，`not_ready` 的恢复指引 MUST 提供同样的说明。
+
+#### Scenario: Follow one entry point without Share Text
+
+- **WHEN** 外部客户端只看到工具说明，或只收到输出可用时因环境未验证或不完整返回的状态指引
+- **THEN** 两处均先指向 `synapse_observe` 核对当前输出，再说明如何将返回的执行上下文 ID 原样作为 `expectedContextId` 传给 `synapse_execute` 或 `synapse_start_interactive`
+- **AND** 工具说明和指引均强调状态查询只读、不会触发 Probe，提醒避免循环查询。只读核对止于观察，状态响应不提供执行上下文 ID。

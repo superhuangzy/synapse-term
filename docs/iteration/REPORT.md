@@ -1,6 +1,6 @@
 # 总迭代报告
 
-2026-12-28 02:45（北京时间）启动。当前进行中。
+2026-12-28 02:45（北京时间）启动。截至第 6 轮，迭代仍在继续。
 
 ## 第 1 轮 · `auto/round-1` · `round-1-done` · [过程与指标](ROUNDS/round-1.md)
 
@@ -61,3 +61,11 @@
 - [指南](../guides/terminal-workspace.md)和[矩阵](../development/testing.md)同步。[归档](../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/tasks.md)后严格校验 19/19。
 - Vitest 810 → 812，浏览器 69 → 70，真实 Electron 3/3。串行复验通过，无回滚。
 - 连续空轮 0/2，下轮检查首次就绪提示与执行前提。
+## 第 6 轮 · auto/round-6 · round-6-done · [过程与指标](ROUNDS/round-6.md)
+
+- P1 对照外部 MCP 客户端首次观察流程并复现状态与 Share Text 顺序障碍。P2 合并为 REQ-004。
+- P3 [设计](../../openspec/changes/archive/2026-12-28-clarify-first-execution-after-status/design.md)规定工具说明、not_ready 指引和 Share Text 先观察再请求执行。P4 交付 `06fd526`，P5 独立复核并修复规格范围边界 `f6c245d`。
+- P6 复杂度最高值 55 → 55，重复率 3.52% → 3.52%，覆盖率同口径持平，记录 NO-CHANGE。
+- REQ-004 已登记至 [能力索引](FEATURES.md)。主规格完成语义同步，[变更归档](../../openspec/changes/archive/2026-12-28-clarify-first-execution-after-status/tasks.md)后全库严格校验 19/19。
+- `pnpm verify` 812/5、`pnpm docs:check` P5 时 83 份，归档和台账更新后复跑为 85 份。Build 通过、E2E 71/3、3 项 opt-in Electron 和 PowerShell PTY 1/1 通过。覆盖率 85.57/81.39/84.55/88.47%。归档后 pnpm verify 在 Node 26.14.0 下再次 812/5，ConPTY 曾输出一次 AttachConsole failed，最终 Vitest 退出通过。
+- 自愈 4/15，连续空轮 0/2，无回滚。下一轮研究关闭活动 Session 后的分屏焦点与连续性。

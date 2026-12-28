@@ -40,9 +40,9 @@
 
 ## REQ-004 · 从首次状态查询找到可用的执行前提
 
-**外部客户端流程 · 已入选** · [第 6 轮](ROUNDS/round-6.md) · [一手对照](RESEARCH/round-6.md) · [clarify-first-execution-after-status](../../openspec/changes/clarify-first-execution-after-status/design.md)
+**外部客户端流程 · 已交付** · [第 6 轮](ROUNDS/round-6.md) · [一手对照](RESEARCH/round-6.md) · [clarify-first-execution-after-status 设计](../../openspec/changes/archive/2026-12-28-clarify-first-execution-after-status/design.md) · [生效规格](../../openspec/specs/mcp-session-sharing/spec.md)
 
 - 已连接内嵌 MCP Server 的外部客户端收到 `not_ready`。只有工具清单或这条响应时，用户希望知道下一次只读调用、如何核对现场，以及普通命令或交互启动需要的入参。现需另读[工具参考](../reference/mcp-tools.md)或先触发错误再重试。
 - [实际流程](ROUNDS/round-6.md)两种启动都缺执行上下文。两个状态入口指向执行，Share Text 先写执行、再写观察。GitHub MCP 的 #191 和 Playwright MCP 的 #1797 提供同类障碍，本项目的发生率未知。
-- [mcp-access](../../openspec/specs/mcp-access/spec.md)、[ADR-0018](../adr/0018-mcp-execution-context-guard.md)已要求先观察。[mcp-session-sharing](../../openspec/specs/mcp-session-sharing/spec.md)同时要求提示直接执行。要把完整步骤落实到工具描述、只读响应与 Share Text，需修订现行场景。先观察再提交的正常路径、失效拒绝、等待和撤销均纳入回归。
-- [文件传输草案](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)已区分输出可用与失同步，当前恢复顺序仅覆盖前者。状态里自动补发 ID 与[观察边界](../adr/0017-mcp-share-boundary-output-history.md)冲突。另查[连接指南](../guides/connect-external-client.md)和实际提示的偏差，交 P5 复验。
+- [mcp-access](../../openspec/specs/mcp-access/spec.md)、[ADR-0018](../adr/0018-mcp-execution-context-guard.md)已要求先观察。第 6 轮将完整步骤落实到工具描述、只读响应与 Share Text，主规格已同步，变更已归档。先观察再提交的普通执行和交互启动、只读停止条件、失效拒绝、等待和撤销均纳入回归。
+- [文件传输草案](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)已区分输出可用与失同步，当前恢复顺序仅覆盖前者。状态里自动补发 ID 与[观察边界](../adr/0017-mcp-share-boundary-output-history.md)冲突。第 6 轮 P5 已核对连接指南、运行时提示和草案边界并修正，详见[复核记录](P5-6.md)。
