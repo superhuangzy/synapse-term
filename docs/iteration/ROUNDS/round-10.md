@@ -18,3 +18,12 @@ P1 结果 DONE。Codex 验收通过，区分取消、执行和已有模态层接
 - `openspec context/list` 确认仓库内的 17 份主规格，文件传输 0/49、应用更新 15/17。核对面板原设计、分屏与设置规格、领域术语、#19 和 #21 的已决范围。两份在途变更各自独立。原有快捷键文案与设置的差异已经说明，随本项更新。未发现单独要移交 P5 的既有 Esc 回归。
 
 P2 结果 DONE。Codex 验收通过。
+
+## P3 评审与规格
+
+- 23:27 · P2 提交 `d74e418`，标签 `round-10-p2`。入选 [REQ-009](../BACKLOG.md)。用户可用 Esc 绕过工作区的遮罩问题，在设置中仍须重新定位。全部回到来源会把查找框当作输入目标，与现有工作区 Esc 约定冲突。采用按当前界面恢复的最小方案。即时预览、最近使用及目录检索没有新增项目证据。一次本地规划读取脚本括号错误，在执行前修正，自愈 7/15。
+- 23:29 · 从能否继续操作、首键去向、失效控件和模态层优先级依次核对。非空工作区走既有终端或空窗格路径，设置或零会话恢复原控件，失效时回到当前分类或快速新建按钮。执行命令由接管方决定。局部交互可逆，复用 `CONTEXT.md` 术语与 ADR-0001、0013、0015、0022。误投或抢焦则撤回本项。
+- 23:31 · `restore-focus-after-palette-cancel`，仓库内 `spec-driven`。仅修改 `command-palette` 的 Palette Open and Close，3 个原有场景加 6 个新场景。用户按[快捷键](../../reference/shortcuts.md)查三种取消方式，开发者按[测试矩阵](../../development/testing.md)核对首键、选区和权限边界。任务 1.1 覆盖工作区和空窗格，1.2 覆盖设置与零会话、审批和执行，2.1 全量回归与真实 Electron。
+- `openspec status --change restore-focus-after-palette-cancel --json` 规划 4/4，`validate --type change --strict --no-interactive` 通过，`instructions apply` 为 ready，0/3。正文与输出路径逐份复核，正式交付文件与 P2 一致。
+
+P3 结果 DONE。Codex 验收通过。
