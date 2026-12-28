@@ -23,3 +23,12 @@ P1 结果 DONE，Codex 验收通过。
 - 新增 1 项 [REQ-007](../BACKLOG.md)。[命令面板](../../../openspec/specs/command-palette/spec.md)与[工作区](../../../openspec/specs/desktop-terminal/spec.md)均已有入口。合并空窗格中上一项起点与只剩一项时的恢复场景，交 P3。复用已有的「全部会话」搜索、可见窗格定位及隐藏会话绑定，未发现需要独立入口的证据。
 
 P2 结果 DONE，Codex 验收通过。
+
+## P3 评审与规格
+
+- 16:36 · P2 `064180a`，标签 `round-8-p2`。90 份链接、台账格式与差异检查通过。入选 REQ-007，变更 `select-session-from-empty-pane`。在已有分屏仅关闭右侧 Session 后可独立复现。保留一项时按数字键也能恢复，但同名命令在两项以上仍可能指向不同 PTY。采用「从标签首尾进入」，只处理显式切换。已有活动项时保持原有循环。焦点、绑定、身份与 Sharing 依照现行约定。细节见[需求池](../BACKLOG.md)。
+- REQ-001 至 005 已交付。REQ-006 属于已生效条款的偏差。历史别名、工作目录和输出提示检索缺本地阻碍证据。自动按最近使用或右邻选标签会影响仅关闭标签与重开路径，历史原型缺少当前分屏验收证据。各项决策均可独立验证。
+- 用户按[工作区指南](../../guides/terminal-workspace.md)与[快捷键参考](../../reference/shortcuts.md)选择目标，维护者按[测试矩阵](../../development/testing.md)验证焦点、切换与首键。现有「窗格」「隐藏会话」以及 ADR-0001、0004、0020、0022 适用。仅复用 Renderer 选择操作，沿用原架构及安全说明。
+- Codex 按 CLI 指令核对提案、两份增量、设计和任务。工作区三个场景对应 1.2，面板两个场景对应 1.1，2.1 覆盖整体验收。`openspec status --change select-session-from-empty-pane --json` 报 isPlanningComplete=true，4/4 done。指定变更 `validate --type change --strict --no-interactive --json` 报 valid=true、issues 为空，`instructions apply` 报 ready、0/3，均退出 0。
+
+P3 结果 DONE，Codex 开工验收通过。
