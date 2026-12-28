@@ -2,5 +2,5 @@
 
 - 项目为 superhuangzy/synapse-term。起点 `origin/master` = `3d7c56cb65d904fb854b2d7ece179049c3c2a611`，集成分支 `auto/iteration`，交付分支 `feat/session-navigation-iteration`。
 - 方向为核心流程提效 / 用户体验提升，优先多 Session 导航、Sharing 及目标辨认。每 3 轮评估重构，连续 2 个完整空轮收敛，单项最多修复 3 次，每轮自愈预算 15，AUTO_MERGE=false。
-- [第 7 轮](ROUNDS/round-7.md) · `round-7-done` 与 `auto/iteration` 已核对为 `441a8b2`。REQ-005 已[归档](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/tasks.md)，自愈 10/15。
-- [第 8 轮](ROUNDS/round-8.md) · `auto/round-8`，轮初 `441a8b2`。P1–P6 通过，P5 补充 `bc505ab`，P6 `9b6e32c`。REQ-007 [已归档](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)，自愈 15/15，连续空轮 0/2。轮末检查 `round-8-done` 和集成分支的合入点后，继续 [REQ-008](BACKLOG.md)。
+- [第 8 轮](ROUNDS/round-8.md) · `round-8-done`、`auto/iteration` 与 `auto/round-8` 已核对为 `008be12`。REQ-007 [已归档](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)，自愈 15/15。
+- [第 9 轮](ROUNDS/round-9.md) · `auto/round-9`，轮初 `008be12`。连续空轮 0/2，自愈 3/15。P1 通过，已核对[调研](RESEARCH/round-9.md)、用户反馈、12 组主题及真实 PTY。下一步 P2 归并 [REQ-008](BACKLOG.md)，核对现行规格和在途变更。
