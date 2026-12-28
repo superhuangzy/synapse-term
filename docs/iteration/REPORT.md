@@ -1,6 +1,6 @@
 # 总迭代报告
 
-2026-12-28 02:45（北京时间）启动。截至第 6 轮，迭代仍在继续。
+2026-12-28 02:45（北京时间）启动。已完成 7 轮，迭代仍在继续。最近完成的轮末标签为 `round-7-done`。
 
 ## 第 1 轮 · `auto/round-1` · `round-1-done` · [过程与指标](ROUNDS/round-1.md)
 
@@ -69,3 +69,15 @@
 - REQ-004 已登记至 [能力索引](FEATURES.md)。主规格完成语义同步，[变更归档](../../openspec/changes/archive/2026-12-28-clarify-first-execution-after-status/tasks.md)后全库严格校验 19/19。
 - `pnpm verify` 812/5、`pnpm docs:check` P5 时 83 份，归档和台账更新后复跑为 85 份。Build 通过、E2E 71/3、3 项 opt-in Electron 和 PowerShell PTY 1/1 通过。覆盖率 85.57/81.39/84.55/88.47%。归档后 pnpm verify 在 Node 26.14.0 下再次 812/5，ConPTY 曾输出一次 AttachConsole failed，最终 Vitest 退出通过。
 - 自愈 4/15，连续空轮 0/2，无回滚。下一轮研究关闭活动 Session 后的分屏焦点与连续性。
+
+## 第 7 轮 · `auto/round-7` · `round-7-done` · [过程与指标](ROUNDS/round-7.md)
+
+- P1 [Windows Terminal 与 tmux 等五款产品](RESEARCH/round-7.md)的焦点选择，以及本地真实 PTY 的首键去向。
+- P2 新增 [REQ-005](BACKLOG.md)，合并关闭窗格与收起空窗格两个入口。
+- P3 [设计](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/design.md)规定在接管区域先选左侧或上方窗格，开工检查通过。
+- P4 `025109d` 交付折叠后的焦点与输入目标。真实 Electron、窄窗和浅深色验证通过。
+- P5 `e74ca58` 修复三项 P1，覆盖重复按键和弹层优先级。隐藏 Session 初选分歧登记为 REQ-006。[复核](P5-7.md)
+- P6 `416ecf0` 复核同源按键问题，NO-CHANGE。捕获函数复杂度 48 → 47，重复率 3.52% → 3.51%。
+- [工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)已对齐。[变更](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/tasks.md)归档后全库严格校验 19/19。
+- Vitest 812 → 820，浏览器 71 → 77，真实 Electron 3/3。无产品回滚或阻塞。
+- 连续空轮 0/2。下轮复核唯一可见窗格关闭后隐藏 Session 是否应自动接收输入。

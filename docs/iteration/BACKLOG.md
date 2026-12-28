@@ -49,10 +49,10 @@
 
 ## REQ-005 · 折叠当前窗格后接着在补位区域操作
 
-**用户体验与键盘操作 · 已实现，待整轮验收** · [本地复现](ROUNDS/round-7.md) · [同任务对照与原帖](RESEARCH/round-7.md) · [补位范围决策](../../openspec/changes/focus-expanded-pane-after-collapse/design.md) · [验收场景](../../openspec/changes/focus-expanded-pane-after-collapse/specs/split-pane-layout/spec.md)
+**用户体验与键盘操作 · 已交付** · [本地复现](ROUNDS/round-7.md) · [同任务对照与原帖](RESEARCH/round-7.md) · [补位范围决策](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/design.md) · [验收场景](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/specs/split-pane-layout/spec.md)
 
 - 同时操作 A（左）、B（右上）、C（右下）时，关闭 C 或收起它留下的空窗格，想在刚扩大到右侧的 B 继续输入。原实现将下一键交给 A，需点击 B 或按 Ctrl+Alt+→ 纠正。Windows 真实 PTY 和浏览器记录确认了目标，偏好频率未知。
-- [分屏规格](../../openspec/specs/split-pane-layout/spec.md)已规定相邻区域填充及焦点、标签、输入一致，尚缺折叠后选中哪个窗格的约定。[交互反馈](../../openspec/specs/interaction-feedback/spec.md)约束确认、失败和审批优先级。影响 Renderer、[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)。
+- [分屏规格](../../openspec/specs/split-pane-layout/spec.md)已同步接管区域接焦的要求及五个场景。[交互反馈](../../openspec/specs/interaction-feedback/spec.md)约束确认、失败和审批优先级。实现 `025109d`，补正 `e74ca58`，见[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)。
 - 以接管区域选焦点，嵌套时优先左侧或上方，现有方向键可改选其他目标。相比最近使用顺序，此选择可从布局直接判断，避免额外维护活动历史。浏览器与真实 Electron 验证首键和首行命令。另验空窗格、取消、失败、保留已移走的焦点及重拆。
 
 ## REQ-006 · 关闭唯一可见窗格后辨认下一次输入的目标

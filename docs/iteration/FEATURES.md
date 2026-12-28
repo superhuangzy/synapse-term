@@ -26,4 +26,10 @@
 
 外部客户端根据 `synapse_status` 与工具说明先调用 `synapse_observe` 核对当前输出，再将 `executionContextId` 原样传入 `expectedContextId`，随后选择普通执行或交互启动。Share Text 与连接指南均说明首次只读核对止于观察，`not_ready` 不会由重复查询触发 Probe。[连接指南](../guides/connect-external-client.md) · [工具参考](../reference/mcp-tools.md) · [需求与归档设计](BACKLOG.md)
 
-实现 `06fd526`，P5 `f6c245d`，规格归档与同步 `267be3a`。[运行时回归](../../packages/mcp-runtime/src/mcp/mcp-tools.test.ts) · [Share Text 回归](../../apps/desktop/src/renderer/mcp/share-text.test.ts) · [第 6 轮](ROUNDS/round-6.md)
+实现 `06fd526`，P5 `f6c245d`，规格归档与同步 `3abdeca`。[运行时回归](../../packages/mcp-runtime/src/mcp/mcp-tools.test.ts) · [Share Text 回归](../../apps/desktop/src/renderer/mcp/share-text.test.ts) · [第 6 轮](ROUNDS/round-6.md)
+
+## REQ-005 · 在分屏折叠后继续操作补位窗格
+
+关闭当前窗格或收起空窗格后，在填补该区域的窗格继续输入。多层分屏先选左侧或上方，按方向快捷键可改选。仍有其他可见会话且接管区域为空时，焦点落到「收起空窗格」。[工作区指南](../guides/terminal-workspace.md) · [第 7 轮](ROUNDS/round-7.md)
+
+实现 `025109d`，按键与弹层修复 `e74ca58`。[浏览器回归](../../apps/desktop/e2e/workspace-geometry.spec.ts) · [真实终端](../../apps/desktop/e2e/electron-split-pane.spec.ts) · [审批与确认](../../apps/desktop/src/renderer/workspace-dialogs.test.tsx)
