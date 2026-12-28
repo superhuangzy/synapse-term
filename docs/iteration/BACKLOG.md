@@ -76,9 +76,10 @@
 
 ## REQ-008 · 识别命令面板的当前选择和不可用原因
 
-**可访问性 · 第 9 轮已补证，待评审** · [第 8 轮实测](P5-8.md) · [主题约定](../../openspec/specs/theme-customization/spec.md) · [命令可用性](../../openspec/specs/command-palette/spec.md)
+**可访问性 · 第 9 轮已入选，规划通过** · [第 8 轮实测](P5-8.md) · [主题约定](../../openspec/specs/theme-customization/spec.md) · [命令可用性](../../openspec/specs/command-palette/spec.md)
 
 - 用户通过方向键选择「上一个会话」时需要辨认 Enter 的执行目标，只有一项时还需看清禁用原因。目前可通过输入完整名称缩小范围。用 Chromium 151 在内置浅深色下读取计算样式并合成透明背景。选中行只改变底色，与列表背景的对比度分别为 1.21、1.52。底部说明为 4.63、3.94。现有焦点与正常文字阈值为 3、4.5。
 - 禁用行整体透明度 0.55，选中时原因分别为 2.35、2.40。禁用状态需要和可执行项有区别，说明文字仍需可读。核对同类产品如何标出键盘目标与不可用原因，哪些属于既有约定，哪些需新增体验。下轮分别验证浅深色、窄窗、滚动首尾、禁用可浏览且不可执行、鼠标与键盘切换。读屏与真实使用频率待补证。
 - [第 9 轮调研](RESEARCH/round-9.md)和[本地复现](ROUNDS/round-9.md)。单个 Session 下过滤「切换」，「上一个会话」已选中、禁用且原因可读入无障碍树，视觉上提示「Enter 执行」。无结果也提示执行，两者按 Enter 后均留在面板。用户要在按键前看清当前选择、原因和执行条件。可输入完整名称、清除条件或关闭面板改用标签，仍难以解释为什么 Enter 没有反应。
 - 复用 [command-palette](../../openspec/specs/command-palette/spec.md) 的单选与禁用逻辑。新增状态提示、禁用原因读数和窄窗滚动的选择识别规则交 P3。内置主题既有焦点与提示阈值、自定义反色后搜索和标题几乎消失的偏差交 P5。参考[语义配色设计](../../openspec/changes/archive/2026-09-01-refine-light-theme-execution-ui/design.md)。保留原始颜色、控制范围、输入焦点和既有快捷键。
+- 选择 `clarify-command-palette-selection`。只修改底色仍会在禁用项或零结果时提示执行。用可见的选择标记和当前可用性避免这一歧义。若 Enter 目标与提示错位，撤回面板改动并回归原命令。详见[设计](../../openspec/changes/clarify-command-palette-selection/design.md)、[场景](../../openspec/changes/clarify-command-palette-selection/specs/command-palette/spec.md)与[验收](../../openspec/changes/clarify-command-palette-selection/tasks.md)。

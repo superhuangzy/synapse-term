@@ -23,3 +23,11 @@ P1 结果 DONE，Codex 验收通过。保留命令可用性与提示差异，分
 - 文档路由。主题与选中状态以[主题规格](../../../openspec/specs/theme-customization/spec.md)、[命令面板](../../../openspec/specs/command-palette/spec.md)和[原设计](../../../openspec/changes/archive/2026-12-13-add-command-palette/design.md)为准。用户查[快捷键](../../reference/shortcuts.md)核对执行条件，[指南](../../guides/terminal-workspace.md)保留入口。开发者按[矩阵](../../development/testing.md)检查视口、提示、颜色、禁用态和输入去向。按单上下文与 ADR-0022 维护已有归属，沿用 Session 与 Sharing 边界。
 
 P2 结果 DONE，Codex 验收通过。合并一个已有候选，自定义配色异常转 P5，暂无新技术债。
+
+## P3 评审与开工检查
+
+- 21:07 · P2 `0c092b1`，标签一致。Codex 选定 [REQ-008](../BACKLOG.md)。仅修正底色也能加强识别，但在深色、禁用态与用户配色上容易把文字对比度压低，零结果也仍有无效操作提示。现有关键词、标签与快捷键可绕过一部分问题。保留禁用命令用于解释，按所选项的实际可用性显示执行提示，轮廓指示已选目标。对无障碍树、搜索、按键及 Sharing 的语义按原契约验收。若发现误执行或归焦偏差，撤回本次面板差异。没有需要跨会话决定的依赖。
+- 21:08 · `openspec show` 核对命令面板 13、主题 17、交互反馈 18、桌面终端 65 个现行场景。沿用根 `CONTEXT.md`、ADR-0001、0013、0015、0022。提示是 Renderer 现有状态的展示，能够单独回退。历史 #16 的样例仅供核查。原有配色回退异常保留 P5 处理。
+- 21:12 · `clarify-command-palette-selection` 由仓库 `spec-driven` 流程创建。按依赖核对四份正文。`openspec status` 为 4/4、`isPlanningComplete=true`，指定变更 `validate --type change --strict --no-interactive` 为 valid，零问题。`instructions apply` 为 ready，任务 0/3，命令均退出 0。场景一和二由 1.1 验证可用性与切换，1.2 验证真实按键、滚动和改选，2.1 验证工程与 Windows 缩放。作用域含 Renderer、组件、浏览器和两份正式文档，Codex 负责实施与验收。
+
+P3 结果 DONE，Codex 验收通过。规划独立提交后进入 P4。
