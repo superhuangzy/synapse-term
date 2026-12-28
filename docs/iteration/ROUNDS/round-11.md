@@ -19,3 +19,11 @@ P1 结果 DONE。Codex 验收通过，重开窗口并非触发条件，误报与
 - `openspec context/list` 核对本仓库 17 份主规格及归档。文件传输 0/49 的操作终态、应用更新 15/17 的退出清理各有独立要求。终端生命周期、快速切换、受限 preload、Sharing 与小窗格沿用现行约定。第 2 轮后领域术语和 ADR 未改动。终端退出状态供本机辨认，用户操作见[工作区](../../guides/terminal-workspace.md)与[故障排查](../../guides/troubleshooting.md)，运行时维护者核对[架构](../../architecture/architecture.md)与[验证矩阵](../../development/testing.md)。
 
 P2 结果 DONE。Codex 验收通过。
+
+## P3 评审与规格
+
+- 01:17 · P2 `fcf54b5`、`round-11-p2` 已核对。选 [REQ-010](../BACKLOG.md)。只纠正文案改动最少，但用户无法凭 7 与 23 辨认目标。ID 后缀在已知 ID 时才有用，回看输出受窗口限制。目录索引、预览、自动重启与回放暂缓。依次核实数值出处、信号与缺值、重开窗口、旧查询和操作对象，决定沿用本地既有摘要与状态说明；错配或影响 Sharing 则撤回。检索表达式修正一次，自愈 6/15。
+- 01:18–01:21 · `show-session-exit-code` 仅修改 desktop-terminal 的 Terminal Failure States，保留原两场景，新增六场景。明确非零值允许 `failed`，颜色、生命周期及共享撤销依据原契约。复用现有领域术语和 ADR-0001、0013、0014、0020、0022。可选摘要无需迁移。任务 1.1 核实 SessionRuntime 变更通知、重命名与重新列出；1.2 核实状态和全部会话；2.1 核实真实窗口、窄窗及全套回归。受影响文档见 P2。
+- Codex 检查本仓库 `spec-driven` 的 proposal、specs、design、tasks 正文与依赖。`openspec status --change show-session-exit-code --json` 规划 4/4，`validate --type change --strict --no-interactive` 有效且零问题，`instructions apply` 为 ready、0/3。跨层数据由 Codex 实现，P5 另交独立复核。
+
+P3 结果 DONE。Codex 验收通过。
