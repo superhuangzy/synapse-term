@@ -82,3 +82,11 @@ P5 补充结果 DONE，Codex 验收通过。P6 按已审方案继续核对 TD-00
 - `.tmp-iteration/r8-final-*.log` 记录生产预览 29 组首键与标签一致、6 组浅深色尺寸、输出和 Sharing。隔离 Windows Electron 12 次双向快速切换，接焦时选中标签与绑定始终一致，三个真实 PTY 验证隐藏输出和写入 Gamma。`node .tmp-iteration/prod.mjs fixed` 的四种关闭路径与预期一致，页面与控制台错误 0。macOS、Linux、硬件读屏和触控未实测。
 
 P6 结果 DONE，Codex 验收通过。自愈 15/15，补丁一次应用通过。
+
+## 整轮验收与归档
+
+- 20:30 · P6 `9b6e32c`，核对 `round-8-p6-1` 和 `round-8-p6`。按 [REQ-007](../BACKLOG.md) 五个场景复核两种入口、0/1/多项、已显示与隐藏目标、终态和切换按键。REQ-006 按原分屏规格修复。完成 [FIX-012 至 FIX-017](../P5-8.md) 六项 P1，排除一项滚动夹具误报，P2 可读性问题交 REQ-008。
+- 20:32 · `openspec status` 4/4、指定变更严格校验与 `instructions apply` 3/3、余 0。按仓库规则向 [command-palette](../../../openspec/specs/command-palette/spec.md) 和 [desktop-terminal](../../../openspec/specs/desktop-terminal/spec.md) 各追加一条要求，合计 5 场景、34 行。主规格严格 17/17，归档前全库 20/20。`openspec archive select-session-from-empty-pane -y --json` 返回[归档路径](../../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)和 `specsUpdated=false`，此前已同步。两份增量与主规格逐字核对通过，指定主规格各 1/1，归档后全库严格 19/19。两项在途任务仍为 0/49、15/17。
+- 文档按职责核对指南、快捷键和测试矩阵。原术语与 ADR 沿用。20:33 复核格式、91 份 Markdown 链接、归档后引用和差异，均通过。Windows 验收采用 P6 同一代码版本的构建、覆盖率和端到端结果。
+
+本轮交付 REQ-007、六项修复和 TD-003，连续空轮 0/2。下一轮检查方向键选择时能否看清执行目标和不可用原因。

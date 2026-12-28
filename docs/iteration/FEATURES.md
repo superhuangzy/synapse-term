@@ -33,3 +33,9 @@
 关闭当前窗格或收起空窗格后，在填补该区域的窗格继续输入。多层分屏先选左侧或上方，按方向快捷键可改选。仍有其他可见会话且接管区域为空时，焦点落到「收起空窗格」。[工作区指南](../guides/terminal-workspace.md) · [第 7 轮](ROUNDS/round-7.md)
 
 实现 `025109d`，按键与弹层修复 `e74ca58`。[浏览器回归](../../apps/desktop/e2e/workspace-geometry.spec.ts) · [真实终端](../../apps/desktop/e2e/electron-split-pane.spec.ts) · [审批与确认](../../apps/desktop/src/renderer/workspace-dialogs.test.tsx)
+
+## REQ-006、REQ-007 · 从空窗格选回会话
+
+关闭唯一可见窗格后，隐藏会话继续运行，选回会话前普通按键不会写入终端。使用「下一个会话」或「上一个会话」按标签顺序选回首项或末项，只有一个可选项时两个方向都能选中。快捷键和命令面板行为一致。[快捷键](../reference/shortcuts.md) · [第 8 轮](ROUNDS/round-8.md)
+
+实现 `f48b4cf`，关闭、焦点与命令修复 `80e9ed4`、`bc505ab`。[首键验证](../../apps/desktop/e2e/workspace-geometry.spec.ts) · [命令选择与执行](../../apps/desktop/e2e/command-palette.spec.ts) · [查找与归焦](../../apps/desktop/src/renderer/app.test.tsx)

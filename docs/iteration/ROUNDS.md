@@ -79,3 +79,15 @@
 - [工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)已对齐。[变更](../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/tasks.md)归档后全库严格校验 19/19。
 - Vitest 812 → 820，浏览器 71 → 77，真实 Electron 3/3。无产品回滚或阻塞。
 - 连续空轮 0/2。下轮复核唯一可见窗格关闭后隐藏 Session 是否应自动接收输入。
+
+## 第 8 轮 · `auto/round-8` · `round-8-done` · [过程与指标](ROUNDS/round-8.md)
+
+- P1 [Windows Terminal 与 GNU Screen](RESEARCH/round-8.md)对照，本地发现关闭窗格后隐藏 Session 收到首键。
+- P2 复核 [REQ-006](BACKLOG.md)，新增 REQ-007。上一个会话的两种入口分别选中第二项和末项。
+- P3 [设计](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/design.md)按标签首尾选择，唯一可选项可恢复。两个增量开工检查通过。
+- P4 `f48b4cf` 统一快捷键和命令面板的目标。15 组操作及三路真实 PTY 验证通过。
+- P5 `80e9ed4`、`bc505ab` 修复六项 P1，覆盖隐藏会话误写、异步抢焦、误执行与快速切换丢键。[复核](P5-8.md)
+- P6 `9b6e32c` 复核重复聚焦请求，App 测试和生产共用分派。重复率 3.51% → 3.47%，最大复杂度 55。
+- [快捷键](../reference/shortcuts.md)、[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)已同步。[变更](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)归档后全库严格校验 19/19。
+- Vitest 820 → 828，浏览器 77 → 83，真实 Electron 3/3。P6 补丁暂存后恢复，六阶段均通过。
+- 连续空轮 0/2。下轮核对命令面板的选中指示、提示和禁用原因。

@@ -57,22 +57,22 @@
 
 ## REQ-006 · 关闭唯一可见窗格后辨认下一次输入的目标
 
-**输入目标与规格一致性 · 第 8 轮已修复，待整轮验收** · [第 7 轮复核](P5-7.md) · [关闭窗格](../../openspec/specs/split-pane-layout/spec.md) · [原设计](../../openspec/changes/archive/2026-12-13-add-split-pane-layout/design.md)
+**输入目标与规格一致性 · 第 8 轮已修复并验收** · [第 7 轮复核](P5-7.md) · [关闭窗格](../../openspec/specs/split-pane-layout/spec.md) · [原设计](../../openspec/changes/archive/2026-12-13-add-split-pane-layout/design.md)
 
 - Windows Chromium 生产预览中只显示 A，B 和 C 仍在运行。确认「关闭窗格」预告「工作区将显示其他会话」。关闭 A 后自动绑定并聚焦 B，下一键 `x` 只写入 B。只关闭 A 的标签也选 B。只有 A 一个 Session 时，关闭后无终端绑定，`x` 零写入。
-- 生效规格要求关闭最后一个窗格回到单窗格空状态。该条款以可见窗格计数，当前确认文案和复位路径以是否还有 Session 为准。REQ-005 的新增规则适用于有接管区域的布局。待复核关闭唯一可见窗格、仅关闭标签、空窗格接管与重开窗口各自的绑定和恢复入口。
-- 直接显示其他会话可少一次选择。要核对未显式选择目标时的写入风险与快捷切换的操作成本，再决定最小修正。保留未关闭的 Session、Sharing 与实时输出。
-- [第 8 轮复现](ROUNDS/round-8.md)中真实 PTY 收到首行，浏览器还清除了被自动显示的会话的新输出提示。关闭最后窗格已有空状态约定。P5 验证确认后普通输入零写入、显示其余标签、显式选择才接焦，同时回归空窗格接管、取消与失败、仅关闭标签及 UI 重开。空窗格预先按查找、切换后才出现搜索框的现象也转 P5 核查。
-
+- 生效规格要求关闭最后一个窗格回到单窗格空状态。该条款以可见窗格计数，修复前确认文案和复位路径以是否还有 Session 为准。REQ-005 的新增规则适用于有接管区域的布局。已复核关闭唯一可见窗格、仅关闭标签、空窗格接管与重开窗口各自的绑定和恢复入口。
+- 直接显示其他会话可少一次选择。实测未显式选择目标时会直接写入隐藏会话。为此保留空窗格，允许借助 REQ-007 一次切换。保留未关闭的 Session、Sharing 与实时输出。
+- [第 8 轮复现](ROUNDS/round-8.md)中真实 PTY 收到首行，浏览器还清除了被自动显示的会话的新输出提示。关闭最后窗格已有空状态约定。P5 验证确认后普通输入零写入、显示其余标签、显式选择才接焦，同时回归空窗格接管、取消与失败、仅关闭标签及 UI 重开。空窗格按查找的延迟生效问题见 FIX-013。
 - [FIX-012 至 FIX-014](P5-8.md) 已按生效规格区分关闭窗格和关闭标签。空窗格等待显式选择。若隐藏会话的状态变化触发初选、首键误写或取消与失败改变绑定，按[回归矩阵](../development/testing.md)复查。
 
 ## REQ-007 · 从空窗格按上一项或下一项选回会话
 
-**键盘体验 · 已实现，待整轮验收** · [本项目 15 组操作](ROUNDS/round-8.md) · [同任务对照](RESEARCH/round-8.md) · [命令目录](../../openspec/specs/command-palette/spec.md) · [终端键盘](../../openspec/specs/desktop-terminal/spec.md)
+**键盘体验 · 第 8 轮已交付** · [本项目 15 组操作](ROUNDS/round-8.md) · [同任务对照](RESEARCH/round-8.md) · [命令目录](../../openspec/specs/command-palette/spec.md) · [终端键盘](../../openspec/specs/desktop-terminal/spec.md)
 
 - 从分屏里的空窗格继续工作时，用户想用一次「上一个会话」切到末项。保留三项时，命令面板选第三项，同名快捷键却让第二项接收输入。只剩一个可选目标时，两种命令和快捷键都无法切入。可改用数字键、标签或「全部会话」。
-- 现行规格要求命令按状态可用、展示快捷键、界面按键与 PTY 隔离。无选中项时的起点与唯一目标可用性尚未约定。期望快捷键和命令面板各按同一顺序选中同一个 ID，选中已显示项只移动焦点，选中隐藏会话填入空窗格。需覆盖 0、1、多项与已有活动项。实际使用频率未知。
-- [select-session-from-empty-pane 设计](../../openspec/changes/select-session-from-empty-pane/design.md)按可见标签顺序选首尾。额外维护最近使用顺序会引入隐含状态。若出现目标误投，撤回本次切换变更。按[任务](../../openspec/changes/select-session-from-empty-pane/tasks.md)验证两个入口、首键和[快捷键参考](../reference/shortcuts.md)。
+- 现行规格要求命令按状态可用、展示快捷键、界面按键与 PTY 隔离。本轮补充无选中项时的起点与唯一目标可用性。期望快捷键和命令面板各按同一顺序选中同一个 ID，选中已显示项只移动焦点，选中隐藏会话填入空窗格。需覆盖 0、1、多项与已有活动项。实际使用频率未知。
+- [select-session-from-empty-pane 设计](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/design.md)按可见标签顺序选首尾。额外维护最近使用顺序会引入隐含状态。若出现目标误投，撤回本次切换变更。按[任务](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)验证两个入口、首键和[快捷键参考](../reference/shortcuts.md)。
+- `f48b4cf` 实现，`bc505ab` 同步窗格接焦时的选中项，真实终端与浏览器快速往返通过。[交付与用例](FEATURES.md)
 
 ## REQ-008 · 识别命令面板的当前选择和不可用原因
 
