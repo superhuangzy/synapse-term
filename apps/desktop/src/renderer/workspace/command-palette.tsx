@@ -146,7 +146,7 @@ export function CommandPalette({
 
         <div aria-hidden="true" className="command-palette-hint">
           <span>↑↓ 选择</span>
-          <span>Enter 执行</span>
+          {activeItem?.enabled && <span>Enter 执行</span>}
           <span>Esc 关闭</span>
         </div>
       </section>

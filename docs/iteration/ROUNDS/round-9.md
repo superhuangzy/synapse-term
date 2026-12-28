@@ -31,3 +31,26 @@ P2 结果 DONE，Codex 验收通过。合并一个已有候选，自定义配色
 - 21:12 · `clarify-command-palette-selection` 由仓库 `spec-driven` 流程创建。按依赖核对四份正文。`openspec status` 为 4/4、`isPlanningComplete=true`，指定变更 `validate --type change --strict --no-interactive` 为 valid，零问题。`instructions apply` 为 ready，任务 0/3，命令均退出 0。场景一和二由 1.1 验证可用性与切换，1.2 验证真实按键、滚动和改选，2.1 验证工程与 Windows 缩放。作用域含 Renderer、组件、浏览器和两份正式文档，Codex 负责实施与验收。
 
 P3 结果 DONE，Codex 验收通过。规划独立提交后进入 P4。
+
+## P4 开发
+
+- 21:14 · P3 `53c19b2`，标签、分支与 HEAD 一致。复读四份正文、任务和现行规则，指定变更严格有效。Codex 负责跨文件实现。以搜索框的输入事件、禁用说明和执行回调验证提示，以真实工作区的选中项、滚动、键盘、鼠标和颜色验证交互。
+- 21:16 · 1.1，`pnpm exec vitest run apps/desktop/src/renderer/workspace/command-palette`。先捕获禁用项和空结果仍有执行提示，两项红灯。改为读取当前命令的可用性，29 项全绿。同步[快捷键参考](../../reference/shortcuts.md)。项目格式通过，93 份 Markdown 链接通过。附加检查对正式指南强制忽略仓库的 Prettier 排除项，原版表格也报告差异，按仓库配置复核并检查新增段落，计自愈一次。
+- 21:22–21:30 · 1.2，浅深色 360×600 浏览器回归各一次红灯。测得轮廓为零、整行透明度 0.55、深色提示 3.935:1。复用语义轮廓、辅助文字与内滚动边距，首尾完整可见。初版仍把安全文字色叠在固定悬停底色上，反色浅色禁用原因仅 1.84:1，灰底最低 1.57:1。先用局部样式验证，再将选中行表面与标签成对使用，计自愈一次。`node .tmp-iteration/r9-indicator.mjs dev fixed` 的 12 组记录中，原因最低 6.91:1，轮廓最低 3.93:1，无裁切或控制台错误。内置浅深色轮廓最低 6.70/9.83，底部文字 4.63/7.42。两份 Playwright 文件共 23 项通过。原有自定义搜索、空状态、部分中灰回退待 P5。日志均在本机 `.tmp-iteration/r9-p4-*.log`。
+- 工作区[测试矩阵](../../development/testing.md)补充最小窗口条件。既有浅深色与语义角色涵盖本次选中和禁用状态，沿用原命令执行、IPC 及共享边界，术语与架构沿用现有定义。21:30 CodeBuddy 两个只读上下文分别按规范和规格审查相对 P3 的七份实际差异。
+
+#### Standards
+
+CodeBuddy 查七份差异，零硬性违规，三条可选意见。Codex 已在浏览器补全无匹配结果的 Enter 和焦点断言，明确过滤后的初始命令和选中状态变量，参考页写全「命令面板」。补查该测试的 Prettier、ESLint、桌面类型和文档链接通过，计自愈一次。
+
+#### Spec
+
+CodeBuddy 对照三个场景，零遗漏或超范围。Codex 复核过滤、上下循环、鼠标、搜索框的活动后代、可执行与禁用状态和真实命令去向。对自定义颜色的既有偏差单独复验。
+
+### P4 验收
+
+- 21:41 · 2.1，`openspec validate clarify-command-palette-selection --strict`、`git diff --check`、`pnpm verify`、`pnpm build`、`pnpm test:e2e` 退出 0。格式、93 份文档、Lint、类型通过。Vitest 828 通过、5 跳过，浏览器 85 通过、3 跳过。单独开启 `SYNAPSE_TERM_ELECTRON_E2E=1`，三项 Electron 均通过。沿用基线的 ConPTY、jsdom canvas 诊断和 Vite 分块提示。
+- Windows Electron 420×640，缩放 125%。`node .tmp-iteration/r9-bounds.mjs fixed` 验证浅深色下禁用和空结果隐藏执行提示，活动后代分别指向禁用命令和空值，Enter 保留搜索焦点。末项可见比例 1，距底边 2.1 px。真实 PTY 仅收到退出后键入的两条测试行。生产预览再验 12 组标记与原因，均退出 0。系统读屏、触控、macOS 和 Linux 未实测。
+- 任务 3/3，`instructions apply` 为 all_done。规范零硬性违规，三条建议已采纳。规格零发现。自愈 6/15，余 9。
+
+P4 结果 DONE，Codex 验收通过。REQ-008 已实现，待整轮验收。

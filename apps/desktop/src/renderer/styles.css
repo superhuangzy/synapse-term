@@ -4707,7 +4707,7 @@ button:focus-visible {
 }
 
 .command-palette-search input::placeholder {
-  color: var(--text-faint);
+  color: var(--muted-foreground);
 }
 
 .command-palette-list {
@@ -4715,6 +4715,7 @@ button:focus-visible {
   margin: 0;
   padding: 5px;
   overflow-y: auto;
+  scroll-padding-block: 2px;
   list-style: none;
 }
 
@@ -4725,17 +4726,19 @@ button:focus-visible {
   gap: 2px 12px;
   padding: 9px 10px;
   border-radius: 5px;
-  color: var(--text-body);
+  color: var(--ui-text-primary);
   cursor: pointer;
 }
 
 .command-palette-item[aria-selected='true'] {
-  background: var(--surface-hover-strong);
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: -2px;
+  background: var(--ui-surface-base);
 }
 
 .command-palette-item[aria-disabled='true'] {
+  color: var(--ui-text-muted);
   cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .command-palette-label {
@@ -4773,7 +4776,7 @@ button:focus-visible {
   gap: 12px;
   padding: 8px 13px;
   border-top: 1px solid var(--surface-active-border);
-  color: var(--text-faint);
+  color: var(--muted-foreground);
   font-size: 10px;
   background: var(--surface-raised-2);
 }
