@@ -59,6 +59,7 @@
 - [指南](../guides/terminal-workspace.md)和[矩阵](../development/testing.md)同步。[归档](../../openspec/changes/archive/2026-12-28-surface-hidden-session-activity/tasks.md)后严格校验 19/19。
 - Vitest 810 → 812，浏览器 69 → 70，真实 Electron 3/3。串行复验通过，无回滚。
 - 连续空轮 0/2，下轮检查首次就绪提示与执行前提。
+
 ## 第 6 轮 · auto/round-6 · round-6-done · [过程与指标](ROUNDS/round-6.md)
 
 - P1 对照外部 MCP 客户端首次观察流程并复现状态与 Share Text 顺序障碍。P2 合并为 REQ-004。
@@ -91,3 +92,15 @@
 - [快捷键](../reference/shortcuts.md)、[工作区指南](../guides/terminal-workspace.md)与[测试矩阵](../development/testing.md)已同步。[变更](../../openspec/changes/archive/2026-12-28-select-session-from-empty-pane/tasks.md)归档后全库严格校验 19/19。
 - Vitest 820 → 828，浏览器 77 → 83，真实 Electron 3/3。P6 补丁暂存后恢复，六阶段均通过。
 - 连续空轮 0/2。下轮核对命令面板的选中指示、提示和禁用原因。
+
+## 第 9 轮 · `auto/round-9` · `round-9-done` · [过程与指标](ROUNDS/round-9.md)
+
+- P1 [Windows Terminal、VS Code 与用户反馈](RESEARCH/round-9.md)对照。本地复现禁用项与零结果仍提示执行。
+- P2 合并 [REQ-008](BACKLOG.md)，自定义配色下搜索与空结果文字难以辨认，交 P5。
+- P3 [设计](../../openspec/changes/archive/2026-12-28-clarify-command-palette-selection/design.md)将提示与可用性绑定，保留搜索焦点。三个场景开工检查通过。
+- P4 `9070aa7` 增加选中轮廓，显示可读的禁用原因。浅深色 360×600 和 Windows Electron 125% 缩放通过。
+- P5 `d5aa3e5` 修复一项 P1，搜索文字与背景配对，中灰回退最低 4.608:1。排除一项异步夹具误报。[复核](P5-9.md)
+- P6 `5b74f6a` 周期复核，面板聚焦调用降到一次。开发与生产各 15 组对照通过。
+- [快捷键](../reference/shortcuts.md)和[测试矩阵](../development/testing.md)已对齐。[变更](../../openspec/changes/archive/2026-12-28-clarify-command-palette-selection/tasks.md)归档后全库严格校验 19/19。
+- Vitest 828 → 829，浏览器 83 → 86，真实 Electron 3/3，最大复杂度 55。六阶段均通过。
+- 连续空轮 0/2。下轮核对设置和工作区取消命令面板后的焦点与首键。

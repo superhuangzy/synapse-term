@@ -80,3 +80,11 @@ P5 结果 DONE，Codex 验收通过。一项 P1 修复，一项夹具误报，�
 - 轮初 → 轮末。覆盖率（语句/分支/函数/行）85.70/81.63/84.74/88.55% → 85.73/81.69/84.73/88.58%。同口径 57 文件，非空行 8967 → 8968（P6 前 8973），重复 311 行，3.47%，最大复杂度 55，键盘 47。构建 Main/preload/Renderer 247/36/1080 → 246/36/1330 ms，JS/CSS 728008/541607 → 728032/541714 B，P6 节省 72 B JS。生产预览 FCP 240/80/48/60/48 ms，中位数由 92 变为 60 ms。样本用于回归观察。
 
 P6 结果 DONE，Codex 验收通过。处理 [TD-004](../TECH_DEBT.md)，保留 [REQ-009](../BACKLOG.md) 待评审。自愈 10/15。
+
+## 整轮验收与归档
+
+- 22:30 · `5b74f6a` 与 `round-9-p6`、`round-9-p6-1` 一致。按 [REQ-008](../BACKLOG.md) 核对键盘和指针改选、禁用项解释、空结果恢复、整行可见和 Enter 目标。检查实际差异、原有 Session 与 Sharing 边界、[快捷键](../../reference/shortcuts.md)和[测试矩阵](../../development/testing.md)。沿用原术语、架构、安全约束和 ADR。最终代码沿用 P6 同一版本的全量测试与构建结果。
+- 22:31 · `clarify-command-palette-selection`，`spec-driven` 规划 4/4，严格校验通过，`instructions apply` 为 `all_done`，3/3。按仓库同步流程向[命令面板](../../../openspec/specs/command-palette/spec.md)追加一条要求、三个场景、21 行，原 13 个场景逐字保留。主规格严格校验 17/17，归档前全库 20/20。`openspec archive clarify-command-palette-selection -y --json` 返回 [归档](../../../openspec/changes/archive/2026-12-28-clarify-command-palette-selection/tasks.md)，`specsUpdated=false`，主规格已先同步。五份归档文件与主规格逐字复核通过。指定主规格 1/1，归档后全库 19/19，文件传输与应用更新仍为 0/49、15/17。
+- 22:33 · 仓库格式检查与 94 份 Markdown 链接通过。单独检查台账定位到索引与报告在第 6 轮标题前缺空行，各补一行。计一次返工，自愈 11/15。
+
+本轮交付 REQ-008、FIX-018 和 TD-004，连续空轮 0/2。下一轮调研 [REQ-009](../BACKLOG.md) 设置与工作区取消命令面板后的操作目标。

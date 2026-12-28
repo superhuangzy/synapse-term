@@ -39,3 +39,9 @@
 关闭唯一可见窗格后，隐藏会话继续运行，选回会话前普通按键不会写入终端。使用「下一个会话」或「上一个会话」按标签顺序选回首项或末项，只有一个可选项时两个方向都能选中。快捷键和命令面板行为一致。[快捷键](../reference/shortcuts.md) · [第 8 轮](ROUNDS/round-8.md)
 
 实现 `f48b4cf`，关闭、焦点与命令修复 `80e9ed4`、`bc505ab`。[首键验证](../../apps/desktop/e2e/workspace-geometry.spec.ts) · [命令选择与执行](../../apps/desktop/e2e/command-palette.spec.ts) · [查找与归焦](../../apps/desktop/src/renderer/app.test.tsx)
+
+## REQ-008 · 看清命令选择和执行条件
+
+按方向键浏览时，轮廓标出当前命令。禁用项会显示原因，只有可执行时底部才提示「Enter 执行」。自定义配色下搜索框与空结果使用对应背景的可读文字色。[快捷键](../reference/shortcuts.md) · [第 9 轮](ROUNDS/round-9.md)
+
+面板 `9070aa7`，配色 `d5aa3e5`，聚焦整理 `5b74f6a`。[可用性与键盘](../../apps/desktop/src/renderer/workspace/command-palette.test.tsx) · [浅深色、窄窗与自定义配色](../../apps/desktop/e2e/visual-controls.spec.ts)
