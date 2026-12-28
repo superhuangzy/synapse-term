@@ -4692,8 +4692,8 @@ button:focus-visible {
   gap: 9px;
   padding: 11px 13px;
   border-bottom: 1px solid var(--surface-active-border);
-  color: var(--muted-foreground);
-  background: var(--surface-raised-2);
+  color: var(--ui-text-muted);
+  background: var(--ui-surface-base);
 }
 
 .command-palette-search input {
@@ -4701,13 +4701,13 @@ button:focus-visible {
   min-width: 0;
   border: 0;
   outline: 0;
-  color: var(--foreground);
+  color: var(--ui-text-primary);
   background: transparent;
   font-size: 13px;
 }
 
 .command-palette-search input::placeholder {
-  color: var(--muted-foreground);
+  color: var(--ui-text-muted);
 }
 
 .command-palette-list {
@@ -4765,7 +4765,7 @@ button:focus-visible {
 .command-palette-empty {
   margin: 0;
   padding: 18px 12px 22px;
-  color: var(--muted-foreground);
+  color: var(--ui-text-muted);
   font-size: 12px;
   text-align: center;
 }

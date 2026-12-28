@@ -163,6 +163,28 @@ test('keeps approval navigation inside the card without sending Tab or text to t
   expect(await writes.jsonValue()).toEqual(['x']);
 });
 
+test('keeps command search and empty results readable on a custom background', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByTestId('settings-workspace').getByRole('button', { name: /外观/ }).click();
+  const theme = page.getByTestId('theme-settings-section');
+  await theme.getByRole('radio', { name: '浅色' }).check();
+  await theme.getByLabel('启用自定义配色').check();
+  await theme.getByLabel('背景色 输入').fill('#000000');
+  await theme.getByLabel('前景色 输入').fill('#ffffff');
+  await theme.getByLabel('强调色 输入').fill('#777777');
+  await expect(theme.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: '返回工作区' }).click();
+
+  await page.keyboard.press('Control+Shift+P');
+  const search = page.getByRole('combobox', { name: '搜索命令' });
+  await search.fill('没有这样的命令');
+  await expect(search).toHaveCSS('color', 'rgb(255, 255, 255)');
+  expect.soft((await readControl(search)).text).toBeGreaterThanOrEqual(4.5);
+  const empty = page.getByText('没有匹配的命令', { exact: true });
+  expect.soft((await readControl(empty)).text).toBeGreaterThanOrEqual(4.5);
+});
+
 for (const mode of ['light', 'dark'] as const) {
   test(`keeps command selection and disabled reasons readable in ${mode}`, async ({ page }) => {
     await openWorkspace(page, mode, '', 1);

@@ -252,7 +252,13 @@ export function getCustomThemeContrastIssues(
 }
 
 function readableTextColor(preferred: string, background: string): string {
-  return contrastRatio(preferred, background) >= 4.5 ? preferred : readableOn(background);
+  if (contrastRatio(preferred, background) >= 4.5) return preferred;
+  const fallback = readableOn(background);
+  if (contrastRatio(fallback, background) >= 4.5) return fallback;
+  // Both off-black and off-white can fall below 4.5:1 on midtone backgrounds.
+  return contrastRatio('#000000', background) >= contrastRatio('#ffffff', background)
+    ? '#000000'
+    : '#ffffff';
 }
 
 function readableControlColor(preferred: string, background: string, fallback: string): string {

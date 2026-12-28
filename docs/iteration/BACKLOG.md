@@ -83,3 +83,10 @@
 - [第 9 轮调研](RESEARCH/round-9.md)和[本地复现](ROUNDS/round-9.md)。单个 Session 下过滤「切换」，「上一个会话」已选中、禁用且原因可读入无障碍树，视觉上提示「Enter 执行」。无结果也提示执行，两者按 Enter 后均留在面板。用户要在按键前看清当前选择、原因和执行条件。可输入完整名称、清除条件或关闭面板改用标签，仍难以解释为什么 Enter 没有反应。
 - 复用 [command-palette](../../openspec/specs/command-palette/spec.md) 的单选与禁用逻辑。新增状态提示、禁用原因读数和窄窗滚动的选择识别规则交 P3。内置主题既有焦点与提示阈值、自定义反色后搜索和标题几乎消失的偏差交 P5。参考[语义配色设计](../../openspec/changes/archive/2026-09-01-refine-light-theme-execution-ui/design.md)。保留原始颜色、控制范围、输入焦点和既有快捷键。
 - 选择 `clarify-command-palette-selection`。只修改底色仍会在禁用项或零结果时提示执行。用可见的选择标记和当前可用性避免这一歧义。若 Enter 目标与提示错位，撤回面板改动并回归原命令。详见[设计](../../openspec/changes/clarify-command-palette-selection/design.md)、[场景](../../openspec/changes/clarify-command-palette-selection/specs/command-palette/spec.md)与[验收](../../openspec/changes/clarify-command-palette-selection/tasks.md)。
+
+## REQ-009 · 在设置中取消命令面板后继续编辑
+
+**键盘操作 · 待调研** · [第 9 轮复现](P5-9.md) · [命令面板](../../openspec/specs/command-palette/spec.md) · [设置工作区](../../openspec/specs/settings-workspace/spec.md)
+
+- 键盘用户在「设置 → 外观」聚焦分类后，打开命令面板查找快捷键，再按 Esc、Ctrl+Shift+P 或点击遮罩取消。第 9 轮 Windows Chromium 实测，焦点落在页面根节点，Tab 回到「返回工作区」，需要从头导航或用鼠标重新定位。0、1、3 个 Session 均复现。终端零写入。
+- 用户希望取消后继续在原设置控件操作。[原设计](../../openspec/changes/archive/2026-12-13-add-command-palette/design.md)与现行规格要求工作区归还活动终端。设置下工作区隐藏，需核对同类产品、设置输入框、原控件失效时的可见目标，以及取消和真正执行命令之间的差异。沿用现有 Session、Sharing 和模态层边界。
