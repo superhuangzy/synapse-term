@@ -353,6 +353,109 @@ test('右键和中键切换终端时，所选标签和实际输入属于同一�
   ]);
 });
 
+async function openNestedPanes(page: Page): Promise<Locator> {
+  await page.goto('/?sessions=1');
+  const panes = page.locator('[data-pane-id]');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+D');
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+E');
+  await expect(panes.nth(2).locator('.xterm-helper-textarea')).toBeFocused();
+  return panes;
+}
+
+async function confirmClose(page: Page): Promise<void> {
+  await page
+    .getByRole('alertdialog', { name: '操作确认' })
+    .getByRole('button', { name: '关闭终端', exact: true })
+    .click();
+}
+
+async function closeFocusedPane(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '关闭窗格' }).click();
+  await confirmClose(page);
+}
+
+for (const closing of ['右下', '右上'] as const) {
+  test(`关闭${closing}窗格后，首键只写入接管右侧的 Session`, async ({ page }) => {
+    const panes = await openNestedPanes(page);
+    const target = closing === '右下' ? panes.nth(1) : panes.nth(2);
+    const targetId = await target.getAttribute('data-session-id');
+    if (closing === '右上') {
+      await page.keyboard.press('Control+Alt+ArrowUp');
+      await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+    }
+    const writes = await observeWrites(page);
+    await closeFocusedPane(page);
+    await expect(panes).toHaveCount(2);
+    await page.keyboard.press('x');
+    expect(await writes.jsonValue()).toEqual([[targetId, 'x']]);
+    await expect(panes.nth(1)).toHaveAttribute('data-focused', 'true');
+    await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+    await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
+  });
+}
+
+test('移除窗格后右侧嵌套区域保持顺序且从左侧窗格接焦', async ({ page }) => {
+  const panes = await openNestedPanes(page);
+  await page.keyboard.press('Control+Alt+ArrowUp');
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('Control+Shift+D');
+  await expect(panes.nth(2).locator('.xterm-helper-textarea')).toBeFocused();
+  const bindings = () =>
+    panes.evaluateAll((elements) => elements.map((element) => element.dataset.sessionId));
+  const ids = await bindings();
+  await page.keyboard.press('Control+Alt+ArrowDown');
+  await expect(panes.nth(3).locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await observeWrites(page);
+  await closeFocusedPane(page);
+  await expect(panes).toHaveCount(3);
+  await page.keyboard.press('x');
+  expect(await writes.jsonValue()).toEqual([[ids[1], 'x']]);
+  expect(await bindings()).toEqual(ids.slice(0, 3));
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
+});
+
+async function closeSessionInPlace(page: Page, panes: Locator) {
+  const writes = await observeWrites(page);
+  await page.keyboard.press('Control+w');
+  await confirmClose(page);
+  await expect(panes).toHaveCount(3);
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '收起空窗格' })).toBeFocused();
+  await page.keyboard.press('x');
+  expect(await writes.jsonValue()).toEqual([]);
+  return writes;
+}
+
+test('空窗格接管右侧时接焦且普通字符零写入', async ({ page }) => {
+  const panes = await openNestedPanes(page);
+  await page.keyboard.press('Control+Alt+ArrowUp');
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await closeSessionInPlace(page, panes);
+  await page.keyboard.press('Control+Alt+ArrowDown');
+  await expect(panes.nth(2).locator('.xterm-helper-textarea')).toBeFocused();
+  await closeFocusedPane(page);
+  await expect(panes).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '收起空窗格' })).toBeFocused();
+  await page.keyboard.press('y');
+  expect(await writes.jsonValue()).toEqual([]);
+  await expect(panes.nth(1)).toHaveAttribute('data-focused', 'true');
+});
+
+test('仅关闭 Session 后普通字符零写入，收起右下空窗格后首键写入右上 Session', async ({ page }) => {
+  const panes = await openNestedPanes(page);
+  const rightId = await panes.nth(1).getAttribute('data-session-id');
+  const writes = await closeSessionInPlace(page, panes);
+  await page.keyboard.press('Enter');
+  await expect(panes).toHaveCount(2);
+  await page.keyboard.press('y');
+  expect(await writes.jsonValue()).toEqual([[rightId, 'y']]);
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+});
+
 test('方向键进入空窗格后不再输入旧终端，收起保留相邻 Session', async ({ page }) => {
   await page.goto('/?sessions=1');
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
@@ -361,10 +464,7 @@ test('方向键进入空窗格后不再输入旧终端，收起保留相邻 Sess
   await expect(panes).toHaveCount(2);
   await expect(panes.last().locator('.xterm-helper-textarea')).toBeFocused();
   await page.keyboard.press('Control+w');
-  await page
-    .getByRole('alertdialog')
-    .getByRole('button', { name: '关闭终端', exact: true })
-    .click();
+  await confirmClose(page);
   await expect(page.getByRole('tab')).toHaveCount(1);
   await expect(panes).toHaveCount(2);
   await panes

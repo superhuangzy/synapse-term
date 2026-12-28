@@ -121,6 +121,15 @@ export function splitPane(
   return mapPane(base, paneId, () => split);
 }
 
+/** 折叠前从同一分割的另一侧按视觉顺序选取接焦窗格。 */
+export function findPaneAfterClose(layout: LayoutNode, paneId: string): PaneLeaf | undefined {
+  if (layout.type === 'pane') return undefined;
+  const { first, second } = layout;
+  if (first.type === 'pane' && first.paneId === paneId) return collectLeaves(second)[0];
+  if (second.type === 'pane' && second.paneId === paneId) return collectLeaves(first)[0];
+  return findPaneAfterClose(first, paneId) ?? findPaneAfterClose(second, paneId);
+}
+
 /**
  * 关闭窗格并从树中折叠父节点；关闭最后一个窗格返回 undefined。
  * 找不到目标时返回原树（引用不变）。

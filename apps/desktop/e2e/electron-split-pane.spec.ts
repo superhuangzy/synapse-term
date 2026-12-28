@@ -84,9 +84,29 @@ test('真实 Electron：拆分、焦点、关闭窗格与重启复位', async ()
   await confirmation.getByRole('button', { name: '关闭终端', exact: true }).click();
   await expect(panes).toHaveCount(1);
 
-  // 再拆分后真正重启应用：布局不持久化，回到单窗格空状态。
+  // 在嵌套布局关闭右下窗格，首行命令由接管右侧的 PTY 处理。
+  await page.keyboard.press('Control+Shift+D');
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
   await page.keyboard.press('Control+Shift+E');
+  await expect(panes.nth(2).locator('.xterm-helper-textarea')).toBeFocused();
+  await page.getByRole('button', { name: '关闭窗格' }).click();
+  await confirmation.getByRole('button', { name: '关闭终端', exact: true }).click();
   await expect(panes).toHaveCount(2);
+  const marker = 'synapse_nested_focus_check';
+  await page.keyboard.type('echo ' + marker);
+  await page.keyboard.press('Enter');
+  await expect(
+    panes
+      .nth(1)
+      .locator('.xterm-rows > div')
+      .filter({ hasText: new RegExp('^' + marker + '$') }),
+  ).toHaveCount(1);
+  await expect(panes.first().locator('.xterm-rows')).not.toContainText(marker);
+  await expect(panes.nth(1).locator('.xterm-helper-textarea')).toBeFocused();
+
+  // 再拆分后真正重启应用，回到单窗格空状态。
+  await page.keyboard.press('Control+Shift+E');
+  await expect(panes).toHaveCount(3);
   await electronApp?.close();
   await launch();
   await expect(page.locator('[data-pane-id]')).toHaveCount(1);

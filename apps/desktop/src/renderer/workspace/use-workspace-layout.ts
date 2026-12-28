@@ -8,6 +8,7 @@ import {
   collectLeaves,
   createPaneLeaf,
   findPane,
+  findPaneAfterClose,
   findSessionPane,
   hasBoundSession,
   replaceSessionBinding,
@@ -194,7 +195,10 @@ export function useWorkspaceLayout(): WorkspaceLayout {
         applyLayout(createPaneLeaf(emptyPaneId), emptyPaneId);
         return;
       }
-      const nextFocus = focusedRef.current === paneId ? collectLeaves(next)[0]?.paneId : undefined;
+      const nextFocus =
+        focusedRef.current === paneId
+          ? findPaneAfterClose(layoutRef.current, paneId)?.paneId
+          : undefined;
       applyLayout(next, nextFocus);
     },
     [applyLayout, createPaneId],

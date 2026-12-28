@@ -43,3 +43,20 @@ P2 结果 DONE，Codex 验收通过。
 - Codex 核对四份正文和 5 个场景，依次对应 1.1 三窗格、1.2 反向/多叶/空窗格/失败与文档、2.1 整体验证。`openspec status --change focus-expanded-pane-after-collapse --json` 返回 isPlanningComplete=true、4/4 done。指定 change 的 `validate --type change --strict --no-interactive --json` 返回 valid=true、issues 为空，`instructions apply` 为 ready、0/3，均退出 0。仅提交规划产物和台账。
 
 P3 结果 DONE，Codex 开工验收通过。
+
+## P4 开发
+
+10:06 · P3 提交 `3b516ed`，标签 `round-7-p3`。跨布局模块、工作区、回归与指南，由 Codex 执行。续跑复核 4/4 规划、严格校验 valid=true、apply ready 1/3，退出 0。
+
+- 任务 1.1 从工作区按 Ctrl+Shift+D、Ctrl+Shift+E，确认关闭 C 后立即输入 x。原行为将唯一写入发往 session-1，期望为 mock-session-2。布局模块在原父分割另一侧选首叶，移除当前焦点窗格时传给原布局更新。重测首键、高亮、选中标签和键盘焦点通过。
+- 任务 1.2 首轮反向夹具把待关的 B 当作目标，改为先记录 C 后复验。反向、嵌套、空窗格和仅关闭 Session 后收起四条浏览器路径通过。夹具修订 1 次，累计自愈 3/15，剩余 12。预期红灯不计。3 个文件定向 Vitest 84 项通过，Windows 真实 Electron 分屏测试 1/1 通过，首行命令输出只出现在补位终端，随后可重拆和重启复位。
+
+10:10 · 任务 1.2 完成。复用浏览器建树和确认步骤，按两个方向及两类空窗格分别检查。模拟关闭返回前另一终端获焦，折叠保留该焦点。定向 Vitest 85/85、workspace-geometry 15/15，均退出 0。取消、失败、关闭等待、最后一项和审批优先级通过。同步[工作区指南](../../guides/terminal-workspace.md)与[测试矩阵](../../development/testing.md)，复核现有术语、ADR 与 P3 文档清单。对 1 至 7 叶、两种方向的 10067 棵不可变布局树，按折叠后实际提升的子树核对 68508 次移除，顺序、首叶及不存在的目标符合约定。
+
+- 生产预览 Chromium 151 在 360×600、420×640、1280×720 浅深色下分别拆分后缩窗，先取消，再确认期间加入审批。确认和审批均拦截字符，拒绝后仅向 B 写入 x 一次。焦点轮廓 2px，浅色 #1d4ed8、深色 #93c5fd。页面、控制台及未处理拒绝 0。截图保存在本地忽略目录 `.tmp-iteration/pane-<主题>-<宽度>-<阶段>.png`。未实测 macOS 原生键盘、输入法、非美式键盘与读屏硬件。
+- 10:16 · `pnpm build` 退出 0，Main/preload/Renderer 484/85/1790 ms，JS/CSS 727952/541607 B，保留已有大块提示。`pnpm test:e2e` 退出 0，76 通过、3 条件跳过。第一次与浏览器并行的 `pnpm verify` 退出 1，格式、87 份链接、Lint 与 6 个包类型通过，814 通过、5 条件跳过，1 项在 session-actor.test.ts:183 得到 observation_only。期间另有既有 ConPTY AttachConsole 和 jsdom canvas 输出。
+- 单文件隔离诊断时，仅在内存将等待写入的轮询间隔设为 125 ms，102 ms 收到 timeout、129 ms 才观察写入，同一断言失败。原始记录未含 reason，调度超时为可复现解释。恢复原轮询和断言，单文件 39/39，退出 0。按 Vitest 配置中的 Windows 负载提示将门禁串行化，复验占 1 次，自愈 4/15，剩余 11。
+
+10:22 · 任务 2.1 完成。Windows、Node 24.24.0 串行 `pnpm verify` 退出 0，格式、87 份 Markdown 链接、Lint、6 个包类型检查通过，Vitest 102 个文件 815 项通过，4 个文件 5 项平台跳过。`pnpm test:coverage` 退出 0，815/5，语句、分支、函数、行 85.57/81.45/84.56/88.48%。两次均有既有 jsdom、ConPTY 诊断。`SYNAPSE_TERM_ELECTRON_E2E=1 pnpm test:e2e apps/desktop/e2e/electron-` 退出 0，全部 3 项通过。对照 P3 逐文件检查，业务改动仅在两个 Renderer 文件，沿用已有布局和输入更新，未新增订阅、外部契约或依赖。五个场景均有操作证据。`git diff --check`、指定变更与全库严格校验、status、instructions apply 均退出 0，规划 4/4、valid=true、20/20、all_done、剩余 0。
+
+P4 结果 DONE，Codex 验收通过。REQ-005 已实现，待整轮验收。

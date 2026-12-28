@@ -9,6 +9,7 @@ import {
   collectLeaves,
   createPaneLeaf,
   findPane,
+  findPaneAfterClose,
   findSessionPane,
   replaceSessionBinding,
   retainSessionBindings,
@@ -122,6 +123,18 @@ describe('closePane', () => {
     const before = row(pane('pane-1'), pane('pane-2'));
     expect(closePane(before, 'missing')).toBe(before);
   });
+});
+
+it('从接管区域的左上方选择首个叶子，空窗格也可接焦', () => {
+  const topLeft = pane('pane-2');
+  const layout = row(
+    pane('pane-1', 'session-1'),
+    column(row(column(topLeft, pane('pane-3')), pane('pane-4')), pane('pane-5')),
+  );
+
+  expect(findPaneAfterClose(layout, 'pane-5')).toBe(topLeft);
+  expect(findPaneAfterClose(layout, 'missing')).toBeUndefined();
+  expect(findPaneAfterClose(topLeft, 'pane-2')).toBeUndefined();
 });
 
 describe('bindSession', () => {

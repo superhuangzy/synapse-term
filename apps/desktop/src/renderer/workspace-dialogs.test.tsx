@@ -218,6 +218,45 @@ it('关闭窗格时保留确认和原布局，直到会话实际关闭才折叠'
   expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
 });
 
+it('关闭完成前焦点已转移到左侧时，折叠右下窗格保留左侧焦点', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await act(async () => element('[aria-label="向下拆分窗格"]').click());
+  const left = element('[data-pane-id] .xterm-helper-textarea');
+  const close = api.sessions.close;
+  vi.spyOn(api.sessions, 'close').mockImplementationOnce(async (id) => {
+    left.focus();
+    return close(id);
+  });
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(2);
+  expect(element('[data-focused="true"] .xterm-helper-textarea')).toBe(left);
+  expect(document.activeElement).toBe(left);
+});
+
+it('嵌套窗格关闭失败后保留布局和原输入焦点', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await act(async () => element('[aria-label="向下拆分窗格"]').click());
+  const bindings = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-pane-id]')].map(
+      (pane) => pane.dataset.sessionId,
+    );
+  const before = bindings();
+  expect(before).toHaveLength(3);
+  const focused = element('[data-focused="true"]');
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭超时'));
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('关闭超时');
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(error, 'Escape');
+  expect(error.isConnected).toBe(false);
+  expect(bindings()).toEqual(before);
+  expect(element('[data-focused="true"]')).toBe(focused);
+  expect(document.activeElement).toBe(focused.querySelector('.xterm-helper-textarea'));
+});
+
 it('先打开关闭确认再收到审批，审批超时不改变取消按钮焦点', async () => {
   await press(window, 'w', { ctrlKey: true });
   const cancel = buttonWithText('[role="alertdialog"] button', '取消');
