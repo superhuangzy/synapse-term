@@ -15,3 +15,11 @@
 - [调研报告](../RESEARCH/round-8.md)对照 Windows Terminal 1.25 与 GNU Screen 5.0.1。Codex 核对固定版 TabManagement.cpp、process.c 及 #17244、#19819、#7916 的原帖和修复记录。关闭后倾向最近使用或右邻的反馈均存在。Screen 的空白页支持下一项从头、上一项从尾，适用于显式切换。竞品键入去向缺实机数据。补明 #7916 实际未关闭标签。
 
 P1 结果 DONE，Codex 验收通过。
+
+## P2 收集
+
+- 16:27 · P1 `5aa802c`，已核对 `round-8-p1`。格式、90 份链接与差异检查退出 0。OpenSpec 2.4.2 的 `context --json`、`list --json`、`list --specs --json` 和 `list --archived --json` 均退出 0。仓库内 spec-driven，17 份主规格、55 个已归档变更。文件传输与状态 0/49 和应用更新 15/17 两份在途变更未覆盖本轮目标。
+- [REQ-006](../BACKLOG.md) 关联 [Close Pane](../../../openspec/specs/split-pane-layout/spec.md) 与[关闭确认](../../../openspec/specs/interaction-feedback/spec.md)。[上一轮设计](../../../openspec/changes/archive/2026-12-28-focus-expanded-pane-after-collapse/design.md)沿用无绑定时的初选，实现因而偏离空状态要求。已向用户说明冲突和实际首行去向。按生效条款交 P5，另查没有活动 Session 时的查找请求。
+- 新增 1 项 [REQ-007](../BACKLOG.md)。[命令面板](../../../openspec/specs/command-palette/spec.md)与[工作区](../../../openspec/specs/desktop-terminal/spec.md)均已有入口。合并空窗格中上一项起点与只剩一项时的恢复场景，交 P3。复用已有的「全部会话」搜索、可见窗格定位及隐藏会话绑定，未发现需要独立入口的证据。
+
+P2 结果 DONE，Codex 验收通过。
