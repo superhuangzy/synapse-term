@@ -122,11 +122,9 @@ export function CommandPalette({
               data-command-id={item.id}
               id={optionId(item.id)}
               key={item.id}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                runItem(item);
-              }}
-              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => runItem(item)}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseMove={() => setActiveIndex(index)}
               role="option"
             >
               <span className="command-palette-label">{item.label}</span>

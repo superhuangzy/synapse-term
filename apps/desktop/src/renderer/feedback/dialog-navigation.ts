@@ -2,6 +2,14 @@ import type { KeyboardEvent } from 'react';
 
 import { isImeKey } from '../workspace/ime.js';
 
+export function hasOverlayFocus(): boolean {
+  return Boolean(
+    document.activeElement?.closest(
+      '[role="dialog"], [role="alertdialog"], [role="search"], [role="menu"]',
+    ),
+  );
+}
+
 /** 仅处理当前弹窗内的 Tab，不监听窗口或重定向用户主动移出的焦点。 */
 export function cycleDialogFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'Tab' || isImeKey(event.nativeEvent)) return;

@@ -218,6 +218,64 @@ it('关闭窗格时保留确认和原布局，直到会话实际关闭才折叠'
   expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
 });
 
+it('空窗格接管全部空间后，隐藏会话的状态更新不会触发初选', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await press(window, 'w', { ctrlKey: true });
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const emptyId = element('[data-focused="true"]').dataset.paneId;
+  await press(window, '1', { ctrlKey: true });
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  await act(async () => {
+    await api.sessions.rename('session-2', '后台任务');
+  });
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
+  const pane = element('[data-focused="true"]');
+  expect(pane.dataset.paneId).toBe(emptyId);
+  expect(pane.dataset.sessionId).toBe('');
+  expect(document.activeElement).toBe(pane);
+  expect(element('[role="tab"]').textContent).toContain('后台任务');
+});
+
+async function searchDuringUnshare(closePane: boolean) {
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  if (closePane) {
+    await act(async () => element('[aria-label="关闭窗格"]').click());
+    await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  }
+  let complete!: () => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = () => resolve([]);
+    }),
+  );
+  await chooseFromMenu(closePane ? 0 : 1, '取消共享');
+  await press(window, 'o', { ctrlKey: true, shiftKey: true });
+  return { search: element('[aria-label="搜索会话"]'), complete };
+}
+
+it('空窗格中取消共享完成时保留全部会话的搜索焦点和候选', async () => {
+  const { search, complete } = await searchDuringUnshare(true);
+  await press(search, 'ArrowDown');
+  await act(async () => complete());
+  expect(document.activeElement).toBe(search);
+  await press(search, 'Enter');
+  expect(element('[data-focused="true"]').dataset.sessionId).toBe('session-3');
+});
+
+it.each([
+  [true, 'button[aria-label="全部会话"]'],
+  [false, '[role="tab"][aria-selected="true"]'],
+] as const)('取消共享完成时保留退出搜索后的焦点（关闭窗格 %s）', async (closePane, selector) => {
+  const { search, complete } = await searchDuringUnshare(closePane);
+  await press(search, 'Escape');
+  const trigger = element(selector);
+  expect(document.activeElement).toBe(trigger);
+  await act(async () => complete());
+  expect(document.activeElement).toBe(trigger);
+});
+
 it('关闭完成前焦点已转移到左侧时，折叠右下窗格保留左侧焦点', async () => {
   await act(async () => element('[aria-label="向右拆分窗格"]').click());
   await act(async () => element('[aria-label="向下拆分窗格"]').click());

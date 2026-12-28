@@ -172,6 +172,7 @@ export function useSessionWorkspace(
     workspaceLayout.leaves,
   );
   const [closingPaneId, setClosingPaneId] = useState<string>();
+  const keepLayoutEmpty = useRef(false);
 
   const selectSession = useCallback(
     (sessionId: string, options?: { focusTerminal?: boolean }): void => {
@@ -248,9 +249,13 @@ export function useSessionWorkspace(
     workspaceLayout.retainSessions(new Set(sessions.map((session) => session.id)));
   }, [sessions, workspaceLayout.retainSessions]);
 
-  // 首次加载或布局完全未绑定时，把初始 Session 放入焦点窗格。
+  // 关闭窗格留下的空布局要等用户选择，隐藏会话的状态变化不能触发初选。
   useEffect(() => {
-    if (sessions.length === 0 || workspaceLayout.hasBoundSession) return;
+    if (sessions.length === 0 || workspaceLayout.hasBoundSession) {
+      keepLayoutEmpty.current = false;
+      return;
+    }
+    if (keepLayoutEmpty.current) return;
     const initialSessionId = chooseInitialSessionId(sessions, activeSessionId);
     if (initialSessionId === '') return;
     workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, initialSessionId);
@@ -626,6 +631,7 @@ export function useSessionWorkspace(
         }
         applyClosedSessions(result.closedIds);
         if (closingPaneId !== undefined && confirmClose?.id === sessionId) {
+          keepLayoutEmpty.current = true;
           workspaceLayout.removePane(closingPaneId);
         } else {
           workspaceLayout.unbindSession(sessionId);

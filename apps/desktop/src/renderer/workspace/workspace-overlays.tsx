@@ -270,9 +270,13 @@ export function WorkspaceOverlays({
   };
   const closeEffect = (): string => {
     if (sessions.length === 1) return '工作区将回到空状态。';
-    if (session.layout.type !== 'split') return '工作区将显示其他会话。';
-    if (session.closingPane) return '该窗格将折叠。';
+    if (session.closingPane) {
+      return session.layout.type === 'split'
+        ? '该窗格将折叠。'
+        : '窗格将留空，可从标签中选择其他会话。';
+    }
     if (confirmClose && findSessionPane(session.layout, confirmClose.id)) {
+      if (session.layout.type === 'pane') return '工作区将显示其他会话。';
       return '保留窗格布局，其他窗格仍有会话时，此处将保留空窗格。';
     }
     return '当前窗格布局不变。';

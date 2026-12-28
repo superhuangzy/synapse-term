@@ -210,6 +210,15 @@ describe('SplitPaneLayout', () => {
     expect(query('[aria-label="收起空窗格"]')).toBeNull();
   });
 
+  it('初选时不会重放列表返回前的聚焦请求', async () => {
+    const empty = pane('pane-1');
+    await renderLayout(empty, { sessions: [], focusSignal: 1 });
+    const button = document.body.appendChild(document.createElement('button'));
+    button.focus();
+    await renderLayout(empty, { focusSignal: 1 });
+    expect(document.activeElement).toBe(button);
+  });
+
   it('焦点窗格工具栏提供拆分与关闭动作，非焦点窗格不显示工具栏', async () => {
     const props = await renderLayout(row(pane('pane-1', 'session-1'), pane('pane-2', 'session-2')));
     const panes = queryAll('[data-pane-id]');

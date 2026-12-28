@@ -376,6 +376,35 @@ async function closeFocusedPane(page: Page): Promise<void> {
   await confirmClose(page);
 }
 
+test('关闭最后一个窗格保留隐藏会话和新输出，显式选择后才接收输入', async ({ page }) => {
+  await page.goto('/?sessions=3');
+  const pane = page.locator('[data-pane-id]');
+  const tabs = page.getByRole('tab');
+  await expect(pane.locator('.xterm-helper-textarea')).toBeFocused();
+  const writes = await observeWrites(page);
+  await page.evaluate(() => window.__synapseMockTerminalOutput?.('session-2', 'pending-2'));
+  await page.getByRole('button', { name: '关闭窗格' }).click();
+  const message = await page.getByRole('alertdialog').innerText();
+  await confirmClose(page);
+  await expect(tabs).toHaveCount(2);
+  await page.keyboard.press('x');
+  expect(await writes.jsonValue()).toEqual([]);
+  expect(message).toContain('窗格将留空');
+  await expect(pane).toHaveAttribute('data-session-id', '');
+  await expect(pane).toBeFocused();
+  await expect(page.getByRole('tab', { selected: true })).toHaveCount(0);
+  await expect(tabs.first()).toHaveAccessibleDescription(/有新输出/);
+
+  await page.keyboard.press('Control+Shift+Tab');
+  await page.keyboard.press('y');
+  expect(await writes.jsonValue()).toEqual([['session-3', 'y']]);
+  await page.keyboard.press('Control+w');
+  await confirmClose(page);
+  await expect(pane).toHaveAttribute('data-session-id', 'session-2');
+  await expect(pane.locator('.xterm-helper-textarea')).toBeFocused();
+  await expect(pane.locator('.xterm-rows')).toContainText('pending-2');
+});
+
 for (const count of [1, 3]) {
   test(`从空窗格切换到首尾会话，首键只写入所选目标（${count} 项）`, async ({ page }) => {
     await page.goto(`/?sessions=${count}`);
@@ -455,6 +484,19 @@ async function closeSessionInPlace(page: Page, panes: Locator) {
   expect(await writes.jsonValue()).toEqual([]);
   return writes;
 }
+
+test('空窗格的查找快捷键不会在切换后弹出查找框或截走 Escape', async ({ page }) => {
+  const panes = await openNestedPanes(page);
+  const writes = await closeSessionInPlace(page, panes);
+  await page.keyboard.press('Control+f');
+  await page.keyboard.press('Control+Tab');
+  await expect(panes.first().locator('.xterm-helper-textarea')).toBeFocused();
+  await expect(page.getByRole('search')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await writes.jsonValue()).toEqual([['session-1', '\x1b']]);
+  await page.keyboard.press('Control+f');
+  await expect(page.getByLabel('搜索终端输出')).toBeFocused();
+});
 
 test('空窗格接管右侧时接焦且普通字符零写入', async ({ page }) => {
   const panes = await openNestedPanes(page);

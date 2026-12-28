@@ -8,14 +8,14 @@ import type { TerminalSearchCommand, TerminalSearchResults } from '../terminal/t
  */
 export function useTerminalSearch({
   closeTransientOverlays,
+  hasActiveSession,
   inputRef,
   requestTerminalFocus,
-  sessionsCount,
 }: {
   closeTransientOverlays: () => void;
+  hasActiveSession: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   requestTerminalFocus: () => void;
-  sessionsCount: number;
 }): {
   closeSearch: () => void;
   isSearchOpen: boolean;
@@ -46,11 +46,11 @@ export function useTerminalSearch({
   }, [isSearchOpen, focusInput]);
 
   const openSearch = useCallback((): void => {
-    if (sessionsCount === 0) return;
+    if (!hasActiveSession) return;
     closeTransientOverlays();
     if (isSearchOpen) focusInput();
     else setIsSearchOpen(true);
-  }, [closeTransientOverlays, focusInput, isSearchOpen, sessionsCount]);
+  }, [closeTransientOverlays, focusInput, hasActiveSession, isSearchOpen]);
 
   const setTerminalSearch = useCallback((query: string): void => {
     setSearchCommand(undefined);

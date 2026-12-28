@@ -96,7 +96,7 @@ export function TerminalPane({
       <div className="pane-empty-state flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="text-sm font-medium text-foreground">此窗格未显示 Session</p>
         <p className="text-xs text-muted-foreground">
-          从上方标签选择已有 Session，或在当前窗格新建终端；原 Session 会继续运行。
+          从上方标签选择已有会话，或在此窗格新建终端。
         </p>
         <button
           aria-label="在此窗格新建终端会话"

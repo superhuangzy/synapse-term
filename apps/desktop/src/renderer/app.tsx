@@ -60,9 +60,9 @@ export function App(): JSX.Element {
   });
   const search = useTerminalSearch({
     closeTransientOverlays: session.closeTransientOverlays,
+    hasActiveSession: session.activeSession !== undefined,
     inputRef: terminalSearchInputRef,
     requestTerminalFocus,
-    sessionsCount: session.sessions.length,
   });
   const themeState = useThemeState(api);
   const terminalAppearance = useTerminalAppearance(api);

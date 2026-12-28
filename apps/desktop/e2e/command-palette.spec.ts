@@ -27,6 +27,53 @@ test('opens the command palette from the terminal, runs search, and returns focu
   await expect(terminalInput).toBeFocused();
 });
 
+test('方向键滚动命令列表时，静止的鼠标不会改选命令', async ({ page }) => {
+  await page.goto('/?sessions=3');
+  await expect(page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused();
+  await page.keyboard.press('Control+Shift+P');
+  const search = page.getByRole('combobox', { name: '搜索命令' });
+  const list = page.getByRole('listbox', { name: '命令列表' });
+  const selected = list.getByRole('option', { selected: true });
+  await list.getByRole('option', { name: /下一个会话/ }).hover();
+  await expect(selected).toContainText('下一个会话');
+  for (let i = 0; i < 3; i++) await search.press('ArrowUp');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(selected).toContainText('重置字号');
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    await selected.evaluate((el) => el.id),
+  );
+  await search.press('ArrowDown');
+  await expect(selected).toContainText('新建会话');
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await search.press('Enter');
+  await expect(page.getByRole('dialog', { name: '新建终端会话' })).toBeVisible();
+});
+
+test('右键、中键和拖出选项松开均不共享，完成点击才共享当前会话', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await expect(page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused();
+  await page.keyboard.press('Control+Shift+P');
+  const search = page.getByRole('combobox', { name: '搜索命令' });
+  await search.fill('共享');
+  const share = page.getByRole('option', { name: '共享当前会话' });
+  const shared = page.getByRole('tab').getByLabel('已共享到 MCP');
+  for (const button of ['right', 'middle'] as const) {
+    await share.click({ button });
+    await expect(search).toBeFocused();
+    await expect(shared).toHaveCount(0);
+  }
+  await share.hover();
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(search).toBeFocused();
+  await expect(shared).toHaveCount(0);
+  await share.click();
+  await expect(page.getByRole('dialog', { name: '共享终端会话' })).toBeVisible();
+  await expect(shared).toHaveCount(1);
+});
+
 test('toggles with the same shortcut and creates a session from the palette', async ({ page }) => {
   await page.goto('/');
 

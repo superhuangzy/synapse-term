@@ -174,6 +174,8 @@ describe('工作区与终端按键分派', () => {
     await act(async () => {
       right.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
+    expect(document.querySelectorAll('.split-pane-split')).toHaveLength(0);
+    await act(async () => right.click());
     expect(document.querySelector('[aria-label="命令面板"]')).toBeNull();
     expect(document.querySelectorAll('.split-pane-split.is-row')).toHaveLength(1);
     expect(write).not.toHaveBeenCalled();
