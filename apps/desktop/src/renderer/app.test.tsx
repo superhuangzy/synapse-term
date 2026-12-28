@@ -651,8 +651,11 @@ describe('工作区分屏布局', () => {
     vi.spyOn(left, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 400, 300));
     vi.spyOn(right, 'getBoundingClientRect').mockReturnValue(rect(406, 0, 400, 300));
 
+    const selectedAtFocus = vi.fn(() => query('[role="tab"][aria-selected="true"]'));
+    left.addEventListener('focusin', selectedAtFocus, { once: true });
     await press('ArrowLeft', { ctrlKey: true, altKey: true });
     expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);
+    expect(selectedAtFocus).toHaveReturnedWith(tabs()[0]);
 
     await press('ArrowLeft', { ctrlKey: true, altKey: true });
     expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);

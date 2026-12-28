@@ -56,3 +56,20 @@ P4 结果 DONE，Codex 验收通过，REQ-007 已实现，待整轮验收。
 - 18:33 · Windows 顺序运行 `pnpm verify`、`pnpm build`、`pnpm test:e2e`、开启 `SYNAPSE_TERM_ELECTRON_E2E=1` 的三个 Electron 用例、`pnpm test:coverage`，退出码均为 0。Vitest 828/5、浏览器 83/3、Electron 3/3，语句、分支、函数、行覆盖率 85.72/81.66/84.76/88.57%。构建 309/46/1780 ms，JS/CSS 728369/541607 B。生产预览五次 FCP 280、112、64、68、56 ms。确认四种关闭路径的实测输入目标与文案一致。台账更新后 91 份 Markdown 链接、格式与差异检查通过。日志在 `.tmp-iteration/r8-p5-complete-*.log`。
 
 P5 结果 DONE，Codex 验收通过。
+
+## P6 重构复核
+
+- 18:37 · P5 `80e9ed4`，核对 `round-8-p5`。第 7 轮 FIX-010、011 和本轮 FIX-014 都涉及迟到的聚焦请求，触发复核。生产代码由 [TerminalWorkspaceProvider](../../../apps/desktop/src/renderer/terminal/terminal-workspace.tsx) 在接到新请求时聚焦或翻页。另一条参数传递路径从 App 经分屏和窗格到 TerminalView，只有 [App 测试桩](../../../apps/desktop/src/renderer/app.test.tsx)使用。这条路径会在切换后把前一条翻页请求传到另一个 Session，测试可能误判。
+- Codex 审查通过一项等价整理。先用真实 xterm 及 App 测试对照切换后的查询和翻页，再让测试桩注册当前终端，复用生产分派，删除重复转交的参数。保留空窗格用的 focusSignal、查询文本、实际翻页方向和订阅。仅涉及 Renderer 内部和夹具。回退点 `round-8-p5`，以切换、弹层关闭、焦点和查找行为等价为验收条件。
+- 19:43 · Orca 重启后先查日志和进程。App 断言已跑完，切换后仍读到 `next`。Playwright 两项只有启动信息，进程已退出，补跑均通过。真实 xterm 跨窗格查找从 1/2、1/3 开始，揭示测试桩和生产分派的差异。重启中断后补跑及恢复命令转义更正各计一次，自愈 14/15，余 1。
+- 19:46 · [App 测试桩](../../../apps/desktop/src/renderer/app.test.tsx)向工作区登记当前 DOM 终端，记录实际分派的翻页方向。活动对象只需 focus 和 step 两项能力。删除经过布局和窗格转发到 TerminalView 的两项闲置参数。输入框继续传递查询文本，空窗格仍可交接焦点。App、布局和终端三份 Vitest 共 50/50，类型检查通过。重构后[浏览器对照](../../../apps/desktop/e2e/terminal-continuity.spec.ts)仍为 2/2。
+- 19:48 · 57 个 Renderer 生产文件，非空行 8998 → 8982，连续六行重复覆盖 315 → 311，重复率 3.50% → 3.46%。最高复杂度 55，键盘捕获函数 47。P5 至今生产 JS 728369 → 728178 B，CSS 541607 B。领域、架构、IPC 和用户操作按原约定验证。仅涉及 Renderer 私有参数，沿用现行 [Terminal search steps and focus](../../../openspec/specs/desktop-terminal/spec.md) 与 [测试矩阵](../../development/testing.md)。
+- 19:55 · 中间版本 `pnpm verify`、构建通过，828/5。全量 Playwright 82 通过、3 跳过、1 失败。第 65 项从左侧唯一 Session 切回空窗格后立即按 Ctrl+Shift+Tab，x 零写入。失败快照中仍聚焦「收起空窗格」。保留 `.tmp-iteration/r8-p6-first-trace.zip` 与 P6 补丁，暂退至 `round-8-p5` 排查，同一项保留原断言。
+
+## P5 补充复验
+
+- 20:00 · Kepler 独立只读核对焦点窗格、快捷键与标签在一次切换中的状态，包含批量关闭、初选与重启的兼容性。Codex 在 P5 基础补接焦时标签断言。按 REQ-007 现有首尾规则及原分屏条款验收。
+- 20:04 · [FIX-017](../P5-8.md) 在 P5 原版本上稳定读到接焦瞬间选错标签。Chromium 快速往返第 4 次读到空写入。布局焦点立即生效，活动 ID 在 effect 里延后更新。Kepler 确认既有 P1，建议删除副本。Codex 直接读取焦点窗格绑定，复用原初选和重启替换，测试矩阵补连续按键。一次修复，自愈 15/15，余 0。此前 P6 的补丁保留待验。
+- 20:15 · Kepler 独立终审通过。定向 102 项、两条浏览器用例各三次通过。开发和生产各跑 29 组连续切换，均无标签偏差或首键缺失。`pnpm verify`、构建、浏览器、真实 Electron 均退出 0，828/5、83/3、3/3。构建 255/31/1270 ms，JS/CSS 728199/541607 B，57 文件 8983 行，重复覆盖 315 行，最高复杂度 55。日志 `.tmp-iteration/r8-rapid-all-*.log`。原主题与命令对比度问题仍按 REQ-008 处理。
+
+P5 补充结果 DONE，Codex 验收通过。P6 按已审方案继续核对 TD-003。

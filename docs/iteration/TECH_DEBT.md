@@ -23,3 +23,7 @@
 第 5 轮全库严格验证定位到两份在途增量。[文件传输](../../openspec/changes/add-terminal-file-transfer-and-status/specs/mcp-session-sharing/spec.md)按原有约定恢复第 2 轮拆出的六项场景和完整脱敏范围，保留协议失同步与重新获取执行上下文的草案要求。复验可见[过程记录](ROUNDS/round-5.md)。`not_ready` 的现行恢复步骤需在第 6 轮核实。
 
 [应用更新草案](../../openspec/changes/add-github-app-updates/specs/desktop-runtime-assurance/spec.md)单独列出受限更新 API 的场景。两份在途增量均通过严格校验，原任务 0/49、15/17。第 5 轮归档前主规格与活动变更合计 20/20 通过。
+
+## TD-003 · 终端焦点与查找的测试分派
+
+第 8 轮待 P6 验收。工作区仅对新命令执行一次聚焦或翻页，App 测试桩从窗格参数读取上次命令，切换 Session 后仍显示旧翻页。计划删除这条额外路径，让测试桩与 xterm 共用工作区分派。[切换断言](../../apps/desktop/src/renderer/app.test.tsx) · [真实 xterm 对照](../../apps/desktop/e2e/terminal-continuity.spec.ts) · [前后指标与回退点](ROUNDS/round-8.md)

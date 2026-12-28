@@ -149,7 +149,6 @@ export function useSessionWorkspace(
         : sessionEntries.filter((item) => knownDuringRestart.has(item.id)),
     [knownDuringRestart, sessionEntries],
   );
-  const [activeSessionId, setActiveSessionId] = useState('');
   // 显式关闭的 ID 在本窗口生命周期内不再接受状态事件新增，拦截迟到退出造成的死终端。
   const closedSessionIds = useRef(new Set<string>());
   const [environment, setEnvironment] = useState<SessionEnvironment>({ home: '', shells: [] });
@@ -167,6 +166,7 @@ export function useSessionWorkspace(
   const [confirmCloseRange, setConfirmCloseRange] = useState<CloseRangeState | undefined>();
   const [busy, setBusy] = useState(false);
   const workspaceLayout = useWorkspaceLayout();
+  const activeSession = sessions.find((session) => session.id === workspaceLayout.focusedSessionId);
   const { markSessionOutput, unseenSessionIds } = useSessionActivity(
     sessions,
     workspaceLayout.leaves,
@@ -180,7 +180,6 @@ export function useSessionWorkspace(
       if (paneId === undefined) {
         workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, sessionId);
       }
-      setActiveSessionId(sessionId);
       if (options?.focusTerminal !== false) requestTerminalFocus();
     },
     [requestTerminalFocus, workspaceLayout],
@@ -256,29 +255,20 @@ export function useSessionWorkspace(
       return;
     }
     if (keepLayoutEmpty.current) return;
-    const initialSessionId = chooseInitialSessionId(sessions, activeSessionId);
+    const initialSessionId = chooseInitialSessionId(sessions);
     if (initialSessionId === '') return;
     workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, initialSessionId);
   }, [
-    activeSessionId,
     sessions,
     workspaceLayout.bindSessionToPane,
     workspaceLayout.focusedPaneId,
     workspaceLayout.hasBoundSession,
   ]);
 
-  // 焦点窗格的 Session 即活动 Session；空窗格没有活动 Session。
-  useEffect(() => {
-    const focusedSessionId = workspaceLayout.focusedSessionId ?? '';
-    if (focusedSessionId !== activeSessionId) setActiveSessionId(focusedSessionId);
-  }, [activeSessionId, workspaceLayout.focusedSessionId]);
-
   // 所有 Session 关闭后回到单窗格空状态，不保留多余空窗格。
   useEffect(() => {
     workspaceLayout.resetIfEmpty(sessions.length > 0);
   }, [sessions.length, workspaceLayout.layout, workspaceLayout.resetIfEmpty]);
-
-  const activeSession = sessions.find((session) => session.id === activeSessionId);
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -424,7 +414,6 @@ export function useSessionWorkspace(
       setPreferredShellKind(shellKind);
       upsertSession(created);
       workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, created.id);
-      setActiveSessionId(created.id);
       setIsNewSessionOpen(false);
       requestTerminalFocus();
     },
@@ -470,7 +459,6 @@ export function useSessionWorkspace(
           reportError('拆分窗格失败：目标窗格已不存在。');
           return;
         }
-        setActiveSessionId(created.id);
         requestTerminalFocus();
       } catch (error) {
         reportError(errorMessageZh(error));
@@ -498,7 +486,6 @@ export function useSessionWorkspace(
         reportError('窗格空间不足，请先扩大窗口或调整分隔条。');
         return;
       }
-      setActiveSessionId(sessionId);
       requestTerminalFocus();
     },
     [closeTransientOverlays, reportError, requestTerminalFocus, sessions, workspaceLayout],
@@ -557,7 +544,6 @@ export function useSessionWorkspace(
           return next;
         });
         workspaceLayout.replaceSessionBinding(session.id, created.id);
-        setActiveSessionId(created.id);
         requestTerminalFocus();
       } catch (error) {
         reportError(errorMessageZh(error));
@@ -601,7 +587,6 @@ export function useSessionWorkspace(
       }
       setSessions((current) => current.filter((session) => !closedSet.has(session.id)));
       pruneSharedSessions(closedIds);
-      setActiveSessionId((current) => (closedSet.has(current) ? '' : current));
       requestTerminalFocus();
     },
     [outputHistoryRef, pruneSharedSessions, requestTerminalFocus],
@@ -636,7 +621,6 @@ export function useSessionWorkspace(
         } else {
           workspaceLayout.unbindSession(sessionId);
         }
-        if (activeSessionId === sessionId) setActiveSessionId('');
       } catch (error) {
         void refreshSharedSessions();
         reportError(errorMessageZh(error));
@@ -646,7 +630,6 @@ export function useSessionWorkspace(
       }
     },
     [
-      activeSessionId,
       api,
       applyClosedSessions,
       closingPaneId,
@@ -722,7 +705,7 @@ export function useSessionWorkspace(
 
   return {
     activeSession,
-    activeSessionId,
+    activeSessionId: activeSession?.id ?? '',
     busy: busy || knownDuringRestart !== undefined,
     cancelCloseAllSessions,
     cancelCloseRangeSessions,
