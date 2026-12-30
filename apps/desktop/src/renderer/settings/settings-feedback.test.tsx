@@ -204,6 +204,34 @@ describe('设置页生效状态', () => {
     expect(button('重启并更新').disabled).toBe(false);
   });
 
+  it.each([
+    ['checking', null, []],
+    ['verifying', null, ['取消下载']],
+    ['ready', null, ['重启并更新']],
+    ['installing', null, []],
+    ['unsupported', null, []],
+    ['error', 'check', ['重试检查']],
+    ['error', 'download', ['检查更新', '重新下载']],
+    ['error', 'verify', ['检查更新', '重新下载']],
+    ['error', 'prepare', ['检查更新', '重新下载', '重启并更新']],
+    ['error', 'install', []],
+  ] as const)('软件更新处于 %s、失败阶段为 %s 时，只提供可用动作', async (phase, stage, labels) => {
+    const updates = createMockUpdates('available', () => [], vi.fn());
+    const state = await updates.getState();
+    vi.spyOn(updates, 'getState').mockResolvedValue({
+      ...state,
+      phase,
+      error: stage ? { stage, message: '更新失败' } : null,
+    });
+    await openSettings({ ...createMockDesktopApi(), updates }, 'general');
+    const section = container.querySelector('.update-settings');
+    expect(section).not.toBeNull();
+    expect(Array.from(section!.querySelectorAll('button'), (node) => node.textContent)).toEqual(
+      labels,
+    );
+    expect(Boolean(section!.querySelector('progress'))).toBe(phase === 'verifying');
+  });
+
   it('macOS 仅在保存成功后切换分屏预设，重新进入设置保留选择并可恢复默认', async () => {
     const api = { ...createMockDesktopApi(), platform: 'darwin' };
     const onSaved = vi.fn();

@@ -50,6 +50,30 @@ function useCheckCooldown(nextCheckAt: number | null): number {
   return seconds;
 }
 
+function getUpdateActions(state: UpdateState | null | undefined) {
+  if (!state) return {};
+  const { phase, error, candidate, nextCheckAt } = state;
+  const canCancel = phase === 'downloading' || phase === 'verifying';
+  const canCheck =
+    !canCancel &&
+    !['checking', 'installing', 'unsupported', 'ready'].includes(phase) &&
+    error?.stage !== 'install';
+  const canDownload =
+    phase === 'available' ||
+    (phase === 'error' && ['download', 'verify', 'prepare'].includes(error?.stage ?? ''));
+  return {
+    check: canCheck
+      ? { nextCheckAt, label: error?.stage === 'check' ? '重试检查' : '检查更新' }
+      : null,
+    download:
+      canDownload && candidate
+        ? { id: candidate.id, label: phase === 'error' ? '重新下载' : '下载更新' }
+        : null,
+    canCancel,
+    installCandidate: phase === 'ready' || error?.stage === 'prepare' ? candidate : null,
+  };
+}
+
 export function UpdateSettings({
   api,
   isMac = false,
@@ -75,21 +99,8 @@ export function UpdateSettings({
       setBusy(false);
     }
   };
-  const working =
-    state && ['checking', 'downloading', 'verifying', 'installing'].includes(state.phase);
-  const showCheck =
-    state &&
-    !working &&
-    state.phase !== 'unsupported' &&
-    state.phase !== 'ready' &&
-    state.error?.stage !== 'install';
-  const cooldown = useCheckCooldown(showCheck ? state.nextCheckAt : null);
-  const canInstall = state?.phase === 'ready' || state?.error?.stage === 'prepare';
-  const canDownload =
-    state?.candidate &&
-    (state.phase === 'available' ||
-      (state.phase === 'error' &&
-        ['download', 'verify', 'prepare'].includes(state.error?.stage ?? '')));
+  const { check, download, canCancel, installCandidate } = getUpdateActions(state);
+  const cooldown = useCheckCooldown(check?.nextCheckAt ?? null);
   return (
     <section aria-labelledby="application-update-title" className="settings-group update-settings">
       <div className="settings-group-heading">
@@ -129,16 +140,16 @@ export function UpdateSettings({
           </time>
         </p>
       )}
-      {state && ['downloading', 'verifying'].includes(state.phase) && (
-        <progress aria-label="更新下载进度" max={100} value={state.progress ?? undefined} />
+      {canCancel && (
+        <progress aria-label="更新下载进度" max={100} value={state?.progress ?? undefined} />
       )}
-      {showCheck && cooldown > 0 && (
+      {check && cooldown > 0 && (
         <p className="update-checked-at" id="update-check-cooldown" role="timer">
           {cooldown} 秒后可再次检查
         </p>
       )}
       <div className="update-actions">
-        {showCheck && (
+        {check && (
           <button
             type="button"
             className="mcp-action-button"
@@ -147,21 +158,21 @@ export function UpdateSettings({
             onClick={() => void run(() => api.check())}
           >
             <RefreshCw size={15} aria-hidden="true" />
-            {state.error?.stage === 'check' ? '重试检查' : '检查更新'}
+            {check.label}
           </button>
         )}
-        {canDownload && (
+        {download && (
           <button
             type="button"
             className="mcp-action-button is-primary"
             disabled={busy}
-            onClick={() => void run(() => api.download(state.candidate!.id))}
+            onClick={() => void run(() => api.download(download.id))}
           >
             <Download size={15} aria-hidden="true" />
-            {state.phase === 'error' ? '重新下载' : '下载更新'}
+            {download.label}
           </button>
         )}
-        {state && ['downloading', 'verifying'].includes(state.phase) && (
+        {canCancel && (
           <button
             type="button"
             className="mcp-action-button"
@@ -171,14 +182,14 @@ export function UpdateSettings({
             取消下载
           </button>
         )}
-        {canInstall && state?.candidate && (
+        {installCandidate && (
           <button
             type="button"
             className="mcp-action-button is-primary"
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                setImpact(await api.getInstallImpact(state.candidate!.id));
+                setImpact(await api.getInstallImpact(installCandidate.id));
               })
             }
           >
