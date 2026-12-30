@@ -1,6 +1,6 @@
 ## Context
 
-动机及历史宽度反证见 [proposal](proposal.md) 与 [REQ-011 研究](../../../docs/iteration/RESEARCH/round-12.md)。当前 App、SessionWorkspace、TerminalWorkspaceProvider 与 SessionStripOverlays 已分别持有装配、会话操作、终端视图和菜单。复用这些现有边界，不向总览引入运行端知识。
+动机及历史宽度反证见 [proposal](proposal.md) 与 [REQ-011 研究](../../../../docs/iteration/RESEARCH/round-12.md)。当前 App、SessionWorkspace、TerminalWorkspaceProvider 与 SessionStripOverlays 已分别持有装配、会话操作、终端视图和菜单。复用这些现有边界，不向总览引入运行端知识。
 
 ## Goals / Non-Goals
 

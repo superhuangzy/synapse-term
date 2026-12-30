@@ -54,7 +54,7 @@ P2 结果 DONE，Codex 验收通过。下一步为 REQ-011 的 P3 评审与规�
 ## P3 评审与规格
 
 - P2 为 `0d7dc15`、`round-12-p2`。本轮入选 REQ-011，后续集中管理维持候选。总控在持续迭代授权内自主定案，没有代写人工批准。默认关闭、原导航不变、窄窗改为上方有界区域是对历史宽度取舍的约束。
-- [add-session-overview](../../../openspec/changes/add-session-overview/proposal.md)复用 desktop-terminal，只增加 3 项要求、12 个场景。决策、边界、风险、撤回与文档归属见同目录 design，四个纵向任务采用组件公开属性与用户事件、App 与受限 API 回调、浏览器和适用 Electron 路径。
+- [add-session-overview](../../../openspec/changes/archive/2026-12-30-add-session-overview/proposal.md)复用 desktop-terminal，只增加 3 项要求、12 个场景。决策、边界、风险、撤回与文档归属见同目录 design，四个纵向任务采用组件公开属性与用户事件、App 与受限 API 回调、浏览器和适用 Electron 路径。
 - CONTEXT 与 ADR 不变，沿用隐藏会话、新输出、Sharing、窗格绑定和 Renderer 隔离。没有新持久化、依赖、Main、preload 或跨包契约。P4 同步终端工作区、架构职责和测试矩阵。
 - `openspec status` 规划完整 4/4，指定变更严格校验 valid、零问题，`instructions apply` 为 ready、0/4，实际根为当前 repo-local。证据 `.tmp-iteration/r12-p3-{status,validation,apply}.json`。
 - 独立 Codex 复核四类产物与实际 App、选择、菜单、快捷键和 Provider 边界，结论通过，没有阻止开工的遗漏。确认范围覆盖候选消失、IME、长按、模态优先级、实时状态、响应式、空间和终端连续性。
@@ -132,3 +132,15 @@ P5 结果 NO-CHANGE，没有新增低风险 P0/P1 可修复。总控与独立 Co
 辅助读取猜测的 FCP 脚本路径失败一次，已使用现有 `r12-fcp.mjs` 完成测量。累计可核实自愈下界至少 41/15。工程和用户流程均通过，不将过程超额改写为预算内。
 
 P6 结果 DONE，总控与独立 Codex 验收通过。下一步完成整轮规格归档、有效链接和台账，保持连续空轮 0/2。
+
+## 整轮验收与规格归档
+
+- P6 为 `27fafc1`，标签 `round-12-p6-1` 与 `round-12-p6` 已核对。六阶段均通过，没有新增依赖或配置变更。REQ-011 已写入能力索引，REQ-012 仍为下一轮候选，未提前批准。
+- 归档前指定变更严格有效，规划 4/4、任务 4/4、`all_done`、剩余 0。读取当前 archive 与 specs 指令后，按已有续跑授权同步 desktop-terminal 三项新增要求和 12 场景。逐字比较确认其余正文不变，17/17 主规格严格通过后移动至 [2026-12-30-add-session-overview](../../../openspec/changes/archive/2026-12-30-add-session-overview/tasks.md)。
+- 归档后全库严格校验 19/19，文件传输仍 0/49、应用更新仍 15/17。两份变更引用随新增目录深度调整，需求池、过程记录、能力索引、路线图、轮次索引与累计报告均指向真实归档路径。
+- 最终反查工作区指南、Renderer 架构职责和测试矩阵与实际入口一致，截图为 Mock Renderer。CONTEXT、ADR、MCP、安全、安装、发布与快捷键契约没有新变化，无需改写。
+- 辅助同步脚本一次转义错误未执行写入，改用无转义字符串边界后同步成功。下界至少 42/15 的过程偏差继续保留，最终工程门禁不受此记录替代。
+
+本轮为完整 feat，交付可持续处理多 Session 的总览，P5 无新增 P0/P1，P6 完成等价重构。连续空轮为 0/2，没有新的用户停机指令。轮末汇总提交并核实集成标签后，继续第 13 轮目标集合、关闭确认和部分失败恢复调研。
+
+归档后最终 `pnpm verify` 退出 0，852 项通过、6 项既有条件跳过，格式、104 份文档链接、Lint 和类型均通过。`.tmp-iteration/r12-round-final-verify.log` 与 `git diff --check` 确认最终版本，代码、依赖和构建产物与 P6 验收一致。总控给出整轮通过结论，轮末汇总为本轮第 7 个提交，随后核对六阶段标签与集成标记。

@@ -1,5 +1,11 @@
 # 已交付能力
 
+## REQ-011 · 持续观察并处理多个 Session
+
+从「全部会话」选择「打开会话总览」，组合新输出、Sharing、运行中或已结束条件和原有查询，核对名称与 ID 后切换，列表继续保留。行尾菜单复用重命名、Sharing、并排和关闭。总览默认关闭，窄窗在终端上方内部滚动，关闭恢复空间，重开清空条件。[工作区指南](../guides/terminal-workspace.md#持续查看会话总览) · [浅色窄窗](../evidence/round-12-light360-session-overview.png) · [深色宽窗](../evidence/round-12-dark1280-session-overview.png)
+
+实现 `30ed551`，共同展示重构 `27fafc1`，三项要求、12 场景及四任务[已归档](../../openspec/changes/archive/2026-12-30-add-session-overview/tasks.md)。单测 852/6、完整浏览器集合分进程 102/6、真实 Linux Electron 双同名 Node PTY 1/0。Windows/macOS 正式平台验收与既有 Shell 发现限制保留。[浏览器流程](../../apps/desktop/e2e/session-overview.spec.ts) · [真实 PTY](../../apps/desktop/e2e/electron-session-overview.spec.ts) · [独立复核](P5-12.md) · [第 12 轮](ROUNDS/round-12.md)
+
 ## REQ-001 · 搜索并区分同名 Session
 
 用户体验与可访问性。按 `Ctrl/Cmd+Shift+O`，输入名称、类型、状态、完整 ID 或至少 4 位的 ID 片段。通过同名项的后缀核对目标，按 Enter 切换。[工作区指南](../guides/terminal-workspace.md) · [需求](BACKLOG.md) · [第 1 轮](ROUNDS/round-1.md)
