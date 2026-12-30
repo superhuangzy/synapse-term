@@ -1,10 +1,20 @@
 # 迭代状态
 
+## 第 13 轮进行中
+
+- 2026-12-30 继续既有授权，方向仍为核心流程提效与用户体验。按两轮 feat、一轮 fix 的路线图研究 REQ-012，尚未入选，不编写实现或测试。
+- 第 12 轮汇总为 `f22cbea`，`round-12-done`、`auto/round-12`、`auto/iteration` 与 `feat/iteration-round-12` 均指向该提交，七个迭代提交和六阶段标签已核实。工作区干净。
+- 已成功 `git fetch origin`，最新 `origin/master` 仍为 `3d7c56c`。据此新建 `feat/iteration-round-13` 并快进既有集成历史，起始为 `f22cbea`，另建 `auto/round-13` 作验收标记。`master` 和远端均未写入。
+- P1 独立研究和总控复核完成，VS Code、Windows Terminal 与 tmux 固定版本提供同任务线索。浏览器 20 项中指定 2、5、8 需三次逐项确认，结束项 3、运行项 11 与已共享项 15 保留，错误为零。P1 验收通过，下一步 P2，REQ-012 仍未入选。[研究报告](RESEARCH/round-13.md)
+- 轮前沿用同一代码、依赖和环境的第 12 轮最终证据，单测 852/6、覆盖率 85.76/81.60/84.90/88.58%、浏览器完整集合分进程 102/6、真实 Linux Electron 双 PTY 1/0、构建通过，复杂度 55、重复率 0.78%。正式平台与 PRIMARY 隔离缺口继续保留。
+- 历史 Issue #17 明确采纳批量确认固定 ID 集合，当前全部与左右关闭仍在提交时重算，主规格对时点较粗。已向用户说明差距与影响。隔离真实 Electron 中两项确认后新建第三项，提交实际关闭三项，证据已保存。交 P5 处理，不把旧问题改算为 REQ-012。
+- 参数沿用 REFACTOR_EVERY=3、CONVERGE_ROUNDS=2、MAX_FIX_ATTEMPTS=3、ROUND_SELF_HEAL_BUDGET=15、AUTO_MERGE=false。主控一次猜测入口文件读取失误，独立研究 13 次工具失败及辅助返工，当前可核实合计 14/15、剩余 1 次，详见研究报告。连续空轮 0/2。[本轮记录](ROUNDS/round-13.md)
+
 ## 第 12 轮续跑
 
 - 2026-12-30 收到续跑授权及提高单轮收益、规划 feat / fix 节奏的要求。[滚动路线图](ROADMAP.md)已建立，第 12 轮为会话总览候选，第 13 轮为集中管理候选，第 14 轮预留稳定性复核。候选需经当轮 P3 才能实施。
 - 当前分支 `feat/iteration-round-12`，起始 `720b2c4`。从最新 `origin/master` 建立后快进包含前 11 轮的历史，保留 `auto/round-12` 与 `auto/iteration` 作为轮末验收标记。`master` 未改动，AUTO_MERGE=false。
-- P1 `a284659`、P2 `0d7dc15`、P3 `23ce203`、P4 `30ed551`、P5 `a415d03`、P6 `27fafc1` 已完成。REQ-011 总览三项要求、12 场景、四项任务均通过整轮验收，独立规范、规格及 P6 等价复核通过。[变更已归档](../../openspec/changes/archive/2026-12-30-add-session-overview/tasks.md)，全库严格校验 19/19。下一步提交轮末汇总并核对 `round-12-done`，再进入第 13 轮 REQ-012 调研。[本轮记录](ROUNDS/round-12.md)
+- P1 `a284659`、P2 `0d7dc15`、P3 `23ce203`、P4 `30ed551`、P5 `a415d03`、P6 `27fafc1` 已完成。REQ-011 总览三项要求、12 场景、四项任务均通过整轮验收，独立规范、规格及 P6 等价复核通过。[变更已归档](../../openspec/changes/archive/2026-12-30-add-session-overview/tasks.md)，全库严格校验 19/19。轮末 `f22cbea` 与 done 及集成标记已核实，继续第 13 轮。[本轮记录](ROUNDS/round-12.md)
 - 独立只读核验确认前 11 轮 done 标签、66 个阶段标签及 9 个归档完整，继续编号 12。当前 Linux 基线与 P4 回归已完成，正式 Windows/macOS 验证缺口继续保留。
 - Node 24.24.0、pnpm 10.28.1、OpenSpec 2.4.2 已安装在仓库外，构建依赖已补齐。`pnpm verify` 837/6、构建和覆盖率通过。浏览器一项受 Linux PRIMARY 跨用例影响，独立进程原完整用例通过；真实 Electron 的平台与容器限制见轮次记录。
 - 汇总子任务后准备阶段实际自愈为 20/15，属于过程偏差。此后因上位执行指令纠正了对可恢复失败直接跳过授权工作的处理方式，继续完成实现和验收。预算偏差不抹除、不重置，逐项记录，连续空轮 0/2。
