@@ -300,6 +300,7 @@ export function App(): JSX.Element {
         onSharedChanged={mcp.replaceSharedSessions}
         session={session}
         settingsCategory={settingsCategory}
+        terminalAppearance={terminalAppearance.appearance}
         themeScheme={themeState?.scheme}
         view={view}
       />

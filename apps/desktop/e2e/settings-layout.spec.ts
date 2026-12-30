@@ -132,3 +132,53 @@ for (const [width, height] of [
     await expect(mcp).toHaveAttribute('aria-current', 'page');
   });
 }
+
+async function failFirstTerminalColorSave(page: Page) {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto('/?sessions=2&paletteSave=fail-once');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByLabel('启用自定义配色').check();
+  await page.getByText('终端文字配色', { exact: true }).click();
+  const red = page.getByLabel('终端文字 红 输入');
+  await red.fill('#123456');
+  const error = page.getByRole('alert').filter({ hasText: '未能保存' });
+  await expect(error).toContainText('未能保存');
+  await expect(red).toHaveValue('#123456');
+  return { red, error };
+}
+
+test('窄窗配色保存失败后反向导航，错误与键盘焦点均完整可见', async ({ page }) => {
+  const { red, error } = await failFirstTerminalColorSave(page);
+  await red.focus();
+  const foreground = page.getByLabel('前景色 输入', { exact: true });
+  for (let index = 0; index < 12; index++) {
+    await page.keyboard.press('Shift+Tab');
+    const focused = page.locator(':focus');
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(focused).toBeInViewport({ ratio: 1 });
+    const alertBox = await error.boundingBox();
+    const fieldBox = await focused.boundingBox();
+    expect(fieldBox!.y).toBeGreaterThanOrEqual(alertBox!.y + alertBox!.height);
+    if (await foreground.evaluate((node) => node.matches(':focus'))) break;
+  }
+  await expect(foreground).toBeFocused();
+  await red.fill('#654321');
+  await expect(error).toHaveCount(0);
+  await expect(page.getByLabel('终端文字 红 选择器')).toHaveValue('#654321');
+});
+
+test('关闭或重开自定义配色后，ANSI 输入、色块和预览都不显示失败草稿', async ({ page }) => {
+  const { red, error } = await failFirstTerminalColorSave(page);
+  const toggle = page.getByLabel('启用自定义配色');
+  for (const enabled of [false, true]) {
+    await toggle.setChecked(enabled);
+    await expect(error).toHaveCount(0);
+    await expect(red).toBeEnabled({ enabled });
+    await expect(red).toHaveValue('#f87171');
+    await expect(page.getByLabel('终端文字 红 选择器')).toHaveValue('#f87171');
+    await expect(page.locator('.theme-preview-swatches span').nth(1)).toHaveCSS(
+      'background-color',
+      'rgb(248, 113, 113)',
+    );
+  }
+});

@@ -14,6 +14,7 @@ import type {
   McpSettings,
   SharedMcpSession,
   ShortcutPreset,
+  TerminalAppearance,
 } from '../../shared/contracts.js';
 import type { DesktopApi } from '../../preload/preload-api.js';
 import './settings-workspace.css';
@@ -72,6 +73,7 @@ export function SettingsWorkspace({
   onGeneralSettingsChanged,
   onSelectCategory,
   onSharedChanged,
+  terminalAppearance,
   themeScheme,
 }: {
   api?: DesktopApi | undefined;
@@ -81,10 +83,16 @@ export function SettingsWorkspace({
   onGeneralSettingsChanged?: (settings: GeneralSettings, appearanceChanged: boolean) => void;
   onSelectCategory: (category: SettingsCategoryId) => void;
   onSharedChanged?: (shared: SharedMcpSession[]) => void;
+  terminalAppearance?: TerminalAppearance;
   themeScheme?: 'light' | 'dark' | undefined;
 }): JSX.Element {
   const [settings, setSettings] = useState<McpSettings | undefined>();
-  const [generalSettings, setGeneralSettings] = useState<GeneralSettings | undefined>();
+  const [savedGeneralSettings, setGeneralSettings] = useState<GeneralSettings | undefined>();
+  // 工作区缩放立即生效，持久化可能尚未完成或已经失败。
+  const generalSettings =
+    savedGeneralSettings && terminalAppearance
+      ? { ...savedGeneralSettings, terminalAppearance }
+      : savedGeneralSettings;
   const [status, setStatus] = useState<McpRuntimeStatus>({ running: false });
   const [shared, setShared] = useState<SharedMcpSession[]>([]);
   const [busy, setBusy] = useState(false);
@@ -222,21 +230,21 @@ export function SettingsWorkspace({
             );
           })}
         </nav>
+        {error && (
+          <div className="settings-error" role="alert">
+            <AlertCircle aria-hidden="true" size={16} />
+            <span>{error}</span>
+            <button
+              className="mcp-action-button"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              type="button"
+            >
+              <RotateCw aria-hidden="true" size={14} />
+              重新加载
+            </button>
+          </div>
+        )}
         <div className="settings-panel" data-testid="settings-topic-content" key={activeCategory}>
-          {error && (
-            <div className="settings-error" role="alert">
-              <AlertCircle aria-hidden="true" size={16} />
-              <span>{error}</span>
-              <button
-                className="mcp-action-button"
-                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-                type="button"
-              >
-                <RotateCw aria-hidden="true" size={14} />
-                重新加载
-              </button>
-            </div>
-          )}
           {settings === undefined || generalSettings === undefined ? (
             !error && (
               <div className="settings-loading">

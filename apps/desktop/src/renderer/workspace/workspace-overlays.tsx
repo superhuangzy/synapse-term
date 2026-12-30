@@ -6,6 +6,7 @@ import type {
   GeneralSettings,
   SharedMcpSession,
   SessionSummary,
+  TerminalAppearance,
 } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { ConfirmDialog } from '../feedback/index.js';
@@ -214,6 +215,7 @@ export function WorkspaceOverlays({
   onSharedChanged,
   session,
   settingsCategory,
+  terminalAppearance,
   themeScheme,
   view,
 }: {
@@ -228,6 +230,7 @@ export function WorkspaceOverlays({
   onSharedChanged: (shared: readonly SharedMcpSession[]) => void;
   session: SessionWorkspace;
   settingsCategory: SettingsCategoryId;
+  terminalAppearance: TerminalAppearance;
   themeScheme: 'light' | 'dark' | undefined;
   view: ViewMode;
 }): JSX.Element {
@@ -298,6 +301,7 @@ export function WorkspaceOverlays({
           onGeneralSettingsChanged={onGeneralSettingsChanged}
           onSelectCategory={onSelectCategory}
           onSharedChanged={onSharedChanged}
+          terminalAppearance={terminalAppearance}
           themeScheme={themeScheme}
         />
       )}

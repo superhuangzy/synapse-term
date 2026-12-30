@@ -101,19 +101,23 @@ function ColorRow({
   label,
   slot,
   value,
-  disabled,
+  busy,
+  enabled,
   onChange,
 }: {
   label: string;
   slot?: number;
   value: string;
-  disabled: boolean;
+  busy: boolean;
+  enabled: boolean;
   onChange: (value: string) => void;
 }): JSX.Element {
   const id = useId();
   const name = slot === undefined ? label : `终端文字 ${label}`;
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const disabled = busy || !enabled;
+  // 切换配色来源时丢弃未保存的草稿，保存过程中的临时禁用则保留。
+  useEffect(() => setDraft(value), [value, enabled]);
   const edit = (next: string): void => {
     setDraft(next);
     if (HEX_COLOR_PATTERN.test(next)) onChange(next);
@@ -313,7 +317,7 @@ export function ThemeSettingsView({
           </div>
         </div>
 
-        <div className="theme-color-fields" key={String(settings.customTheme.enabled)}>
+        <div className="theme-color-fields">
           {COLOR_FIELDS.map((field) => {
             const displayedValue = settings.customTheme.enabled
               ? settings.customTheme[field.key]
@@ -323,7 +327,8 @@ export function ThemeSettingsView({
                 key={field.key}
                 label={field.label}
                 value={displayedValue}
-                disabled={!canEdit}
+                busy={busy}
+                enabled={settings.customTheme.enabled}
                 onChange={(value) =>
                   onSetCustomTheme({ ...settings.customTheme, [field.key]: value })
                 }
@@ -375,7 +380,8 @@ export function ThemeSettingsView({
                 label={ANSI_LABELS[key]}
                 slot={ANSI_SLOTS[key]}
                 value={ansi[key]}
-                disabled={!canEdit}
+                busy={busy}
+                enabled={settings.customTheme.enabled}
                 onChange={(value) => updateTerminalColor(key, value)}
               />
             ))}

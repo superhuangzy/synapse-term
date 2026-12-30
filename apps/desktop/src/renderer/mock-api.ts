@@ -54,6 +54,7 @@ export function createMockDesktopApi(): DesktopApi {
     approvalMode: scenarioParams?.get('mcpEnabled') === 'true' ? 'managed' : 'read_only',
     port: 4_739,
   };
+  let failNextPaletteSave = scenarioParams?.get('paletteSave') === 'fail-once';
   let generalSettings: GeneralSettings = {
     hideCompletionProbeEcho: true,
     themeMode: 'system',
@@ -298,6 +299,10 @@ export function createMockDesktopApi(): DesktopApi {
     general: {
       getSettings: async () => structuredClone(generalSettings),
       updateSettings: async (patch) => {
+        if (failNextPaletteSave && patch.customTheme?.terminalText) {
+          failNextPaletteSave = false;
+          throw new Error('模拟终端文字配色保存失败');
+        }
         generalSettings = {
           hideCompletionProbeEcho:
             typeof patch.hideCompletionProbeEcho === 'boolean'

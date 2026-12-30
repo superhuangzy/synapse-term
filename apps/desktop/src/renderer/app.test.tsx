@@ -555,6 +555,34 @@ describe('App 特征基线', () => {
     expect(activeTerminal()?.getAttribute('data-font-size')).toBe('18');
   });
 
+  it('缩放后立即进入设置和保存失败后重进，预览和字号输入均反映实际终端', async () => {
+    await createSession();
+    const api = window.synapseTerm!;
+    const failure = new Error('保存失败');
+    vi.spyOn(api.general, 'updateSettings').mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      await press('=', { ctrlKey: true });
+      const checkAppearance = async (): Promise<void> => {
+        expect(activeTerminal()?.dataset.fontSize).toBe('15');
+        await press(',', { ctrlKey: true });
+        expect(query('figure[aria-label="终端配色预览"] pre')?.style.fontSize).toBe('15px');
+        expect(query<HTMLInputElement>('input[aria-label="终端字号"]')?.value).toBe('15');
+        await press(',', { ctrlKey: true });
+      };
+      await checkAppearance();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(log).toHaveBeenCalledWith('[terminal-appearance] 保存终端字号失败', failure);
+      expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(14);
+      await checkAppearance();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('缩放快捷键去抖后通过 preload API 只保存最终字号', async () => {
     await createSession();
     const api = window.synapseTerm;
