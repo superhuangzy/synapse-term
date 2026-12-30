@@ -147,3 +147,10 @@
 - P3 `6231cea` 通过三项要求九个场景。P4 `78f3d1e`、`fd11271` 交付多选、固定确认与失败恢复。三次确认减为一次，未选的 17 项均保留。
 - P5 `6f2e527` 补正[清单范围](P5-13.md)，真实七 PTY 覆盖新增同名项、左右锚点、取消和全部关闭。P6 `11d422a` 合并为单一提交入口。
 - [变更归档](../../openspec/changes/archive/2026-12-30-close-selected-sessions/tasks.md)后全库严格校验 19/19。单测 867/6、浏览器 108+1 通过、条件跳过 7 项，Linux Electron 专项 2/2。连续空轮 0/2，下一步为设置与标签栏联合验收。
+
+## 第 14 轮 · `feat/iteration-round-14` · `round-14-done` · [过程与指标](ROUNDS/round-14.md)
+
+- P1 `bcc76a5` 对照 Windows Terminal、Warp、VS Code 与[本地走查](RESEARCH/round-14.md)。P2 `082f3f1` 将导航、预览和切回目标归入 REQ-013。
+- P3 `a3b9a5d` 通过[两份增量的设计](../../openspec/changes/archive/2026-12-30-refine-settings-and-session-tabs/design.md)。P4 `04a1ace`、`bee1a7f`、`22deb7d` 交付常驻分类、有效预览、同名后缀和整项滚动，1280px 下完整标签从 3 个增至 5 个。
+- P5 `5a1d04d` 修复[三项 P1](P5-14.md)，覆盖错误栏遮挡、失败草稿及缩放滞后。P6 `22dde91` 统一更新操作判断，更新组件复杂度 56 → 35。2,594 组状态等价，回滚点为 P5。
+- 工作区指南、设置参考与测试矩阵已同步，无新增领域术语或 ADR。[归档](../../openspec/changes/archive/2026-12-30-refine-settings-and-session-tabs/tasks.md)后全库 19/19。单测 880/6、浏览器 126+1 通过、7 项条件跳过，Linux Electron 专项 2/2。连续空轮 0/2，按用户指定范围停止。

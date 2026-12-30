@@ -1,5 +1,12 @@
 # 迭代状态
 
+## 第 14 轮已完成，按用户要求停止
+
+- 2026-12-31（北京时间）完成 REQ-013。P1 `bcc76a5`、P2 `082f3f1`、P3 `a3b9a5d`、P4 `22deb7d`、P5 `5a1d04d`、P6 `22dde91` 均通过。第 13 轮 `cf67e95` 在 `c356896` 合入。设置和标签已联合验收，[四项任务归档](../../openspec/changes/archive/2026-12-30-refine-settings-and-session-tabs/tasks.md)，两份主规格新增四条要求、八个场景，全库 19/19。
+- [第 14 轮记录](ROUNDS/round-14.md)包含前后截图、20 个长名 Session 联动、真实 PTY 和交替首屏样本。[三项 P1](P5-14.md)已修复。单测 880 通过、6 跳过，浏览器 127 通过、7 条件跳过，Linux Electron 另启两项通过。历史两项 P2、POSIX 关闭期限、Windows 宿主及原生平台验证缺口仍见[总报告](REPORT.md)。
+- 交付点为 `round-14-done`，对应 `feat/iteration-round-14`、`auto/round-14`、`auto/iteration` 和本地 `master`。按用户要求本地直接合并，推送范围为 `auto/iteration` 与第 12 至 14 轮标签。独立 Pilot 变更保持原样。连续空轮 0/2。第 14 轮 P4 可核实过程异常至少 8 次，P5 包含辅助脚本修订和路径调整，未取得完整计数，保留原预算 15 与实际记录。
+- 本次范围已完成，未开启第 15 轮。若再次获得续跑授权，先比对轮末标签、分支和[路线图](ROADMAP.md)。
+
 ## 第 13 轮已完成
 
 - 从第 12 轮 `f22cbea` 续跑，基线 `origin/master` 为 `3d7c56c`。P1 `0e5af0f`、P2 `26b1949`、P3 `6231cea`、P4 `fd11271`、P5 `6f2e527`、P6 `11d422a` 全部通过。REQ-012 已交付，三项要求九场景、五项任务[已归档](../../openspec/changes/archive/2026-12-30-close-selected-sessions/tasks.md)。

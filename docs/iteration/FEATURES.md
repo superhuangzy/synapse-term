@@ -1,5 +1,11 @@
 # 已交付能力
 
+## REQ-013 · 调整设置并辨认目标标签
+
+进入「设置 → 外观」核对实际字号、字体、光标和配色。滚动后仍可切换分类或返回工作区。回到原窗格后，用终端类型和 ID 后缀辨认同名标签，箭头按整项滚动。1280×720 默认浏览器完整可见的标签由 3 个增至 5 个。[桌面设置](../evidence/round-14-appearance.png) · [窄窗](../evidence/round-14-appearance-360.png) · [同名标签](../evidence/round-14-tabs-5.png)
+
+设置 `bee1a7f`、标签 `04a1ace`、[失败恢复与缩放预览](P5-14.md) `5a1d04d`、更新操作 `22dde91`。[设置布局](../../apps/desktop/e2e/settings-layout.spec.ts) · [滚动与同名目标](../../apps/desktop/e2e/session-tabs.spec.ts) · [真实 PTY](../../apps/desktop/e2e/electron-session-overview.spec.ts) · [归档](../../openspec/changes/archive/2026-12-30-refine-settings-and-session-tabs/tasks.md) · [第 14 轮](ROUNDS/round-14.md)
+
 ## REQ-012 · 按清单关闭多个 Session
 
 打开会话总览，点「多选」，跨筛选勾选目标。按「关闭已选」后先核对名称、ID、状态和 Sharing，再统一确认。失败时保留未完成项，重新确认后再试。所有批量操作均排除打开确认后新增或重启的 Session。[确认清单](../evidence/round-13-selected.png) · [窄窗键盘滚动](../evidence/round-13-list-360.png)
