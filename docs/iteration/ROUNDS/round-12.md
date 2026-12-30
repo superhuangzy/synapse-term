@@ -50,3 +50,14 @@ P1 结果 DONE。来源、项目证据和未验证范围已区分，Codex 验收
 - 本轮领域对象仍为 Session、隐藏会话和新输出提示。可选总览属于 Renderer 入口，尚无新增 CONTEXT 术语或 ADR 的必要。正式说明清单为终端工作区、测试矩阵及 Renderer 架构职责，P3 再逐项定案。
 
 P2 结果 DONE，Codex 验收通过。下一步为 REQ-011 的 P3 评审与规格，不开始生产代码。
+
+## P3 评审与规格
+
+- P2 为 `0d7dc15`、`round-12-p2`。本轮入选 REQ-011，后续集中管理维持候选。总控在持续迭代授权内自主定案，没有代写人工批准。默认关闭、原导航不变、窄窗改为上方有界区域是对历史宽度取舍的约束。
+- [add-session-overview](../../../openspec/changes/add-session-overview/proposal.md)复用 desktop-terminal，只增加 3 项要求、12 个场景。决策、边界、风险、撤回与文档归属见同目录 design，四个纵向任务采用组件公开属性与用户事件、App 与受限 API 回调、浏览器和适用 Electron 路径。
+- CONTEXT 与 ADR 不变，沿用隐藏会话、新输出、Sharing、窗格绑定和 Renderer 隔离。没有新持久化、依赖、Main、preload 或跨包契约。P4 同步终端工作区、架构职责和测试矩阵。
+- `openspec status` 规划完整 4/4，指定变更严格校验 valid、零问题，`instructions apply` 为 ready、0/4，实际根为当前 repo-local。证据 `.tmp-iteration/r12-p3-{status,validation,apply}.json`。
+- 独立 Codex 复核四类产物与实际 App、选择、菜单、快捷键和 Provider 边界，结论通过，没有阻止开工的遗漏。确认范围覆盖候选消失、IME、长按、模态优先级、实时状态、响应式、空间和终端连续性。
+- P4 由 Codex 实现，组件与装配互斥写入。准备阶段预算已超额，后续不追加辅助返工，按首次实施与已规划 red-green 路径交付，失败部分撤回并记录。
+
+P3 结果 DONE，Codex 与独立审查均通过。规划提交后方可开始 P4。
