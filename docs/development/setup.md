@@ -18,6 +18,16 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
+## 在新机器继续迭代
+
+克隆包含交付提交的分支后，按前置条件准备 Node.js 和 pnpm，安装依赖并运行 `pnpm verify`。运行桌面端的命令见下方「真实桌面端」。
+
+仓库内的 [iteration-orchestrator 技能](../../.agents/skills/iteration-orchestrator/SKILL.md)及其五份引用文件随 Git 保存。使用支持项目技能的 Codex 从仓库根目录打开会话，可通过 `$iteration-orchestrator` 继续工作。先读取[迭代状态](../iteration/STATE.md)与[总报告](../iteration/REPORT.md)，核实最近的 `round-<n>-done` 标签，再从记录的下一轮开始。
+
+自动迭代需要可用的 OpenSpec CLI 与 GitHub CLI `gh`，现有记录使用 OpenSpec 2.4.2。CodeBuddy 可用时按技能分工，不可用时由 Codex 接手。新机器的 GitHub 登录与工具授权在该机器上配置。
+
+迭代的决策、规格、结果和恢复入口保存在仓库台账中。`.tmp-iteration/` 中的本机日志与截图属于临时验证材料，需要复验时根据对应轮次记录重新执行。
+
 ## Renderer 开发
 
 ```bash
