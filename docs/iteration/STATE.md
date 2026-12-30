@@ -1,5 +1,15 @@
 # 迭代状态
 
+## 第 12 轮续跑
+
+- 2026-12-30 收到续跑授权及提高单轮收益、规划 feat / fix 节奏的要求。[滚动路线图](ROADMAP.md)已建立，第 12 轮为会话总览候选，第 13 轮为集中管理候选，第 14 轮预留稳定性复核。候选需经当轮 P3 才能实施。
+- 当前分支 `feat/iteration-round-12`，起始 `720b2c4`。从最新 `origin/master` 建立后快进包含前 11 轮的历史，保留 `auto/round-12` 与 `auto/iteration` 作为轮末验收标记。`master` 未改动，AUTO_MERGE=false。
+- P1 调研与恢复核实已通过，接下来 P2 收集和 P3 规格。独立研究已完成，总控核对本地浏览器证据和导航原决议。生产代码尚未修改。[本轮记录](ROUNDS/round-12.md)
+- 独立只读核验确认前 11 轮 done 标签、66 个阶段标签及 9 个归档完整，继续编号 12。历史测试尚未在当前 Linux 环境复跑。
+- Node 24.24.0、pnpm 10.28.1、OpenSpec 2.4.2 已安装在仓库外，构建依赖已补齐。`pnpm verify` 837/6、构建和覆盖率通过。浏览器完整集合中一项受 Linux PRIMARY 跨用例影响，独立进程完整复跑通过；真实 Electron 的平台与容器限制见轮次记录。自愈已确认 8 次，研究改道和 sandbox 分项核对中，未超过 15 次预算。连续空轮 0/2。
+
+## 前 11 轮交付记录
+
 - 项目为 superhuangzy/synapse-term。起点 `origin/master` = `3d7c56cb65d904fb854b2d7ece179049c3c2a611`，集成分支 `auto/iteration`，换机交付分支 `feat/add-iteration-orchestrator-skill`。
 - 方向为核心流程提效 / 用户体验提升，优先多 Session 导航、Sharing 及目标辨认。每 3 轮评估重构，连续 2 个完整空轮收敛，单项最多修复 3 次，每轮自愈预算 15，AUTO_MERGE=false。
 - [第 10 轮](ROUNDS/round-10.md) · `round-10-done` 与 `auto/round-10` 为 `4a39b55`。REQ-009 [已归档](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/tasks.md)，自愈 15/15。
