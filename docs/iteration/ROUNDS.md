@@ -116,3 +116,15 @@
 - [快捷键](../reference/shortcuts.md)与[测试矩阵](../development/testing.md)同步。[变更](../../openspec/changes/archive/2026-12-29-restore-focus-after-palette-cancel/tasks.md)归档后全库严格校验 19/19。
 - Vitest 829 → 830，浏览器 86 → 90，真实 Electron 3 → 4 项通过。Windows 宿主残留见 [TD-005](TECH_DEBT.md)。
 - 连续空轮 0/2。下轮核对非零退出后的状态提示、同名 Session 检索与重新启动。
+
+## 第 11 轮 · `auto/round-11` · `round-11-done` · [过程与指标](ROUNDS/round-11.md)
+
+- P1 [Windows Terminal、VS Code 与 WezTerm](RESEARCH/round-11.md)对照，真实同名 PowerShell 的 7/23 退出复现启动失败误报。
+- P2 合并 [REQ-010](BACKLOG.md)，覆盖当前窗口、重开窗口与按码选回目标，新增编号 0。
+- P3 [设计](../../openspec/changes/archive/2026-12-30-show-session-exit-code/design.md)仅提供可靠的本地非零退出码，八场景、三任务开工检查通过。
+- P4 `3b3b6f5` 交付退出说明和检索，保留旧查询、首次退出事实与重启对象。窄窗、浅深色及真实 Windows 通过。
+- P5 `ad18a01` 修复 [FIX-020](P5-11.md)，重命名失败后消错可继续编辑。记录两项 P2，排除一项异常事件注入误报。
+- P6 `c4f1898` 复核同源焦点问题，NO-CHANGE，最高复杂度 55，重复率 3.46% → 3.45%。
+- 文档对齐架构、工作区、故障排查和测试矩阵。[变更](../../openspec/changes/archive/2026-12-30-show-session-exit-code/tasks.md)归档后全库严格校验 19/19。
+- 指标为 Vitest 830 → 838、浏览器 90 → 90、真实 Electron 4 → 5，FCP 中位 68 → 84 ms，归因待核实。自愈累计 20/15。
+- 连续空轮 0/2。按用户要求完成本轮后停止。

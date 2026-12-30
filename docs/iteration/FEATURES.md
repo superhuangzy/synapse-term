@@ -51,3 +51,9 @@
 按 Esc、再次按打开快捷键或点击遮罩，工作区回到活动终端或当前空窗格，设置页回到原控件并保留选区。失效控件回退到当前分类，零会话时可从快速新建继续。[快捷键](../reference/shortcuts.md) · [第 10 轮](ROUNDS/round-10.md)
 
 焦点恢复和审批优先级 `114f96a`，Windows 首段输出前关闭 `1487a22`。[取消、选区与审批](../../apps/desktop/e2e/command-palette.spec.ts) · [真实 PTY 关闭](../../apps/desktop/e2e/electron-split-pane.spec.ts)
+
+## REQ-010 · 按本地退出码辨认已结束的终端
+
+标签、全部会话与终态提示显示本地已确认的非零退出码。输入「退出码 7」可筛选目标，`failed` 与「失败」仍可查询。包含匹配会同时命中 70，选择前可用名称与 ID 后缀核对。重命名、关窗重开保留原项的退出码，重新启动成功后只替换目标，失败保留原项与当前窗口输出。[工作区指南](../guides/terminal-workspace.md) · [第 11 轮](ROUNDS/round-11.md) · [已归档任务](../../openspec/changes/archive/2026-12-30-show-session-exit-code/tasks.md)
+
+实现 `3b3b6f5`，错误提示关闭后的名称框归焦修复 `ad18a01`。Windows 真实 PTY 的 7、23、正常退出与创建失败对照通过。全量 838 通过、5 跳过，浏览器 90 通过、真实 Electron 5 项另验通过。[摘要与首次退出](../../packages/session-runtime/src/session-runtime.test.ts) · [同名检索](../../apps/desktop/src/renderer/sessions/all-sessions-popover.test.tsx) · [失败后继续重命名](../../apps/desktop/e2e/electron-split-pane.spec.ts)
