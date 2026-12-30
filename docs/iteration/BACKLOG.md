@@ -26,7 +26,7 @@
 
 ## REQ-013 · 优化设置与工作区标签栏
 
-**用户体验 · 第 14 轮已归集** · [路线图](ROADMAP.md) · [一手资料与走查](RESEARCH/round-14.md)
+**用户体验 · 第 14 轮入选** · [路线图](ROADMAP.md) · [一手资料与走查](RESEARCH/round-14.md) · [设计](../../openspec/changes/refine-settings-and-session-tabs/design.md)
 
 从工作区进入设置、定位分类和外观选项、调整并核对效果，返回工作区后仍可从密集标签中识别和切换目标。以桌面和窄窗的真实界面走查为起点，分两棵工作树准备，在同一任务下验收设计一致性、可达性与键盘操作。不得改变 Session、Sharing、更新和设置保存语义。
 
