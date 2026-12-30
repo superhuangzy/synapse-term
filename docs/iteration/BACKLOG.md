@@ -14,7 +14,7 @@
 
 ## REQ-012 · 按明确选择集中管理 Session
 
-**工作流 · 第 13 轮入选** · [路线图](ROADMAP.md) · [本轮一手研究](RESEARCH/round-13.md) · [规格与设计](../../openspec/changes/close-selected-sessions/design.md)
+**工作流 · 第 13 轮已验收** · [路线图](ROADMAP.md) · [本轮一手研究](RESEARCH/round-13.md) · [规格与设计](../../openspec/changes/archive/2026-12-30-close-selected-sessions/design.md)
 
 第 13 轮从总览清理明确勾选的项，保留其他运行中及已共享 Session。已有全部及左右关闭的确认时点单独回归，沿用原有范围定义。
 
@@ -23,6 +23,8 @@
 - 最强反对理由为现有逐项及范围路径可用，第三种选择状态增加认知和误关风险。P3 必须将勾选与当前 Session、键盘候选分离，给出全部目标清单，动态移除不替换 ID。若窄窗或隐藏选择无法解释清楚，应暂缓该交互。
 - 归属 `desktop-terminal`，依赖既有 `interaction-feedback`、`terminal-sessions` 与 Sharing 边界。不增加 preload、Main、MCP、Session 生命周期或依赖。受影响正式文档为终端工作区与测试矩阵，架构、CONTEXT 和 ADR 按最终实际变更复查。
 - 历史固定全部/左右目标的差距已在隔离真实 Electron 复现，独立交本轮 P5，以既有确认契约及原采纳记录判断。它不计入新增能力数量，不改变任意选择仍需 P3 的状态。[差距与影响](ROUNDS/round-13.md#历史决议差距)
+
+已交付 `fd11271`，确认范围补正 `6f2e527`，统一提交 `11d422a`。20 项中一次确认清理第 2、5、8 项，七个真实 PTY 按固定 ID 验收。[验收与截图](FEATURES.md#req-012--按清单关闭多个-session)
 
 ## REQ-013 · 优化设置与工作区标签栏
 
