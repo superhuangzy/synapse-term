@@ -13,7 +13,7 @@
 1. 按[Git 与 PR 约定](../development/conventions.md#git-与-pr)在本次变更的短期分支准备发布。
 2. 首个可更新版本发布前，按[应用更新维护](application-updates.md)备份生产 Ed25519 密钥，并配置 `release` 环境的 `SPARKLE_PRIVATE_KEY` Secret 与 `SPARKLE_PUBLIC_KEY` Variable。没有 Apple Developer ID 与公证不影响这组更新密钥的配置。
 3. 在该分支同步根 `package.json` 与 `apps/desktop/package.json` 的版本号，提交独立的版本变更，例如 `chore: 同步 vX.Y.Z 版本号`。
-4. 本地执行 `pnpm verify`，向 `master` 提交 PR。PR 的 CI 通过后合并，确认合并后的 `master` 提交通过 CI，记录该提交的 SHA。
+4. 按上述约定执行 `pnpm verify` 并通过 PR 或 Pilot 本地合并交付。发布前确认目标提交已同步到远端 `master`，且该提交的 CI 通过，记录其 SHA。
 5. 执行 `git fetch origin`，使用 `git log --no-merges <上一tag>..<已验证的SHA>` 收集发布区间，并结合归档 OpenSpec 和 ADR 判断破坏性变化。
 6. 按[发布说明写作](release-notes.md)中的结构起草发布说明，保存到仓库外的本地临时文件，不提交入库。
 

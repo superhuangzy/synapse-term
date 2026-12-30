@@ -18,6 +18,14 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
+## 在新机器继续迭代
+
+在包含 [Pilot 技能](../../.agents/skills/pilot/SKILL.md)的分支安装依赖并运行 `pnpm verify`。用支持项目技能和任务委派的环境打开仓库，输入 `$pilot 继续` 恢复工作，也可用 `$pilot 优先改善多 Session 管理体验` 指定方向。
+
+已有迭代记录时，从 `docs/iteration/STATE.md` 和同目录的 `REPORT.md` 核对分支、轮次标签、在途任务及停止条件。按任务准备 OpenSpec CLI 和 GitHub CLI `gh`，本机授权在新机器配置。需要复验时根据轮次记录重跑，`.tmp-iteration/` 中的本机日志与截图只作临时材料。
+
+按照[协作约定](conventions.md#git-与-pr)集成，按[正式发布流程](../maintainers/releasing.md)发布。周期唤醒由外部调度器触发，未配置时手动续跑。
+
 ## Renderer 开发
 
 ```bash

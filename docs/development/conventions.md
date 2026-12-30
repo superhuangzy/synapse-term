@@ -12,8 +12,10 @@
 每次独立变更都从最新的 `origin/master` 新建短期分支。修复使用 `fix/<主题>`，性能优化使用 `perf/<主题>`，新功能使用 `feat/<主题>`。文档和发布准备随所属变更提交，独立更正流程或文档时使用 `fix/<主题>`。
 
 1. 先运行 `git fetch origin`，再按变更类型建分支，例如 `git switch --no-track -c fix/session-focus origin/master`。
-2. 在新分支上提交并同步受影响的文档，运行 `pnpm verify`。用 `git push -u origin HEAD` 推送当前分支，再用 `gh pr create --base master` 发起 PR。
-3. PR 的 CI 通过后通过 GitHub 合并到 `master`。合并后清理已合并的短期分支，下一次变更重新建分支。禁止直接在 `master` 提交或向其推送代码。
+2. 在短期分支提交并同步受影响的文档，运行 `pnpm verify`。禁止直接在 `master` 提交。合并前刷新远端状态，基线变化后重新集成和验证。
+3. 常规贡献和要求 PR 的任务使用 `git push -u origin HEAD` 推送短期分支，再用 `gh pr create --base master` 发起 PR。CI 通过后通过 GitHub 合并。
+4. Pilot 默认委派本地合并。独立评审和主控验收通过后，确认本地 `master` 干净、无其他工作占用，且待合入提交均在验收范围内，再从该分支用 `git merge --ff-only <已验证的提交>` 快进。连续本地交付时，短期分支需先纳入已验收的本地主线成果。分支保护或用户要求 PR 时走第 3 步。
+5. 仅在获得远程同步授权且远端允许时，可将已验收的本地合并结果普通推送到 `origin/master`。若远端分歧，保留本地成果并重新集成验证，禁止强推。核实交付位置后清理已合并且不再使用的短期分支。
 
 - Commit 使用简洁中文动宾短句，采用 `fix:`、`perf:`、`feat:`、`docs:`、`chore:` 等前缀；每个提交只解决一个问题。
 - PR 说明背景、变更内容、影响/风险和验证方式，并关联 Issue 或 OpenSpec Change。
