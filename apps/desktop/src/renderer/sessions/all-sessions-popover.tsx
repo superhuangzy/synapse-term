@@ -1,6 +1,6 @@
 /** 全部会话弹层（自 app.tsx 拆分）：搜索与切换会话 */
 import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
-import { Search, Share2, SquareX, X } from 'lucide-react';
+import { Search, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
@@ -9,7 +9,7 @@ import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { matchesSessionQuery } from './session-query.js';
-import { UnseenOutputIndicator } from './unseen-output-indicator.js';
+import { SessionListItemContent } from './session-list-item-content.js';
 
 function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
   return sessions.filter((session) => matchesSessionQuery(session, query));
@@ -102,7 +102,7 @@ export function AllSessionsPopover({
           const { name, suffix } = getSessionLabel(session, sessions);
           const interactive = isInteractiveSession(session);
           const shared = isShared?.(session.id) === true;
-          const unseen = unseenSessionIds?.has(session.id);
+          const unseen = unseenSessionIds?.has(session.id) === true;
           return (
             <div className={`session-all-row ${interactive ? '' : 'is-inactive'}`} key={session.id}>
               <button
@@ -117,30 +117,14 @@ export function AllSessionsPopover({
                 role="option"
                 type="button"
               >
-                <span className="session-all-primary">
-                  <span
-                    aria-label={availability.label}
-                    className={`session-status-dot is-${availability.tone}`}
-                    title={availability.label}
-                  />
-                  <span className="session-all-title">{session.title}</span>
-                  <span className="session-all-type">{session.terminalType}</span>
-                  {unseen && <UnseenOutputIndicator />}
-                  {shared && (
-                    <span
-                      aria-label="已共享到 MCP"
-                      className="session-shared-pill"
-                      title="已共享到 MCP"
-                    >
-                      <Share2 aria-hidden="true" size={11} />
-                      已共享
-                    </span>
-                  )}
-                </span>
-                <span className="session-all-status">
-                  {suffix && <span className="session-all-id">…{suffix}</span>}
-                  {availability.label}
-                </span>
+                <SessionListItemContent
+                  availability={availability}
+                  session={session}
+                  shared={shared}
+                  showShareIcon
+                  suffix={suffix}
+                  unseen={unseen}
+                />
               </button>
               <button
                 aria-label={`关闭 ${name}`}

@@ -34,11 +34,13 @@ function render(
   sessions = entries,
   query = '',
   unseenSessionIds = new Set<string>(),
+  sharedSessionIds = new Set<string>(),
 ): HTMLInputElement {
   act(() => {
     root.render(
       <AllSessionsPopover
         activeSessionId="session-1"
+        isShared={(id) => sharedSessionIds.has(id)}
         onClose={vi.fn()}
         onCloseAll={vi.fn()}
         onQueryChange={vi.fn()}
@@ -59,6 +61,29 @@ function press(input: HTMLInputElement, key: string, options: KeyboardEventInit 
     input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
   });
 }
+
+it('共享与新输出、同名后缀和退出码共同保留，装饰图标仍可辨认', () => {
+  const sessions: SessionSummary[] = [
+    { id: 'first-a1234', title: '日志', terminalType: 'Bash', pty: 'running' },
+    { id: 'second-b1234', title: '日志', terminalType: 'Bash', pty: 'failed', exitCode: 23 },
+  ];
+  const search = render(sessions, '', new Set(['second-b1234']), new Set(['second-b1234']));
+  const option = container.querySelectorAll<HTMLElement>('[role="option"]')[1]!;
+  expect(option.getAttribute('aria-label')).toBe('日志（ID 后缀 b1234） Bash');
+  expect(option.querySelector('.session-all-title')?.textContent).toBe('日志');
+  expect(option.querySelector('.session-all-type')?.textContent).toBe('Bash');
+  expect(option.querySelector('.session-all-id')?.textContent).toBe('…b1234');
+  expect(option.querySelector('.session-all-status')?.textContent).toContain('退出码 23');
+  expect(option.querySelector('[aria-label="有新输出"]')).not.toBeNull();
+  expect(option.querySelector('[aria-label="已共享到 MCP"]')?.textContent).toBe('已共享');
+  expect(option.querySelector('[aria-label="已共享到 MCP"] svg')).not.toBeNull();
+  expect(option.querySelector('.session-status-dot')?.getAttribute('aria-label')).toBe(
+    '终端已退出，退出码 23',
+  );
+  press(search, 'ArrowDown');
+  press(search, 'Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith(sessions[1]);
+});
 
 it('同名的 20 个 Session 中用方向键循环到已退出的末项，提交才切换', () => {
   const search = render();

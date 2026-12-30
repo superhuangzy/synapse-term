@@ -123,6 +123,32 @@ it('持续列出二十个同名 Session，明确选择完整 ID 后保留总览'
   expect(close).not.toHaveBeenCalled();
 });
 
+it('总览同名终态项同时显示 Sharing、新输出与退出码，Sharing 保留纯文字', () => {
+  const sessions: SessionSummary[] = [
+    { id: 'first-a1234', title: '日志', terminalType: 'Bash', pty: 'running' },
+    { id: 'second-b1234', title: '日志', terminalType: 'Bash', pty: 'failed', exitCode: 23 },
+  ];
+  renderOverview({
+    sessions,
+    sharedSessionIds: new Set(['second-b1234']),
+    unseenSessionIds: new Set(['second-b1234']),
+  });
+  const option = options()[1]!;
+  expect(option.getAttribute('aria-label')).toBe('日志（ID 后缀 b1234） Bash');
+  expect(option.querySelector('.session-all-title')?.textContent).toBe('日志');
+  expect(option.querySelector('.session-all-type')?.textContent).toBe('Bash');
+  expect(option.querySelector('.session-all-id')?.textContent).toBe('…b1234');
+  expect(option.querySelector('.session-all-status')?.textContent).toContain('退出码 23');
+  expect(option.querySelector('[aria-label="有新输出"]')).not.toBeNull();
+  expect(option.querySelector('[aria-label="已共享到 MCP"]')?.textContent).toBe('已共享');
+  expect(option.querySelector('[aria-label="已共享到 MCP"] svg')).toBeNull();
+  expect(option.getAttribute('aria-description')).toBe(
+    '终端已退出，退出码 23，有新输出，已共享到 MCP',
+  );
+  act(() => option.click());
+  expect(select).toHaveBeenCalledExactlyOnceWith('second-b1234');
+});
+
 it('非活动同名项的菜单只操作对应 ID，关闭总览只回调关闭', () => {
   renderOverview({ unseenSessionIds: new Set(['session-20']) });
   const target = labelledButton('会话操作 构建日志（ID 后缀 n-20）');

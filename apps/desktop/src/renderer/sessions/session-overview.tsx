@@ -6,7 +6,7 @@ import { getSessionLabel } from '../session-alias.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { matchesSessionQuery } from './session-query.js';
-import { UnseenOutputIndicator } from './unseen-output-indicator.js';
+import { SessionListItemContent } from './session-list-item-content.js';
 
 type OverviewFilter = 'all' | 'unseen' | 'shared' | 'running' | 'ended';
 
@@ -199,29 +199,14 @@ export function SessionOverview({
                 role="option"
                 type="button"
               >
-                <span className="session-all-primary">
-                  <span
-                    aria-label={availability.label}
-                    className={'session-status-dot is-' + availability.tone}
-                    title={availability.label}
-                  />
-                  <span className="session-all-title">{session.title}</span>
-                  <span className="session-all-type">{session.terminalType}</span>
-                  {unseen && <UnseenOutputIndicator />}
-                  {shared && (
-                    <span
-                      aria-label="已共享到 MCP"
-                      className="session-shared-pill"
-                      title="已共享到 MCP"
-                    >
-                      已共享
-                    </span>
-                  )}
-                </span>
-                <span className="session-all-status">
-                  {suffix && <span className="session-all-id">…{suffix}</span>}
-                  {availability.label}
-                </span>
+                <SessionListItemContent
+                  availability={availability}
+                  session={session}
+                  shared={shared}
+                  showShareIcon={false}
+                  suffix={suffix}
+                  unseen={unseen}
+                />
               </button>
               <button
                 aria-haspopup="menu"
