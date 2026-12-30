@@ -239,6 +239,36 @@ describe('设置页生效状态', () => {
     expect(container.textContent).not.toContain('iTerm2');
   });
 
+  it('逐字输入配色时仅保存有效值，保存失败时保留草稿并继续预览已保存的颜色', async () => {
+    const api = createMockDesktopApi();
+    await openSettings(api, 'appearance');
+    await act(async () => input('启用自定义配色').click());
+    const save = vi
+      .spyOn(api.general, 'updateSettings')
+      .mockRejectedValueOnce(new Error('保存失败'));
+    const field = input('背景色 输入');
+    const preview = container.querySelector('figure');
+    const typeColor = async (value: string): Promise<void> => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          field,
+          value,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    await typeColor('#12');
+    expect(field.value).toBe('#12');
+    expect(save).not.toHaveBeenCalled();
+    await typeColor('#123456');
+    expect(field.value).toBe('#123456');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('未能保存');
+    expect(preview?.style.background).toBe('rgb(255, 255, 255)');
+    await typeColor('#abcdef');
+    expect(preview?.style.background).toBe('rgb(171, 205, 239)');
+    expect(input('背景色 选择器').value).toBe('#abcdef');
+  });
+
   it('自定义配色关闭时 ANSI 输入、色块和预览都回到内置色，重新开启后恢复原值', async () => {
     const api = createMockDesktopApi();
     await api.general.updateSettings({

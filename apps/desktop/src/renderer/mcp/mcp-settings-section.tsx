@@ -9,6 +9,7 @@ import type {
 } from '../../shared/contracts.js';
 import { PendingButton } from '../feedback/pending-button.js';
 import { getSessionLabel } from '../session-alias.js';
+import './mcp-settings-section.css';
 
 const MODES: Array<{
   label: string;
@@ -63,15 +64,14 @@ export function GeneralSettingsView({
   return (
     <section
       aria-labelledby="general-settings-title"
-      className="mcp-settings-card general-settings-card"
+      className="settings-group general-settings-card"
       data-testid="general-settings-section"
     >
-      <div className="general-settings-copy">
-        <h2 id="general-settings-title">终端显示</h2>
-      </div>
-      <label className="mcp-switch-control general-settings-toggle">
+      <h2 id="general-settings-title">终端显示</h2>
+      <label className="mcp-switch-control">
         <input
           aria-label="隐藏自动 Probe 回显"
+          aria-describedby="probe-echo-description"
           checked={settings.hideCompletionProbeEcho}
           disabled={busy}
           onChange={(event) => onToggleHideProbeEcho(event.target.checked)}
@@ -82,9 +82,9 @@ export function GeneralSettingsView({
         </span>
         <span className="mcp-switch-label">隐藏自动 Probe 回显</span>
       </label>
-      <p className="general-settings-safety-note">
-        仅控制本地终端 UI 是否显示 Synapse Term 自动 Probe 的回显。Probe 仍会写入当前
-        PTY；关闭隐藏不会阻止目标 Shell、SSH 或远程服务器记录 Probe。
+      <p className="general-settings-safety-note" id="probe-echo-description">
+        仅控制本地终端 UI 是否显示 Synapse Term 自动 Probe 的回显。Probe 仍会写入当前 PTY，
+        关闭隐藏不会阻止目标 Shell、SSH 或远程服务器记录 Probe。
       </p>
     </section>
   );
@@ -153,20 +153,20 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
     <div className="mcp-settings-page" data-testid="mcp-service-section">
       <section className="settings-page-heading" aria-labelledby="mcp-settings-title">
         <h2 id="mcp-settings-title">MCP 服务</h2>
-        <div className={`mcp-runtime-pill ${props.status.running ? 'is-running' : 'is-stopped'}`}>
-          <span aria-hidden="true" className="mcp-runtime-dot" />
-          <span>运行状态：{statusLabel(props.settings, props.status)}</span>
-        </div>
       </section>
 
       <div className="mcp-settings-grid">
-        <section
-          className="mcp-settings-card mcp-settings-card-wide"
-          aria-labelledby="mcp-connection-title"
-        >
-          <div className="mcp-card-heading mcp-card-heading-split">
+        <section className="settings-group" aria-labelledby="mcp-connection-title">
+          <div className="mcp-card-heading settings-group-heading">
             <div>
               <h3 id="mcp-connection-title">内嵌 MCP Server</h3>
+              <div
+                role="status"
+                className={`mcp-runtime-pill ${props.status.running ? 'is-running' : ''}`}
+              >
+                <span aria-hidden="true" className="mcp-runtime-dot" />
+                <span>运行状态：{statusLabel(props.settings, props.status)}</span>
+              </div>
             </div>
             <label className="mcp-switch-control">
               <input
@@ -212,6 +212,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
               <div className="mcp-port-input-wrap">
                 <input
                   aria-label="MCP 服务端口"
+                  aria-describedby="mcp-port-help"
                   className="mcp-number-input"
                   disabled={props.busy}
                   id="mcp-port"
@@ -233,11 +234,13 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                   TCP
                 </span>
               </div>
-              <p className="mcp-field-help">修改后重启服务</p>
+              <p className="mcp-field-help" id="mcp-port-help">
+                修改后重启服务
+              </p>
             </div>
 
             <div className="mcp-field mcp-field-wide">
-              <label>Authorization 请求头</label>
+              <span>Authorization 请求头</span>
               <div className="mcp-secret-row">
                 <code aria-label="Authorization 请求头" className="mcp-secret-value">
                   {displayedAuthorization}
@@ -257,9 +260,10 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
           </div>
         </section>
 
-        <section className="mcp-settings-card" aria-labelledby="mcp-token-title">
+        <section className="settings-group" aria-labelledby="mcp-token-title">
           <div className="mcp-card-heading">
             <h3 id="mcp-token-title">访问 Token</h3>
+            <p>仅向可信的本机外部客户端提供 Token。</p>
           </div>
           <div className="mcp-token-display">
             <code className={token === undefined ? 'is-empty' : ''}>
@@ -268,14 +272,13 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
             <button
               aria-label={props.showToken ? '隐藏 Token' : '显示 Token'}
               className="mcp-icon-button"
+              disabled={token === undefined}
               onClick={props.onToggleShowToken}
               title={props.showToken ? '隐藏 Token' : '显示 Token'}
               type="button"
             >
               {props.showToken ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
-          </div>
-          <div className="mcp-token-actions">
             <button
               aria-label="复制 Token"
               className="mcp-icon-button"
@@ -286,6 +289,8 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
             >
               {copied === 'token' ? <Check size={15} /> : <Copy size={15} />}
             </button>
+          </div>
+          <div className="mcp-token-actions">
             <button
               className="mcp-action-button"
               disabled={props.busy}
@@ -305,7 +310,10 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
           </div>
         </section>
 
-        <section className="mcp-settings-card" aria-labelledby="mcp-approval-title">
+        <section
+          className="settings-group mcp-settings-card-wide"
+          aria-labelledby="mcp-approval-title"
+        >
           <div className="mcp-card-heading">
             <h3 id="mcp-approval-title">审批模式</h3>
           </div>
@@ -324,7 +332,6 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                   type="radio"
                   value={mode.value}
                 />
-                <span className="mcp-mode-radio" aria-hidden="true" />
                 <span className="mcp-mode-copy">
                   <span className="mcp-mode-title">{mode.label}</span>
                   <span className="mcp-mode-description">{mode.description}</span>
@@ -343,7 +350,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
         </section>
 
         <section
-          className="mcp-settings-card mcp-settings-card-wide"
+          className="settings-group mcp-settings-card-wide"
           aria-labelledby="mcp-shared-title"
         >
           <div className="mcp-card-heading mcp-shared-heading">

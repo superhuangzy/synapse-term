@@ -91,12 +91,9 @@ export function UpdateSettings({
       (state.phase === 'error' &&
         ['download', 'verify', 'prepare'].includes(state.error?.stage ?? '')));
   return (
-    <section aria-labelledby="application-update-title" className="update-settings">
-      <div className="update-heading">
-        <div>
-          <h2 id="application-update-title">软件更新</h2>
-          <p>Synapse Term{state ? ` ${state.currentVersion}` : ''}</p>
-        </div>
+    <section aria-labelledby="application-update-title" className="settings-group update-settings">
+      <div className="settings-group-heading">
+        <h2 id="application-update-title">软件更新</h2>
         {state && (
           <label className="mcp-switch-control">
             <input
@@ -113,9 +110,12 @@ export function UpdateSettings({
           </label>
         )}
       </div>
-      <p role="status" aria-live="polite" className="update-status">
-        {state ? statusText(state) : (error ?? '正在读取更新状态')}
-      </p>
+      <div className="update-version">
+        <span>Synapse Term{state ? ` ${state.currentVersion}` : ''}</span>
+        <p role="status" aria-live="polite" className="update-status" data-phase={state?.phase}>
+          {state ? statusText(state) : (error ?? '正在读取更新状态')}
+        </p>
+      </div>
       {error && state && (
         <p role="alert" className="update-error">
           {error}
