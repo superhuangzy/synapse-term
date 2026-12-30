@@ -149,6 +149,52 @@ it('重命名时输入法确认与取消不提交或退出，合成后提交只�
   expect(rename).toHaveBeenCalledExactlyOnceWith('session-1', 'session 1');
 });
 
+it.each(['escape', 'confirm', 'close'] as const)(
+  '重命名失败后以 %s 关闭错误提示，回到名称输入框',
+  async (dismiss) => {
+    vi.spyOn(api.sessions, 'rename').mockRejectedValueOnce(new Error('无法保存名称'));
+    const write = vi.spyOn(api.terminal, 'write');
+    await press(element('[role="tab"]'), 'F2');
+    const input = element('#session-rename-input');
+    await act(async () => input.closest('form')?.requestSubmit());
+    const error = element('[aria-label="运行错误"]');
+    expect(error.contains(document.activeElement)).toBe(true);
+    if (dismiss === 'escape') {
+      await press(document.activeElement!, 'Escape');
+    } else {
+      const button =
+        dismiss === 'close'
+          ? element('[aria-label="关闭错误提示"]')
+          : buttonWithText('[aria-label="运行错误"] button', '知道了');
+      await act(async () => button.click());
+    }
+    expect(error.isConnected).toBe(false);
+    expect(document.activeElement).toBe(input);
+    await press(document.activeElement!, 'x', { keyCode: 88 });
+    expect(write).not.toHaveBeenCalled();
+    await press(document.activeElement!, 'Escape');
+    expect(input.isConnected).toBe(false);
+    expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+  },
+);
+
+it('重命名失败后先处理待决审批，审批超时后回到名称输入框', async () => {
+  vi.spyOn(api.sessions, 'rename').mockRejectedValueOnce(new Error('无法保存名称'));
+  const write = vi.spyOn(api.terminal, 'write');
+  await press(element('[role="tab"]'), 'F2');
+  const input = element('#session-rename-input');
+  await act(async () => input.closest('form')?.requestSubmit());
+  const error = element('[aria-label="运行错误"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+  await act(async () => window.__synapseMockMcpTimeout?.());
+  expect(document.activeElement).toBe(input);
+  await press(document.activeElement!, 'x', { keyCode: 88 });
+  expect(write).not.toHaveBeenCalled();
+});
+
 it('新建会话在输入法选词期间不创建或关闭，选词后才接受正常提交', async () => {
   const create = vi.spyOn(api.sessions, 'create');
   await press(window, 't', { ctrlKey: true });

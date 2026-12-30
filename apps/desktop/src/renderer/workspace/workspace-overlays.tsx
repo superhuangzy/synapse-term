@@ -225,6 +225,7 @@ export function WorkspaceOverlays({
   view: ViewMode;
 }): JSX.Element {
   const composingRename = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const readApprovalMode = useCallback(
     async () => (await api.mcp.getSettings()).approvalMode,
     [api],
@@ -232,7 +233,7 @@ export function WorkspaceOverlays({
   const {
     approvalRequest,
     decideApproval,
-    dismissError,
+    dismissError: clearError,
     runtimeError,
     shareDialog,
     unshareSessionById,
@@ -258,6 +259,10 @@ export function WorkspaceOverlays({
     submitRename,
     updateRenameValue,
   } = session;
+  const dismissError = (): void => {
+    renameInputRef.current?.focus();
+    clearError();
+  };
 
   // 顶层关闭确认先结算，再处理运行错误、待决审批和共享信息窗口。
   const confirmingClose =
@@ -349,6 +354,7 @@ export function WorkspaceOverlays({
               <input
                 autoFocus
                 id="session-rename-input"
+                ref={renameInputRef}
                 onChange={(event) => updateRenameValue(event.target.value)}
                 onCompositionStart={() => {
                   composingRename.current = true;

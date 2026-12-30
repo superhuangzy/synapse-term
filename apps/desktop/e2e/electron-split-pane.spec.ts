@@ -132,3 +132,44 @@ test('真实 Electron：在首段输出到达前关闭新建的 Session', async 
   );
   expect(result).toEqual({ closed: true, remaining: [] });
 });
+
+test('真实 Electron：重命名失败后继续编辑名称', async () => {
+  await electronApp?.close();
+  await launch();
+  await page.getByRole('button', { name: '快速新建终端会话' }).click();
+  await page
+    .getByRole('dialog', { name: '新建终端会话' })
+    .getByRole('button', { name: '创建会话', exact: true })
+    .click();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  const tab = page.getByRole('tab');
+  const dialog = page.getByRole('dialog', { name: '重命名会话' });
+  const input = dialog.getByLabel('名称');
+  const error = page.getByRole('alertdialog', { name: '运行错误' });
+  const longName = '名'.repeat(129);
+  for (const dismiss of ['Escape', '知道了', '关闭错误提示']) {
+    await tab.press('F2');
+    await input.fill(longName);
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(error).toBeVisible();
+    if (dismiss === 'Escape') {
+      await page.keyboard.press('Escape');
+    } else {
+      await error.getByRole('button', { name: dismiss, exact: true }).click();
+    }
+    await expect(error).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await page.keyboard.type('focus_check');
+    await expect(input).toHaveValue(longName + 'focus_check');
+    await expect(page.locator('.xterm-rows:visible')).not.toContainText('focus_check');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.xterm-helper-textarea:visible')).toBeFocused();
+  }
+  await tab.press('F2');
+  await input.fill('更正后的名称');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tab).toContainText('更正后的名称');
+  await expect(page.locator('.xterm-helper-textarea:visible')).toBeFocused();
+});
