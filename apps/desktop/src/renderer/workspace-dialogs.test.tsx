@@ -675,6 +675,25 @@ async function chooseFromMenu(index: number, action: string): Promise<void> {
   await act(async () => buttonWithText('[role="menuitem"]', action).click());
 }
 
+it('同名标签及关闭按钮显示对应 ID 后缀，关闭第二项后第一项恢复原名', async () => {
+  await act(async () => {
+    await api.sessions.rename('session-2', 'session 1');
+  });
+  const tabs = document.querySelectorAll('[role="tab"]');
+  expect(tabs[0]?.getAttribute('aria-label')).toBe('session 1（ID 后缀 on-1） Git Bash');
+  expect(tabs[1]?.getAttribute('aria-label')).toBe('session 1（ID 后缀 on-2） Git Bash');
+  expect(tabs[0]?.textContent).toContain('…on-1');
+  expect(tabs[1]?.textContent).toContain('…on-2');
+  await act(async () => element('[aria-label="关闭 session 1（ID 后缀 on-2）"]').click());
+  expect(element('[role="alertdialog"]').textContent).toContain('第 2 个标签');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect((await api.sessions.list()).map((session) => session.id)).toEqual([
+    'session-1',
+    'session-3',
+  ]);
+  expect(element('[role="tab"]').getAttribute('aria-label')).toBe('session 1 Git Bash');
+});
+
 async function createSameNameSession(): Promise<void> {
   await act(async () => {
     await api.sessions.create({

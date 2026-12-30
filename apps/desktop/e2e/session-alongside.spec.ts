@@ -15,7 +15,8 @@ test('满额同名会话从右键菜单并排后，终端焦点与原有 Session
   const dialog = page.getByRole('dialog', { name: '重命名会话' });
   await dialog.getByLabel('名称').fill('session 1');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'session 1 Git Bash', exact: true })).toHaveCount(2);
+  await expect(tabs.first()).toHaveAccessibleName('session 1（ID 后缀 on-1） Git Bash');
+  await expect(tabs.last()).toHaveAccessibleName('session 1（ID 后缀 n-20） Git Bash');
 
   await tabs.last().click({ button: 'right' });
   await menu.getByRole('menuitem', { name: '向右并排显示' }).click();

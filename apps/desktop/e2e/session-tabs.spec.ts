@@ -234,10 +234,246 @@ test('uses default aliases and supports duplicate renames', async ({ page }) => 
   await expect(renameDialog).toBeVisible();
   await renameDialog.getByLabel('名称').fill('session 1');
   await renameDialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(
-    page.getByRole('tab', { name: 'session 1 Git Bash', exact: true }).last(),
-  ).toBeVisible();
+  const original = page.getByRole('tab', {
+    name: 'session 1（ID 后缀 on-1） Git Bash',
+    exact: true,
+  });
+  const renamed = page.getByRole('tab', { name: 'session 1（ID 后缀 on-3） Zsh', exact: true });
+  await expect(original.getByText('…on-1')).toBeVisible();
+  await expect(renamed.getByText('…on-3')).toBeVisible();
+  await expect(page.getByRole('button', { name: '关闭 session 1（ID 后缀 on-3）' })).toBeVisible();
 });
+
+test('窄窗单项分层显示长名称和终端类型，关闭与键盘焦点可见', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto('/?sessions=1');
+  const tab = page.getByRole('tab');
+  await tab.dblclick();
+  const rename = page.getByRole('dialog', { name: '重命名会话' });
+  const title = '客户端日志排查与打包联调 · release';
+  await rename.getByLabel('名称').fill(title);
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(tab).toHaveAccessibleName(`${title} Git Bash`);
+  await expect(tab).toHaveAttribute('title', `${title} · Git Bash · 终端运行中`);
+  const type = tab.getByText('Git Bash', { exact: true });
+  await expect(type).toBeInViewport({ ratio: 1 });
+  const nameBox = await tab.getByText(title, { exact: true }).boundingBox();
+  const typeBox = await type.boundingBox();
+  expect(typeBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
+  expect(await type.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: /滚动会话标签/ })).toHaveCount(0);
+  await tab.press('Home');
+  await expect(tab).toBeFocused();
+  const close = page.getByRole('button', { name: `关闭 ${title}`, exact: true });
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(close).toHaveCSS('opacity', '1');
+});
+
+test('窄窗同名标签同时保留终端类型、新输出、共享和外部执行提示', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto('/?sessions=5');
+  const first = page.getByRole('tab').first();
+  await first.press('F2');
+  const rename = page.getByRole('dialog', { name: '重命名会话' });
+  await rename.getByLabel('名称').fill('session 2');
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await first.press('Shift+F10');
+  await page.getByRole('menuitem', { name: '共享到 MCP', exact: true }).click();
+  await page.getByRole('dialog', { name: '共享终端会话' }).getByLabel('关闭共享').click();
+  await first.press('ArrowRight');
+  await page.evaluate(() => {
+    window.__synapseMockTerminalOutput?.('session-1', '后台输出');
+    window.__synapseMockMcpApproval?.('build');
+  });
+  await page
+    .getByRole('dialog', { name: 'MCP 审批' })
+    .getByRole('button', { name: '允许一次' })
+    .click();
+  await page.getByRole('button', { name: '向左滚动会话标签' }).click();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(first).toHaveAccessibleDescription('终端运行中，有新输出，已共享到 MCP，外部执行中');
+  for (const label of ['终端运行中', '有新输出', '已共享到 MCP', '外部执行中']) {
+    await expect(first.getByLabel(label, { exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  for (const text of ['Git Bash', '…on-1']) {
+    const part = first.getByText(text, { exact: true });
+    await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await part.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  await expect(page.getByRole('tab', { selected: true })).toHaveAccessibleName(
+    'session 2（ID 后缀 on-2） Git Bash',
+  );
+  await first.click();
+  await expect(first).toHaveAccessibleDescription('终端运行中，已共享到 MCP，外部执行中');
+  await page.evaluate(() => window.__synapseMockMcpFinish?.());
+  await expect(first).toHaveAccessibleDescription('终端运行中，已共享到 MCP');
+});
+
+async function visibleTabs(list: Locator) {
+  return list.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const visible: number[] = [];
+    const partial: number[] = [];
+    element.querySelectorAll('[role="tab"]').forEach((tab, index) => {
+      const { left, right } = tab.getBoundingClientRect();
+      if (right <= bounds.left || left >= bounds.right) return;
+      if (left < bounds.left - 1 || right > bounds.right + 1) partial.push(index + 1);
+      else visible.push(index + 1);
+    });
+    return { visible, partial };
+  });
+}
+
+test('五项从窄窗和大窗调整至同一桌面宽度，均能完整显示且无需箭头', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto('/?sessions=5');
+  const list = page.getByRole('tablist');
+  const arrows = page.getByRole('button', { name: /滚动会话标签/ });
+  await expect(arrows).toHaveCount(2);
+  for (const width of [1500, 1700, 1500, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(arrows).toHaveCount(0);
+    await expect.poll(() => visibleTabs(list)).toEqual({ visible: [1, 2, 3, 4, 5], partial: [] });
+    await expect(page.getByRole('button', { name: '关闭 session 5' })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('浅深与低对比度自定义配色下，活动、悬停和键盘聚焦各自可辨', async ({ page }) => {
+  await page.goto('/?sessions=5');
+  const tabs = page.getByRole('tab');
+  for (const mode of ['dark', 'light', 'custom'] as const) {
+    if (mode === 'custom') {
+      await page.getByRole('button', { name: '设置', exact: true }).click();
+      await page.getByLabel('启用自定义配色').check();
+      for (const label of ['前景色', '强调色', '背景色']) {
+        await page.getByLabel(`${label} 输入`).fill('#777777');
+      }
+      await page.getByRole('button', { name: '返回工作区' }).click();
+    } else {
+      await setThemeMode(page, mode);
+    }
+    await tabs.first().press('ArrowRight');
+    await tabs.nth(2).hover();
+    const [active, hovered] = await tabs.evaluateAll((nodes) =>
+      nodes.slice(1, 3).map((tab) => {
+        const style = getComputedStyle(tab);
+        return {
+          color: getComputedStyle(tab.parentElement!).backgroundColor,
+          title: getComputedStyle(tab.querySelector('.session-tab-title')!).color,
+          type: getComputedStyle(tab.querySelector('.session-tab-type')!).color,
+          focus: style.outlineColor,
+          outline: style.outlineStyle,
+        };
+      }),
+    );
+    if (!active || !hovered) throw new Error('缺少选中或悬停标签');
+    expect(active.color).not.toBe(hovered.color);
+    expect(active.outline).not.toBe('none');
+    expect(hovered.outline).toBe('none');
+    const background = parseCssColor(active.color);
+    expect(contrastRatio(parseCssColor(active.focus), background)).toBeGreaterThanOrEqual(3);
+    for (const item of [active, hovered]) {
+      const surface = parseCssColor(item.color);
+      expect(surface.a).toBe(1);
+      for (const text of [item.title, item.type]) {
+        expect(contrastRatio(parseCssColor(text), surface), mode).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test('手动横滚后键盘仍显露完整目标，换行键只发给当前终端', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?sessions=20');
+  const list = page.getByRole('tablist');
+  const tabs = list.getByRole('tab');
+  await expect(tabs.first()).toBeInViewport({ ratio: 1 });
+  const writes = await page.evaluateHandle(() => {
+    const received: { id: string; data: string }[] = [];
+    window.__synapseMockTerminalWrite = (id, data) => received.push({ id, data });
+    return received;
+  });
+  await tabs.first().focus();
+  await list.hover();
+  await page.mouse.wheel(530, 0);
+  await expect(tabs.first()).not.toBeInViewport();
+  await page.keyboard.press('Home');
+  await expect(tabs.first()).toBeInViewport({ ratio: 1 });
+  await expect(tabs.first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tabs.last()).toBeFocused();
+  await expect(tabs.last()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: '向右滚动会话标签' })).toBeDisabled();
+  await page.setViewportSize({ width: 360, height: 600 });
+  await expect(page.getByRole('button', { name: '关闭 session 20' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.first()).toBeFocused();
+  await expect(page.getByRole('button', { name: '向左滚动会话标签' })).toBeDisabled();
+  await page.keyboard.press('End');
+  await expect(tabs.last()).toBeFocused();
+  await expect(page.getByRole('button', { name: '关闭 session 20' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-session-id="session-20"] .xterm-helper-textarea')).toBeFocused();
+  expect(await writes.jsonValue()).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => writes.jsonValue()).toEqual([{ id: 'session-20', data: '\r' }]);
+});
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 720 },
+  { width: 420, height: 640 },
+  { width: 360, height: 600 },
+]) {
+  test(`${viewport.width}px 逐页浏览二十项，保留当前 Session、新输出和固定工具`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize(viewport);
+    await page.goto('/?sessions=20');
+    const list = page.getByRole('tablist');
+    const left = page.getByRole('button', { name: '向左滚动会话标签' });
+    const right = page.getByRole('button', { name: '向右滚动会话标签' });
+    const all = page.getByRole('button', { name: '全部会话', exact: true });
+    await expect(left).toBeDisabled();
+    await expect(right).toBeEnabled();
+    const tools = await all.boundingBox();
+    const writes = await page.evaluateHandle(() => {
+      const received: string[] = [];
+      window.__synapseMockTerminalWrite = (id, data) => received.push(`${id} ${data}`);
+      window.__synapseMockTerminalOutput?.('session-20', '后台输出');
+      return received;
+    });
+    const first = await visibleTabs(list);
+    const size = first.visible.length;
+    expect(size).toBeGreaterThanOrEqual(viewport.width >= 1280 ? 5 : 1);
+    expect(first.partial).toEqual([]);
+    for (let start = size; start < 20; start += size) {
+      await right.click();
+      const visible = Array.from(
+        { length: size },
+        (_, offset) => Math.min(start, 20 - size) + offset + 1,
+      );
+      await expect.poll(() => visibleTabs(list)).toEqual({ visible, partial: [] });
+    }
+    await expect(right).toBeDisabled();
+    await expect(list.getByRole('tab').last().getByLabel('有新输出')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: '关闭 session 20' })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(await all.boundingBox()).toEqual(tools);
+    await left.click();
+    await expect(right).toBeEnabled();
+    expect((await visibleTabs(list)).partial).toEqual([]);
+    await expect(page.getByRole('tab', { selected: true })).toHaveAccessibleName(
+      'session 1 Git Bash',
+    );
+    await expect(all).toHaveAccessibleDescription(/1 个会话有新输出/);
+    expect(await writes.jsonValue()).toEqual([]);
+  });
+}
 
 test('closes the all-sessions popover when clicking outside', async ({ page }) => {
   await page.goto('/?sessions=2');
