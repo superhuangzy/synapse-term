@@ -9,7 +9,7 @@ const appRoot = fileURLToPath(new URL('../', import.meta.url));
 
 test.skip(!process.env.SYNAPSE_TERM_ELECTRON_E2E, 'real Electron verification is opt-in');
 
-test('真实 Electron 总览按 ID 选择同名 Session，保留输出且首键只送入目标', async () => {
+test('真实 Electron 在总览和设置返回后按 ID 选择同名 Session，首行只送入目标', async () => {
   const userDataDirectory = await mkdtemp(join(tmpdir(), 'synapse-electron-overview-'));
   let desktop: ElectronApplication | undefined;
   try {
@@ -151,6 +151,41 @@ test('真实 Electron 总览按 ID 选择同名 Session，保留输出且首键�
     await expect(focusedPane).toHaveAttribute('data-session-id', first!.id);
     await expect(terminal).toContainText('OVERVIEW_READY_A');
     await expect(terminal).not.toContainText('OVERVIEW_INPUT_B:first-key');
+    await test.step('预览有效字号并返回原窗格，再按标签后缀选择另一个 PTY', async () => {
+      const paneId = await focusedPane.getAttribute('data-pane-id');
+      expect(paneId).toBeTruthy();
+      await page.getByRole('button', { name: '设置', exact: true }).click();
+      await page.getByLabel('终端字号').fill('18');
+      const preview = page.getByRole('figure', { name: '终端配色预览' });
+      await expect(preview.locator('pre')).toHaveCSS('font-size', '18px');
+      await page.getByRole('button', { name: '返回工作区' }).click();
+      await expect(focusedPane).toHaveAttribute('data-pane-id', paneId!);
+      await expect(focusedPane).toHaveAttribute('data-session-id', first!.id);
+      await expect(terminal).toContainText('OVERVIEW_READY_A');
+      await expect(focusedPane.locator('.xterm-helper-textarea')).toBeFocused();
+      const target = page.getByRole('tab').last();
+      const suffix = await target.locator('.session-tab-id').innerText();
+      expect(suffix).toMatch(/^….{4,}$/u);
+      expect(second!.id.endsWith(suffix.slice(1))).toBe(true);
+      expect(first!.id.endsWith(suffix.slice(1))).toBe(false);
+      await expect(target).toHaveAccessibleName(`同名总览终端（ID 后缀 ${suffix.slice(1)}） Node`);
+      await target.click();
+      await expect(focusedPane).toHaveAttribute('data-session-id', second!.id);
+      await expect(terminal).toContainText('OVERVIEW_INPUT_B:first-key');
+      await expect(focusedPane.locator('.xterm-helper-textarea')).toBeFocused();
+      await page.keyboard.type('after-settings');
+      await page.keyboard.press('Enter');
+      const line = 'OVERVIEW_INPUT_B:after-settings';
+      await expect.poll(() => readOutput(second!.id)).toContain(line);
+      await expect(terminal).toContainText(line);
+      expect((await readOutput(second!.id)).split(line)).toHaveLength(2);
+      expect(await readOutput(first!.id)).not.toContain('after-settings');
+      expect(
+        await page.evaluate(async () =>
+          (await window.synapseTerm!.sessions.list()).map(({ id }) => id),
+        ),
+      ).toEqual([first!.id, second!.id]);
+    });
     expect(rendererErrors).toEqual([]);
     await output.evaluate((state) => state.unsubscribe());
   } finally {
