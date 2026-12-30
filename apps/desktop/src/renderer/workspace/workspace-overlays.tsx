@@ -14,6 +14,7 @@ import { ShareDialog } from '../mcp/share-dialog.js';
 import { AllSessionsPopover, NewSessionModal } from '../sessions/index.js';
 import { SessionPaneMenuItems } from '../sessions/session-pane-menu-items.js';
 import { SettingsWorkspace, type SettingsCategoryId } from '../settings/settings-workspace.js';
+import { BatchCloseDialog } from './batch-close-dialog.js';
 import { isImeKey } from './ime.js';
 import { findSessionPane, type LayoutNode, type PaneDirection } from './layout/pane-tree.js';
 import type { McpWorkspace } from './use-mcp-workspace.js';
@@ -246,17 +247,11 @@ export function WorkspaceOverlays({
   } = mcp;
   const {
     busy,
-    cancelCloseAllSessions,
-    cancelCloseRangeSessions,
     cancelCloseSession,
     cancelRename,
-    closeAllSessions,
     closeNewSessionModal,
-    closeRangeSessions,
     closeSession,
     confirmClose,
-    confirmCloseAll,
-    confirmCloseRange,
     createSession,
     environment,
     isNewSessionOpen,
@@ -271,8 +266,7 @@ export function WorkspaceOverlays({
   };
 
   // 顶层关闭确认先结算，再处理运行错误、待决审批和共享信息窗口。
-  const confirmingClose =
-    confirmClose !== undefined || confirmCloseAll || confirmCloseRange !== undefined;
+  const confirmingClose = confirmClose !== undefined || session.batchConfirmation !== undefined;
   const canShowApproval = !confirmingClose && runtimeError === undefined;
   const describeTab = (sessionId: string): string => {
     const index = sessions.findIndex((item) => item.id === sessionId);
@@ -398,27 +392,13 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {confirmCloseAll && (
-        <ConfirmDialog
-          confirmLabel="全部关闭"
-          danger
-          description={`确定关闭全部 ${sessions.length} 个终端会话吗？所有 PTY 将被终止，工作区将回到空状态。`}
-          onCancel={cancelCloseAllSessions}
-          onConfirm={closeAllSessions}
-          open
-          title="关闭全部终端会话"
-        />
-      )}
-
-      {confirmCloseRange !== undefined && (
-        <ConfirmDialog
-          confirmLabel="关闭所选"
-          danger
-          description={`确定关闭${describeTab(confirmCloseRange.sessionId)}${confirmCloseRange.direction === 'left' ? '左侧' : '右侧'}的所有终端会话吗？这些会话的 PTY 将被终止，保留窗格布局。`}
-          onCancel={cancelCloseRangeSessions}
-          onConfirm={closeRangeSessions}
-          open
-          title={confirmCloseRange.direction === 'left' ? '关闭左侧终端会话' : '关闭右侧终端会话'}
+      {session.batchConfirmation !== undefined && (
+        <BatchCloseDialog
+          describeTab={describeTab}
+          confirmation={session.batchConfirmation}
+          sharedSessionIds={mcp.sharedSessionIds}
+          onCancel={session.cancelCloseBatch}
+          onConfirm={session.submitCloseBatch}
         />
       )}
 
@@ -476,7 +456,12 @@ export function WorkspaceOverlays({
                 <X size={16} />
               </button>
             </div>
-            <div className="runtime-error-message" role="alert">
+            <div
+              className="runtime-error-message"
+              role="alert"
+              style={{ maxHeight: '60vh', overflowY: 'auto', whiteSpace: 'pre-wrap' }}
+              tabIndex={runtimeError.includes('\n') ? 0 : undefined}
+            >
               {runtimeError}
             </div>
             <button

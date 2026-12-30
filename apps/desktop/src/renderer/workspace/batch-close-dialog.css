@@ -1,0 +1,40 @@
+.batch-close-list {
+  min-height: 0;
+  max-height: min(46vh, 340px);
+  margin: 0 16px 16px;
+  padding: 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.batch-close-list:focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
+.batch-close-list li {
+  padding: 10px 0;
+}
+
+.batch-close-list li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.batch-close-list strong {
+  display: block;
+  font-size: 13px;
+}
+
+.batch-close-list code {
+  display: block;
+  margin: 2px 0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}

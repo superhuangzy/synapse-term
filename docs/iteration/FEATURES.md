@@ -1,5 +1,11 @@
 # 已交付能力
 
+## REQ-012 · 按清单关闭多个 Session
+
+打开会话总览，点「多选」，跨筛选勾选目标。按「关闭已选」后先核对名称、ID、状态和 Sharing，再统一确认。失败时保留未完成项，重新确认后再试。所有批量操作均排除打开确认后新增或重启的 Session。[确认清单](../evidence/round-13-selected.png) · [窄窗键盘滚动](../evidence/round-13-list-360.png)
+
+实现 `fd11271`，修复 [FIX-021](P5-13.md)，统一提交 `11d422a`。三项要求九个场景、五项任务[已归档](../../openspec/changes/archive/2026-12-30-close-selected-sessions/tasks.md)。[20 项浏览器流程](../../apps/desktop/e2e/session-selection.spec.ts) · [真实 PTY](../../apps/desktop/e2e/electron-session-selection.spec.ts) · [第 13 轮](ROUNDS/round-13.md)
+
 ## REQ-011 · 持续观察并处理多个 Session
 
 从「全部会话」选择「打开会话总览」，组合新输出、Sharing、运行中或已结束条件和原有查询，核对名称与 ID 后切换，列表继续保留。行尾菜单复用重命名、Sharing、并排和关闭。总览默认关闭，窄窗在终端上方内部滚动，关闭恢复空间，重开清空条件。[工作区指南](../guides/terminal-workspace.md#持续查看会话总览) · [浅色窄窗](../evidence/round-12-light360-session-overview.png) · [深色宽窗](../evidence/round-12-dark1280-session-overview.png)
