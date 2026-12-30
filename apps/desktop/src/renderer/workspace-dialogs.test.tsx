@@ -695,6 +695,10 @@ it.each([
   const close = vi.spyOn(api.sessions, 'close');
   await chooseFromMenu(1, action);
   await createSameNameSession();
+  const dialog = element('[role="alertdialog"]');
+  expect(dialog.textContent).toContain(`清单中的 ${ids.length} 个终端会话`);
+  expect(dialog.textContent).not.toContain('右侧的所有');
+  expect([...dialog.querySelectorAll('code')].map((item) => item.textContent)).toEqual(ids);
   await act(async () => buttonWithText('[role="alertdialog"] button', label).click());
   expect(close.mock.calls.map(([id]) => id)).toEqual(ids);
   expect(await api.sessions.list()).toContainEqual(

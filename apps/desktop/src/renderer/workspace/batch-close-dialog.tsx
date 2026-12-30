@@ -27,7 +27,7 @@ function closeAction(
     return {
       title: `关闭${side}终端会话`,
       confirmLabel: '关闭所选',
-      question: `确定关闭${describeTab(sessionId)}${side}的所有终端会话吗？共 ${count} 个终端会话，`,
+      question: `确定关闭清单中的 ${count} 个终端会话吗？这些会话位于${describeTab(sessionId)}${side}。`,
       onConfirm: session.closeRangeSessions,
     };
   }

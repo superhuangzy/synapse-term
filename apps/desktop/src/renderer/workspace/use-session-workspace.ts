@@ -716,7 +716,7 @@ export function useSessionWorkspace(
     cancelRename,
     changeSplitRatio,
     closeAllFromPopover: openCloseAllConfirmation,
-    closeAllSessions: () => closeBatch(batchTargets ?? sessions),
+    closeAllSessions: () => closeBatch(batchTargets ?? []),
     closeCurrentFromContextMenu,
     closeNewSessionModal,
     closeRangeFromContextMenu,

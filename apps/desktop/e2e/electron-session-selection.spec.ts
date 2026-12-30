@@ -7,7 +7,7 @@ import { _electron, expect, test, type ElectronApplication } from '@playwright/t
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 
-test('真实 PTY 多选和全部关闭只处理打开确认时的 ID', async () => {
+test('真实 PTY 多选、左右范围和全部关闭只处理打开确认时的 ID', async () => {
   test.skip(!process.env.SYNAPSE_TERM_ELECTRON_E2E, 'real Electron verification is opt-in');
   const directory = await mkdtemp(join(tmpdir(), 'synapse-electron-selection-'));
   let desktop: ElectronApplication | undefined;
@@ -64,19 +64,52 @@ test('真实 PTY 多选和全部关闭只处理打开确认时的 ID', async () 
     await expect(pane.locator('.xterm-rows')).toContainText('READY_B');
     await overview.getByRole('button', { name: '关闭会话总览' }).click();
 
+    const closeSide = async (index: number, action: string) => {
+      await tabs.nth(index).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: action, exact: true }).click();
+    };
+    await closeSide(0, '关闭右侧所有');
+    await expect(targets).toHaveText([added.id]);
+    const newRight = await create('E');
+    await expect(tabs).toHaveCount(3);
+    await expect(targets).toHaveText([added.id]);
+    await expect(confirm).toContainText('清单中的 1 个终端会话');
+    const submitRange = confirm.getByRole('button', { name: '关闭所选', exact: true });
+    await submitRange.click();
+    await expect(confirm).toHaveCount(0);
+    expect(await ids()).toEqual([kept.id, newRight.id]);
+    await expect(pane).toHaveAttribute('data-session-id', kept.id);
+    await expect(pane.locator('.xterm-rows')).toContainText('READY_B');
+    await tabs.nth(1).click();
+    await expect(pane).toHaveAttribute('data-session-id', newRight.id);
+    await expect(pane.locator('.xterm-rows')).toContainText('READY_E');
+
+    await closeSide(1, '关闭左侧所有');
+    await expect(targets).toHaveText([kept.id]);
+    await confirm.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    expect(await ids()).toEqual([kept.id, newRight.id]);
+    await closeSide(1, '关闭左侧所有');
+    await expect(targets).toHaveText([kept.id]);
+    await submitRange.click();
+    await expect(confirm).toHaveCount(0);
+    expect(await ids()).toEqual([newRight.id]);
+    await expect(pane.locator('.xterm-rows')).toContainText('READY_E');
+    const extra = await create('F');
+    await expect(tabs).toHaveCount(2);
     await all.click();
     await page.getByRole('button', { name: '关闭全部终端', exact: true }).click();
-    await expect(targets).toHaveText([kept.id, added.id]);
-    const later = await create('E');
+    await expect(targets).toHaveText([newRight.id, extra.id]);
+    const later = await create('G');
     await expect(tabs).toHaveCount(3);
-    await expect(targets).toHaveText([kept.id, added.id]);
+    await expect(targets).toHaveText([newRight.id, extra.id]);
     await confirm.getByRole('button', { name: '全部关闭', exact: true }).click();
     await expect(confirm).toHaveCount(0);
     expect(await ids()).toEqual([later.id]);
     await expect(tabs).toHaveCount(1);
     await tabs.click();
     await expect(pane).toHaveAttribute('data-session-id', later.id);
-    await expect(pane.locator('.xterm-rows')).toContainText('READY_E');
+    await expect(pane.locator('.xterm-rows')).toContainText('READY_G');
     expect(errors).toEqual([]);
   } finally {
     try {
