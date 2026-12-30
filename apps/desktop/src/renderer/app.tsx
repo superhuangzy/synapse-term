@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 
 import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js';
 import { createMockDesktopApi } from './mock-api.js';
@@ -45,6 +45,7 @@ export function App(): JSX.Element {
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('appearance');
   const { focusSignal, requestTerminalFocus } = useTerminalFocus();
   const menuRef = useRef<HTMLDivElement>(null);
+  const selectedCloseTrigger = useRef<HTMLButtonElement>(null);
   const terminalSearchInputRef = useRef<HTMLInputElement>(null);
   const outputHistoryRef = useRef(new Map<string, TerminalOutputEvent[]>());
 
@@ -73,11 +74,22 @@ export function App(): JSX.Element {
     session.isNewSessionOpen ||
     session.renameState !== undefined ||
     session.confirmClose !== undefined ||
-    session.confirmCloseAll ||
-    session.confirmCloseRange !== undefined ||
+    session.batchTargets !== undefined ||
     mcp.shareDialog !== undefined ||
     mcp.approvalRequest !== undefined ||
     mcp.runtimeError !== undefined;
+
+  useLayoutEffect(() => {
+    const trigger = selectedCloseTrigger.current;
+    if (hasBlockingModal || !trigger) return;
+    selectedCloseTrigger.current = null;
+    if (view !== 'workspace' || !isOverviewOpen) return;
+    const target =
+      trigger.isConnected && !trigger.disabled
+        ? trigger
+        : document.querySelector<HTMLInputElement>('[data-session-overview] [role="combobox"]');
+    target?.focus({ preventScroll: true });
+  }, [hasBlockingModal, isOverviewOpen, view]);
 
   const openSettings = useCallback(
     (category?: SettingsCategoryId): void => {
@@ -229,6 +241,10 @@ export function App(): JSX.Element {
                   }
                 }}
                 onOpenMenu={session.openSessionMenu}
+                onRequestCloseSelected={(ids, trigger) => {
+                  selectedCloseTrigger.current = trigger;
+                  session.requestCloseSelected(ids);
+                }}
                 onSelect={session.selectSession}
                 sessions={session.sessions}
                 sharedSessionIds={mcp.sharedSessionIds}
