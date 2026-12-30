@@ -21,6 +21,7 @@ export function WorkspaceHeader({
   hasUpdate,
   isAllSessionsOpen,
   isMac,
+  isOverviewOpen,
   layout,
   menuRef,
   onCloseAllFromPopover,
@@ -33,6 +34,7 @@ export function WorkspaceHeader({
   onOpenNewSession,
   onOpenSessionMenu,
   onOpenSettings,
+  onOpenOverview,
   onRenameFromContextMenu,
   onRequestRename,
   onSelectSession,
@@ -53,6 +55,7 @@ export function WorkspaceHeader({
   hasUpdate: boolean;
   isAllSessionsOpen: boolean;
   isMac: boolean;
+  isOverviewOpen?: boolean | undefined;
   layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
@@ -65,6 +68,7 @@ export function WorkspaceHeader({
   onOpenNewSession: () => void;
   onOpenSessionMenu: (sessionId: string, x: number, y: number) => void;
   onOpenSettings: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onRenameFromContextMenu: () => void;
   onRequestRename: (session: SessionSummary) => void;
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
@@ -162,6 +166,7 @@ export function WorkspaceHeader({
           activeSessionId={activeSessionId}
           contextMenu={contextMenu}
           isAllSessionsOpen={isAllSessionsOpen}
+          isOverviewOpen={isOverviewOpen}
           layout={layout}
           menuRef={menuRef}
           onCloseAllFromPopover={onCloseAllFromPopover}
@@ -171,6 +176,7 @@ export function WorkspaceHeader({
           onCloseSession={onCloseSession}
           onDismissAllSessions={onDismissAllSessions}
           onDismissContextMenu={onDismissContextMenu}
+          onOpenOverview={onOpenOverview}
           onRenameFromContextMenu={onRenameFromContextMenu}
           onSelectSession={onSelectSession}
           onSessionQueryChange={onSessionQueryChange}

@@ -28,6 +28,7 @@ export function SessionStripOverlays({
   activeSessionId,
   contextMenu,
   isAllSessionsOpen,
+  isOverviewOpen,
   layout,
   menuRef,
   onCloseAllFromPopover,
@@ -37,6 +38,7 @@ export function SessionStripOverlays({
   onCloseSession,
   onDismissAllSessions,
   onDismissContextMenu,
+  onOpenOverview,
   onRenameFromContextMenu,
   onSelectSession,
   onSessionQueryChange,
@@ -51,6 +53,7 @@ export function SessionStripOverlays({
   activeSessionId: string;
   contextMenu: ContextMenuState | undefined;
   isAllSessionsOpen: boolean;
+  isOverviewOpen?: boolean | undefined;
   layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
@@ -60,6 +63,7 @@ export function SessionStripOverlays({
   onCloseSession: (session: SessionSummary) => void;
   onDismissAllSessions: () => void;
   onDismissContextMenu: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onRenameFromContextMenu: () => void;
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
   onSessionQueryChange: (query: string) => void;
@@ -158,6 +162,7 @@ export function SessionStripOverlays({
         <AllSessionsPopover
           activeSessionId={activeSessionId}
           isShared={(sessionId) => sharedSessionIds.has(sessionId)}
+          isOverviewOpen={isOverviewOpen}
           onClose={(sessionId) => {
             const session = sessions.find((candidate) => candidate.id === sessionId);
             if (session !== undefined) {
@@ -166,6 +171,7 @@ export function SessionStripOverlays({
             }
           }}
           onCloseAll={onCloseAllFromPopover}
+          onOpenOverview={onOpenOverview}
           onQueryChange={onSessionQueryChange}
           onSelect={(session) => {
             onSelectSession(session.id);

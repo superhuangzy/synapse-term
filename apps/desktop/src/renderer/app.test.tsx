@@ -201,6 +201,41 @@ afterEach(async () => {
 });
 
 describe('App 特征基线', () => {
+  it('零 Session 关闭总览后聚焦快速新建入口', async () => {
+    await press('O', { ctrlKey: true, shiftKey: true });
+    const open = queryAll<HTMLButtonElement>('.session-all-footer button').find(
+      (button) => button.textContent === '打开会话总览',
+    );
+    await click(open ?? null);
+    const input = query('[aria-label="搜索总览会话"]');
+    expect(input).not.toBeNull();
+    await pressOn(input!, 'Escape');
+    expect(query('[aria-label="会话总览"]')).toBeNull();
+    expect(document.activeElement).toBe(query('button[aria-label="快速新建终端会话"]'));
+  });
+
+  it('默认关闭总览，从全部会话打开后切换 Session 仍持续显示', async () => {
+    await createSession();
+    await createSession();
+    expect(query('[aria-label="会话总览"]')).toBeNull();
+    await press('O', { ctrlKey: true, shiftKey: true });
+    const openOverview = queryAll<HTMLButtonElement>('.session-all-footer button').find((button) =>
+      button.textContent?.includes('打开会话总览'),
+    );
+    expect(openOverview).toBeDefined();
+    await click(openOverview ?? null);
+    const overview = query('[aria-label="会话总览"]');
+    expect(overview).not.toBeNull();
+    expect(query('[role="dialog"][aria-label="全部会话"]')).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('搜索总览会话');
+    const first = (await window.synapseTerm!.sessions.list())[0]!;
+    await click(overview?.querySelector('[role="option"]') ?? null);
+    expect(query('[aria-label="会话总览"]')).toBe(overview);
+    expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(activeTerminal()?.getAttribute('data-session-id')).toBe(first.id);
+    expect(document.activeElement).toBe(activeTerminal());
+  });
+
   it('初始加载渲染品牌、空状态与设置入口', () => {
     expect(container.textContent).toContain('Synapse Term');
     expect(container.textContent).toContain('暂无终端会话');

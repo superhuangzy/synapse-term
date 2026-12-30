@@ -4,41 +4,24 @@ import { Search, Share2, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
-import { sessionPtyStatusZh } from '../i18n/zh-cn.js';
-import { getSessionLabel, MIN_ID_FRAGMENT_LENGTH } from '../session-alias.js';
+import { getSessionLabel } from '../session-alias.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
+import { matchesSessionQuery } from './session-query.js';
 import { UnseenOutputIndicator } from './unseen-output-indicator.js';
 
-function searchKey(value: string): string {
-  // 同一个 Σ 在查询末尾会转成 ς，在名称中间会转成 σ。
-  return value.toLowerCase().replaceAll('ς', 'σ');
-}
-
 function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
-  const term = searchKey(query.trim());
-  if (!term) return sessions;
-  return sessions.filter((session) => {
-    const id = searchKey(session.id);
-    if (id === term || (term.length >= MIN_ID_FRAGMENT_LENGTH && id.includes(term))) return true;
-    const status = getSessionAvailability(session).label;
-    const fields = [
-      session.title,
-      session.terminalType,
-      session.pty,
-      sessionPtyStatusZh(session.pty),
-      status,
-    ];
-    return fields.some((value) => searchKey(value).includes(term));
-  });
+  return sessions.filter((session) => matchesSessionQuery(session, query));
 }
 
 export function AllSessionsPopover({
   activeSessionId,
   isShared,
+  isOverviewOpen,
   onClose,
   onCloseAll,
+  onOpenOverview,
   onQueryChange,
   onSelect,
   query,
@@ -47,8 +30,10 @@ export function AllSessionsPopover({
 }: {
   activeSessionId: string | undefined;
   isShared?: (sessionId: string) => boolean;
+  isOverviewOpen?: boolean | undefined;
   onClose: (sessionId: string) => void | Promise<void>;
   onCloseAll: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onQueryChange: (query: string) => void;
   onSelect: (session: SessionSummary) => void;
   query: string;
@@ -172,6 +157,16 @@ export function AllSessionsPopover({
         {visibleSessions.length === 0 && <div className="session-all-empty">没有匹配的会话</div>}
       </div>
       <div className="session-all-footer">
+        {onOpenOverview && (
+          <button
+            className="session-overview-entry"
+            disabled={isOverviewOpen}
+            onClick={onOpenOverview}
+            type="button"
+          >
+            {isOverviewOpen ? '会话总览已打开' : '打开会话总览'}
+          </button>
+        )}
         <button
           aria-label="关闭全部终端"
           className="session-all-close-all flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"

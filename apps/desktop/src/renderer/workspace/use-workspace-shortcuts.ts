@@ -98,11 +98,16 @@ export function useWorkspaceShortcuts({
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || isImeKey(event)) return;
       const escape = event.key === 'Escape';
+      const inOverview =
+        view === 'workspace' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('[data-session-overview]') !== null;
       if (event.key === 'Escape' || event.key === 'Enter') {
         // 弹层关闭或按钮激活会转移焦点，按住同一个键时不能把重复事件交给新目标。
         if (event.repeat && heldByUi.current[event.key]) return consume(event);
         heldByUi.current[event.key] =
           overlayOpen ||
+          inOverview ||
           (escape
             ? view === 'workspace' && isSearchOpen
             : event.target instanceof HTMLButtonElement);
@@ -157,6 +162,7 @@ export function useWorkspaceShortcuts({
         if (!event.repeat) toggleAllSessions();
         return;
       }
+      if (inOverview) return;
       if (escape && isSearchOpen) {
         consume(event);
         closeSearch();

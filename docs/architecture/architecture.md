@@ -23,11 +23,13 @@ Electron Main（Composition Root）
 
 | 组件 | 当前职责 | 不应直接持有 |
 | --- | --- | --- |
-| Renderer | 工作区、Session 标签、终端交互、设置、Sharing 对话框和审批卡片 | Node API、PTY、Session 内部状态 |
+| Renderer | 工作区、Session 标签与可选总览、终端交互、设置、Sharing 对话框和审批卡片 | Node API、PTY、Session 内部状态 |
 | Preload | 暴露白名单限制的 `window.synapseTerm` API | 任意 IPC 转发、文件系统和网络 |
 | Electron Main | 创建 runtime、BrowserWindow、IPC adapter、事件广播和退出清理 | Renderer 业务状态、远程主机与凭据模型 |
 
 Renderer 崩溃或关闭最后一个窗口时，Main 保留启动中、运行中和创建或重启尚未结算的 Session。Windows 托盘、二次启动与 macOS 激活可唤起窗口，Windows 托盘不可用时由原生对话框提供关窗选择。新 Renderer 重新订阅实时输出，不回放之前的终端内容。显式退出或确认安装后的清理阶段不再接受唤起请求，Main 会停止内嵌 MCP Server 并终止全部 Session。
+
+会话总览只组合既有 Session 摘要、Sharing 集合与新输出提示，不增加 preload 或运行端能力。其开关、查询和筛选保留在当前 Renderer 内存中，默认关闭。总览与原终端视图共用既有选择和菜单操作，开关不重建 Session 或终端实例。[使用方法](../guides/terminal-workspace.md#持续查看会话总览)
 
 ## Workspace packages
 

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type JSX } from 'react';
 
 import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js';
 import { createMockDesktopApi } from './mock-api.js';
+import { SessionOverview } from './sessions/session-overview.js';
 import type { SettingsCategoryId } from './settings/settings-workspace.js';
 import { useHasUpdate } from './settings/use-update-state.js';
 import { TerminalWorkspaceProvider } from './terminal/terminal-workspace.js';
@@ -40,6 +41,7 @@ export function App(): JSX.Element {
       /Mac/i.test(navigator.platform));
   const desktopPlatform = isMac ? 'darwin' : api.platform === 'win32' ? 'win32' : undefined;
   const [view, setView] = useState<ViewMode>('workspace');
+  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('appearance');
   const { focusSignal, requestTerminalFocus } = useTerminalFocus();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -174,6 +176,7 @@ export function App(): JSX.Element {
           hasUpdate={hasUpdate}
           isAllSessionsOpen={session.isAllSessionsOpen}
           isMac={isMac}
+          isOverviewOpen={isOverviewOpen}
           layout={session.layout}
           menuRef={menuRef}
           onCloseAllFromPopover={session.closeAllFromPopover}
@@ -184,6 +187,10 @@ export function App(): JSX.Element {
           onDismissAllSessions={session.closeTransientOverlays}
           onDismissContextMenu={session.dismissContextMenu}
           onOpenNewSession={session.openNewSessionModal}
+          onOpenOverview={() => {
+            session.closeTransientOverlays();
+            setIsOverviewOpen(true);
+          }}
           onOpenSessionMenu={session.openSessionMenu}
           onOpenSettings={() => openSettings()}
           onRenameFromContextMenu={session.openRenameFromContextMenu}
@@ -208,36 +215,57 @@ export function App(): JSX.Element {
           focusSignal={focusSignal}
           searchCommand={search.searchCommand}
         >
-          <SplitPaneLayout
-            api={api}
-            appearance={terminalAppearance.appearance}
-            busy={session.busy}
-            executions={mcp.executions}
-            focusSignal={focusSignal}
-            focusedPaneId={session.focusedPaneId}
-            isMac={isMac}
-            shortcutPreset={terminalAppearance.shortcutPreset}
-            isSearchOpen={search.isSearchOpen}
-            layout={session.layout}
-            onClosePane={session.requestClosePane}
-            onCloseSession={session.requestCloseConfirmation}
-            onFocusPane={session.focusPane}
-            onOpenNewSession={session.openNewSessionModal}
-            onRestartSession={session.restartSession}
-            onSearchClose={search.closeSearch}
-            onSearchQueryChange={search.setTerminalSearch}
-            onSearchResults={search.setSearchResults}
-            onSearchStep={search.triggerSearchStep}
-            onSplitPane={(direction) => void session.splitFocusedPane(direction)}
-            onSplitRatioChange={session.changeSplitRatio}
-            outputHistoryRef={outputHistoryRef}
-            searchInputRef={terminalSearchInputRef}
-            searchQuery={search.terminalSearch}
-            searchResults={search.searchResults}
-            sessions={session.sessions}
-            themeState={themeState}
-            view={view}
-          />
+          <div className="session-workspace-content">
+            {isOverviewOpen && (
+              <SessionOverview
+                activeSessionId={session.activeSessionId}
+                onClose={() => {
+                  setIsOverviewOpen(false);
+                  requestTerminalFocus();
+                  if (session.sessions.length === 0) {
+                    document
+                      .querySelector<HTMLElement>('button[aria-label="快速新建终端会话"]')
+                      ?.focus({ preventScroll: true });
+                  }
+                }}
+                onOpenMenu={session.openSessionMenu}
+                onSelect={session.selectSession}
+                sessions={session.sessions}
+                sharedSessionIds={mcp.sharedSessionIds}
+                unseenSessionIds={session.unseenSessionIds}
+              />
+            )}
+            <SplitPaneLayout
+              api={api}
+              appearance={terminalAppearance.appearance}
+              busy={session.busy}
+              executions={mcp.executions}
+              focusSignal={focusSignal}
+              focusedPaneId={session.focusedPaneId}
+              isMac={isMac}
+              shortcutPreset={terminalAppearance.shortcutPreset}
+              isSearchOpen={search.isSearchOpen}
+              layout={session.layout}
+              onClosePane={session.requestClosePane}
+              onCloseSession={session.requestCloseConfirmation}
+              onFocusPane={session.focusPane}
+              onOpenNewSession={session.openNewSessionModal}
+              onRestartSession={session.restartSession}
+              onSearchClose={search.closeSearch}
+              onSearchQueryChange={search.setTerminalSearch}
+              onSearchResults={search.setSearchResults}
+              onSearchStep={search.triggerSearchStep}
+              onSplitPane={(direction) => void session.splitFocusedPane(direction)}
+              onSplitRatioChange={session.changeSplitRatio}
+              outputHistoryRef={outputHistoryRef}
+              searchInputRef={terminalSearchInputRef}
+              searchQuery={search.terminalSearch}
+              searchResults={search.searchResults}
+              sessions={session.sessions}
+              themeState={themeState}
+              view={view}
+            />
+          </div>
         </TerminalWorkspaceProvider>
         <WorkspaceDismissBackdrop
           onDismiss={session.closeTransientOverlays}
