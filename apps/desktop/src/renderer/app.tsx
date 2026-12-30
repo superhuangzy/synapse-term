@@ -74,7 +74,7 @@ export function App(): JSX.Element {
     session.isNewSessionOpen ||
     session.renameState !== undefined ||
     session.confirmClose !== undefined ||
-    session.batchTargets !== undefined ||
+    session.batchConfirmation !== undefined ||
     mcp.shareDialog !== undefined ||
     mcp.approvalRequest !== undefined ||
     mcp.runtimeError !== undefined;

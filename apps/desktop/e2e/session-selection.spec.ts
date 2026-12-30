@@ -145,7 +145,15 @@ for (const mode of ['light', 'dark'] as const) {
       await expectReachable(confirm);
       await page.keyboard.press('Shift+Tab');
       await expect(list).toBeFocused();
+      // PageDown 使用原生滚动动画，首帧出现位移时滚动可能仍在进行。
+      const pageScroll = await list.evaluateHandle((node) => ({
+        finished: new Promise<void>((resolve) =>
+          node.addEventListener('scrollend', () => resolve(), { once: true }),
+        ),
+      }));
       await page.keyboard.press('PageDown');
+      await pageScroll.evaluate(({ finished }) => finished);
+      await pageScroll.dispose();
       await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
       await page.keyboard.press('End');
       await expect(list.getByText('session-20', { exact: true })).toBeInViewport({ ratio: 1 });

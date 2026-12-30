@@ -62,26 +62,43 @@ export interface SessionWorkspaceOptions {
   requestTerminalFocus: () => void;
 }
 
+type BatchScope = { kind: 'all' } | { kind: 'selected' } | ({ kind: 'range' } & CloseRangeState);
+
+export interface BatchConfirmation {
+  scope: BatchScope;
+  targets: readonly SessionSummary[];
+  includesAll: boolean;
+}
+
+interface PendingBatch {
+  ids: ReadonlySet<string>;
+  scope: BatchScope;
+}
+
+function describeBatch(
+  { ids, scope }: PendingBatch,
+  sessions: readonly SessionSummary[],
+): BatchConfirmation {
+  const targets = sessions.filter((session) => ids.has(session.id));
+  return { scope, targets, includesAll: targets.length === sessions.length };
+}
+
 export interface SessionWorkspace {
   activeSession: SessionSummary | undefined;
   activeSessionId: string;
-  batchTargets: readonly SessionSummary[] | undefined;
+  batchConfirmation: BatchConfirmation | undefined;
   busy: boolean;
   cancelCloseBatch: () => void;
   cancelCloseSession: () => void;
   cancelRename: () => void;
   changeSplitRatio: (path: SplitPath, ratio: number) => void;
   closeAllFromPopover: () => void;
-  closeAllSessions: () => Promise<void>;
+  submitCloseBatch: () => Promise<void>;
   closeNewSessionModal: () => void;
-  closeRangeSessions: () => Promise<void>;
-  closeSelectedSessions: () => Promise<void>;
   closeSession: (sessionId: string) => Promise<void>;
   closeTransientOverlays: () => void;
   confirmClose: SessionSummary | undefined;
   closingPane: boolean;
-  confirmCloseAll: boolean;
-  confirmCloseRange: CloseRangeState | undefined;
   contextMenu: ContextMenuState | undefined;
   createSession: (
     title: string,
@@ -164,11 +181,8 @@ export function useSessionWorkspace(
   const [renameState, setRenameState] = useState<RenameState | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
   const [confirmClose, setConfirmClose] = useState<SessionSummary | undefined>();
-  const [batch, setBatch] = useState<{
-    ids: ReadonlySet<string>;
-    scope: { kind: 'all' } | { kind: 'selected' } | ({ kind: 'range' } & CloseRangeState);
-  }>();
-  const batchTargets = batch ? sessions.filter((session) => batch.ids.has(session.id)) : undefined;
+  const [batch, setBatch] = useState<PendingBatch>();
+  const batchConfirmation = batch && describeBatch(batch, sessions);
   const [busy, setBusy] = useState(false);
   const workspaceLayout = useWorkspaceLayout();
   const activeSession = sessions.find((session) => session.id === workspaceLayout.focusedSessionId);
@@ -649,25 +663,22 @@ export function useSessionWorkspace(
     ],
   );
 
-  const closeBatch = useCallback(
-    async (targets: readonly SessionSummary[]): Promise<void> => {
-      if (targets.length === 0) return;
-      try {
-        const { closedIds, failures } = await settleSessionClosures(
-          targets.map((session) => session.id),
-          async (sessionId) => {
-            const closed = await api.sessions.close(sessionId);
-            applyClosedSessions([sessionId]);
-            return closed;
-          },
-        );
-        reportCloseFailures(failures, closedIds.length);
-      } finally {
-        setBatch(undefined);
-      }
-    },
-    [api, applyClosedSessions, reportCloseFailures],
-  );
+  const submitCloseBatch = async (): Promise<void> => {
+    if (!batchConfirmation || batchConfirmation.targets.length === 0) return;
+    try {
+      const { closedIds, failures } = await settleSessionClosures(
+        batchConfirmation.targets.map((session) => session.id),
+        async (sessionId) => {
+          const closed = await api.sessions.close(sessionId);
+          applyClosedSessions([sessionId]);
+          return closed;
+        },
+      );
+      reportCloseFailures(failures, closedIds.length);
+    } finally {
+      setBatch(undefined);
+    }
+  };
 
   const openRenameFromContextMenu = (): void => {
     if (contextMenu === undefined) return;
@@ -709,25 +720,21 @@ export function useSessionWorkspace(
   return {
     activeSession,
     activeSessionId: activeSession?.id ?? '',
-    batchTargets,
+    batchConfirmation,
     busy: busy || knownDuringRestart !== undefined,
     cancelCloseBatch,
     cancelCloseSession,
     cancelRename,
     changeSplitRatio,
     closeAllFromPopover: openCloseAllConfirmation,
-    closeAllSessions: () => closeBatch(batchTargets ?? []),
+    submitCloseBatch,
     closeCurrentFromContextMenu,
     closeNewSessionModal,
     closeRangeFromContextMenu,
-    closeRangeSessions: () => closeBatch(batchTargets ?? []),
-    closeSelectedSessions: () => closeBatch(batchTargets ?? []),
     closeSession,
     closeTransientOverlays,
     closingPane: closingPaneId !== undefined,
     confirmClose,
-    confirmCloseAll: batch?.scope.kind === 'all',
-    confirmCloseRange: batch?.scope.kind === 'range' ? batch.scope : undefined,
     contextMenu,
     createSession,
     dismissContextMenu,

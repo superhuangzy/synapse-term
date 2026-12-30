@@ -266,7 +266,7 @@ export function WorkspaceOverlays({
   };
 
   // 顶层关闭确认先结算，再处理运行错误、待决审批和共享信息窗口。
-  const confirmingClose = confirmClose !== undefined || session.batchTargets !== undefined;
+  const confirmingClose = confirmClose !== undefined || session.batchConfirmation !== undefined;
   const canShowApproval = !confirmingClose && runtimeError === undefined;
   const describeTab = (sessionId: string): string => {
     const index = sessions.findIndex((item) => item.id === sessionId);
@@ -392,12 +392,13 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {session.batchTargets !== undefined && (
+      {session.batchConfirmation !== undefined && (
         <BatchCloseDialog
           describeTab={describeTab}
-          session={session}
+          confirmation={session.batchConfirmation}
           sharedSessionIds={mcp.sharedSessionIds}
-          targets={session.batchTargets}
+          onCancel={session.cancelCloseBatch}
+          onConfirm={session.submitCloseBatch}
         />
       )}
 
