@@ -14,6 +14,7 @@ const entries: SessionSummary[] = Array.from({ length: 20 }, (_, index) => ({
 }));
 const select = vi.fn<(sessionId: string) => void>();
 const openMenu = vi.fn<(sessionId: string, x: number, y: number) => void>();
+const requestCloseSelected = vi.fn<(ids: readonly string[], trigger: HTMLButtonElement) => void>();
 const close = vi.fn<() => void>();
 let root: Root;
 let container: HTMLDivElement;
@@ -22,6 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   select.mockClear();
   openMenu.mockClear();
+  requestCloseSelected.mockClear();
   close.mockClear();
   container = document.createElement('div');
   document.body.append(container);
@@ -51,6 +53,7 @@ function renderOverview({
         activeSessionId={activeSessionId}
         onClose={close}
         onOpenMenu={openMenu}
+        onRequestCloseSelected={requestCloseSelected}
         onSelect={select}
         sessions={sessions}
         sharedSessionIds={sharedSessionIds}
@@ -102,11 +105,127 @@ function press(key: string, init: KeyboardEventInit = {}): void {
 
 function labelledButton(label: string): HTMLButtonElement {
   const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
-    (candidate) => candidate.getAttribute('aria-label') === label,
+    (candidate) => (candidate.getAttribute('aria-label') ?? candidate.textContent) === label,
   );
   if (button === undefined) throw new Error('缺少按钮 ' + label);
   return button;
 }
+
+function checkbox(label: string): HTMLInputElement {
+  const input = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+    (candidate) => candidate.getAttribute('aria-label') === label,
+  );
+  if (input === undefined) throw new Error('缺少复选框 ' + label);
+  return input;
+}
+
+it('仅在多选时勾选同名的第 2、5、8 项，关闭已选仅请求确认对应完整 ID', () => {
+  const sessions = entries.map((session, index) =>
+    index < 10 ? { ...session, pty: 'exited' as const } : session,
+  );
+  renderOverview({
+    sessions,
+    activeSessionId: 'session-11',
+    sharedSessionIds: new Set(['session-5']),
+    unseenSessionIds: new Set(['session-2']),
+  });
+  chooseFilter('已结束');
+  expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+  act(() => labelledButton('多选').click());
+  const trigger = labelledButton('关闭已选');
+  expect(trigger.disabled).toBe(true);
+  const candidate = searchInput().getAttribute('aria-activedescendant');
+  for (const id of ['session-8', 'session-2', 'session-5']) {
+    const input = checkbox('勾选 构建日志 ' + id);
+    act(() => input.click());
+    expect(input.checked).toBe(true);
+  }
+  expect(container.querySelector('[role="status"]')?.textContent).toContain('已选 3');
+  expect(searchInput().getAttribute('aria-activedescendant')).toBe(candidate);
+  expect(options()[1]?.getAttribute('aria-description')).toContain('有新输出');
+  expect(options()[4]?.getAttribute('aria-description')).toContain('已共享到 MCP');
+  expect(select).not.toHaveBeenCalled();
+  expect(openMenu).not.toHaveBeenCalled();
+  expect(requestCloseSelected).not.toHaveBeenCalled();
+  act(() => trigger.click());
+  expect(requestCloseSelected).toHaveBeenCalledExactlyOnceWith(
+    ['session-2', 'session-5', 'session-8'],
+    trigger,
+  );
+});
+
+it('筛选隐藏的勾选仍计入确认，改名和退出保留勾选，移除和重启只留下未完成项', () => {
+  renderOverview({ sharedSessionIds: new Set(['session-5']) });
+  act(() => labelledButton('多选').click());
+  act(() => checkbox('勾选 构建日志 session-2').click());
+  act(() => checkbox('勾选 构建日志 session-8').click());
+  chooseFilter('已共享');
+  act(() => checkbox('勾选 构建日志 session-5').click());
+  const status = container.querySelector('[role="status"]');
+  expect(status?.textContent).toContain('已选 3（筛选隐藏 2）');
+  typeQuery('无匹配');
+  expect(status?.textContent).toContain('已选 3（筛选隐藏 3）');
+  const trigger = labelledButton('关闭已选');
+  act(() => trigger.click());
+  expect(requestCloseSelected).toHaveBeenCalledExactlyOnceWith(
+    ['session-2', 'session-5', 'session-8'],
+    trigger,
+  );
+  act(() => labelledButton('重置筛选').click());
+  expect(checkbox('勾选 构建日志 session-8').checked).toBe(true);
+  renderOverview({
+    sessions: [
+      { ...entries[4]!, title: '保留日志', pty: 'exited' },
+      { ...entries[7]!, id: 'restarted-8' },
+      { ...entries[1]!, id: 'new-2' },
+    ],
+  });
+  expect(status?.textContent).toContain('已选 1（筛选隐藏 0）');
+  expect(checkbox('勾选 保留日志 session-5').checked).toBe(true);
+  expect(checkbox('勾选 构建日志 restarted-8').checked).toBe(false);
+  expect(checkbox('勾选 构建日志 new-2').checked).toBe(false);
+  expect(requestCloseSelected).toHaveBeenCalledTimes(1);
+  act(() => trigger.click());
+  expect(requestCloseSelected).toHaveBeenNthCalledWith(2, ['session-5'], trigger);
+  renderOverview({ sessions: [] });
+  expect(trigger.disabled).toBe(true);
+  renderOverview();
+  expect(status?.textContent).toContain('已选 0（筛选隐藏 0）');
+});
+
+it('多选时键盘切换、行菜单和勾选互相独立，清空、退出和关闭总览不请求关闭会话', () => {
+  renderOverview();
+  act(() => labelledButton('多选').click());
+  typeQuery('session-2');
+  const input = checkbox('勾选 构建日志 session-2');
+  act(() => input.click());
+  press('ArrowDown');
+  press('Enter');
+  expect(select).toHaveBeenCalledExactlyOnceWith('session-20');
+  act(() => labelledButton('会话操作 构建日志（ID 后缀 on-2）').click());
+  expect(openMenu).toHaveBeenCalledExactlyOnceWith(
+    'session-2',
+    expect.any(Number),
+    expect.any(Number),
+  );
+  expect(input.checked).toBe(true);
+  act(() => labelledButton('清空').focus());
+  act(() => labelledButton('清空').click());
+  expect(input.checked).toBe(false);
+  expect(labelledButton('关闭已选').disabled).toBe(true);
+  expect(document.activeElement).toBe(searchInput());
+  act(() => input.click());
+  act(() => labelledButton('退出多选').click());
+  expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(searchInput().value).toBe('session-2');
+  act(() => labelledButton('多选').click());
+  const next = checkbox('勾选 构建日志 session-2');
+  expect(next.checked).toBe(false);
+  act(() => next.click());
+  act(() => next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(close).toHaveBeenCalledExactlyOnceWith();
+  expect(requestCloseSelected).not.toHaveBeenCalled();
+});
 
 it('持续列出二十个同名 Session，明确选择完整 ID 后保留总览', () => {
   renderOverview();

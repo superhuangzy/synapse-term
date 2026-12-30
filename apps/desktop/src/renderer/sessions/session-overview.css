@@ -1,0 +1,59 @@
+.session-overview-actions {
+  display: flex;
+  gap: 3px;
+  margin-inline: auto 4px;
+}
+
+.session-overview-actions button {
+  padding-inline: 5px;
+  border: 1px solid var(--glass-border);
+  color: var(--ui-text-primary);
+  white-space: nowrap;
+}
+
+.session-overview-actions button:disabled {
+  border-style: dashed;
+  color: var(--ui-text-muted);
+  background: transparent;
+}
+
+.session-overview-actions .session-overview-close-selected:enabled {
+  border-color: currentColor;
+  color: var(--ui-status-danger-fg);
+  background: var(--ui-status-danger-bg);
+}
+
+.session-overview-actions .session-overview-close-selected:enabled:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.session-overview-actions button:enabled:active {
+  transform: translateY(1px);
+}
+
+.session-all-row:has(.session-overview-check) {
+  grid-template-columns: 28px minmax(0, 1fr) 29px;
+}
+
+.session-overview-check {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.session-overview-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ui-focus-ring);
+  cursor: pointer;
+}
+
+.session-overview-check input:focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
+.session-overview-check + .session-all-select .session-all-status {
+  max-width: 100%;
+  text-align: left;
+}

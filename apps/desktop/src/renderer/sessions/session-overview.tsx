@@ -7,6 +7,7 @@ import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { matchesSessionQuery } from './session-query.js';
 import { SessionListItemContent } from './session-list-item-content.js';
+import './session-overview.css';
 
 type OverviewFilter = 'all' | 'unseen' | 'shared' | 'running' | 'ended';
 
@@ -42,6 +43,7 @@ interface SessionOverviewProps {
   activeSessionId: string | undefined;
   onClose: () => void;
   onOpenMenu: (sessionId: string, x: number, y: number) => void;
+  onRequestCloseSelected: (ids: readonly string[], trigger: HTMLButtonElement) => void;
   onSelect: (sessionId: string) => void;
   sessions: SessionSummary[];
   sharedSessionIds: ReadonlySet<string>;
@@ -52,6 +54,7 @@ export function SessionOverview({
   activeSessionId,
   onClose,
   onOpenMenu,
+  onRequestCloseSelected,
   onSelect,
   sessions,
   sharedSessionIds,
@@ -60,11 +63,17 @@ export function SessionOverview({
   const listId = useId();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<OverviewFilter>('all');
+  const [selection, setSelection] = useState<readonly string[] | null>(null);
+  const selecting = selection !== null;
+  const selectedIds = sessions.filter(({ id }) => selection?.includes(id)).map(({ id }) => id);
+  if (selecting && selectedIds.length !== selection.length) setSelection(selectedIds);
   const visibleSessions = sessions.filter(
     (session) =>
       matchesFilter(session, filter, sharedSessionIds, unseenSessionIds) &&
       matchesSessionQuery(session, query),
   );
+  const hiddenCount =
+    selectedIds.length - visibleSessions.filter(({ id }) => selectedIds.includes(id)).length;
   const [highlightedId, setHighlightedId] = useState(
     () =>
       visibleSessions.find((session) => session.id === activeSessionId)?.id ??
@@ -119,6 +128,33 @@ export function SessionOverview({
     >
       <div className="session-overview-header">
         <h2>会话总览</h2>
+        <div className="session-overview-actions">
+          <button onClick={() => setSelection(selecting ? null : [])} type="button">
+            {selecting ? '退出多选' : '多选'}
+          </button>
+          {selecting && (
+            <>
+              <button
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setSelection([]);
+                  searchRef.current?.focus();
+                }}
+                type="button"
+              >
+                清空
+              </button>
+              <button
+                className="session-overview-close-selected"
+                disabled={selectedIds.length === 0}
+                onClick={(event) => onRequestCloseSelected(selectedIds, event.currentTarget)}
+                type="button"
+              >
+                关闭已选
+              </button>
+            </>
+          )}
+        </div>
         <button
           aria-label="关闭会话总览"
           onClick={() => onClose()}
@@ -170,6 +206,7 @@ export function SessionOverview({
       </div>
       <div aria-live="polite" className="session-overview-summary" role="status">
         显示 {visibleSessions.length} / {sessions.length} 个会话
+        {selecting && ` · 已选 ${selectedIds.length}（筛选隐藏 ${hiddenCount}）`}
       </div>
       <div aria-label="总览会话列表" className="session-all-list" id={listId} role="listbox">
         {visibleSessions.map((session) => {
@@ -184,6 +221,22 @@ export function SessionOverview({
           ].join('，');
           return (
             <div className="session-all-row" key={session.id}>
+              {selecting && (
+                <label className="session-overview-check">
+                  <input
+                    aria-label={`勾选 ${session.title} ${session.id}`}
+                    checked={selectedIds.includes(session.id)}
+                    onChange={(event) => {
+                      setSelection(
+                        event.currentTarget.checked
+                          ? [...selectedIds, session.id]
+                          : selectedIds.filter((id) => id !== session.id),
+                      );
+                    }}
+                    type="checkbox"
+                  />
+                </label>
+              )}
               <button
                 aria-description={description}
                 aria-label={name + ' ' + session.terminalType}
