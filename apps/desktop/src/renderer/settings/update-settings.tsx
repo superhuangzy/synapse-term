@@ -90,7 +90,7 @@ export function UpdateSettings({
   api: UpdateApi;
   isMac?: boolean;
 }): JSX.Element {
-  const { state, error, setError } = useUpdateState(api);
+  const { state, error, setError, retry } = useUpdateState(api);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [impact, setImpact] = useState<InstallationImpact | null>(null);
@@ -129,7 +129,14 @@ export function UpdateSettings({
       <div className="update-summary">
         <div className="update-version">
           <span>Synapse Term{state ? ` ${state.currentVersion}` : ''}</span>
-          <p role="status" aria-live="polite" className="update-status" data-phase={state?.phase}>
+          <p
+            role="status"
+            aria-live="polite"
+            className="update-status"
+            data-phase={state === undefined ? 'error' : state?.phase}
+            id="update-state-status"
+            tabIndex={state === undefined ? 0 : undefined}
+          >
             {state ? statusText(state) : (error ?? '正在读取更新状态')}
           </p>
           {error && state && (
@@ -155,6 +162,19 @@ export function UpdateSettings({
           )}
         </div>
         <div className="update-actions">
+          {!state && (
+            <button
+              type="button"
+              className="mcp-action-button"
+              aria-busy={state === null}
+              aria-describedby="update-state-status"
+              disabled={state === null}
+              onClick={() => void retry()}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              {state === null ? '正在读取更新状态…' : '重试读取更新状态'}
+            </button>
+          )}
           {check && (
             <button
               type="button"

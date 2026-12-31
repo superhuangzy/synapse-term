@@ -33,6 +33,11 @@
   color: var(--ui-text-muted);
 }
 
+.update-status:focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
 .update-status:is([data-phase='available'], [data-phase='ready']) {
   padding: 2px 7px;
   background: var(--ui-status-success-bg);
