@@ -10,7 +10,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 
 import type {
   McpApprovalMode,
@@ -21,6 +21,8 @@ import type {
 import { PendingButton } from '../feedback/pending-button.js';
 import { getSessionLabel } from '../session-alias.js';
 import { SettingsSwitch } from '../settings/settings-switch.js';
+import { useClipboardFeedback } from './use-clipboard-feedback.js';
+import './clipboard-feedback.css';
 import './mcp-settings-section.css';
 
 const MODES: Array<{
@@ -82,10 +84,30 @@ function statusLabel(settings: McpSettings, status: McpRuntimeStatus): string {
 
 export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
   const [portDraft, setPortDraft] = useState(String(props.settings.port));
-  const [copied, setCopied] = useState<CopyTarget>();
   const endpoint = endpointFor(props.settings, props.status);
   const token = props.settings.token;
   const authorizationHeader = token === undefined ? '' : `Authorization: Bearer ${token}`;
+  const copyContext = useMemo(
+    () => ({}),
+    [
+      props.settings.enabled,
+      props.settings.port,
+      token,
+      props.status.running,
+      props.status.port,
+      props.status.connectionString,
+    ],
+  );
+  const endpointCopy = useClipboardFeedback(
+    props.status.running ? endpoint : undefined,
+    copyContext,
+  );
+  const headerCopy = useClipboardFeedback(
+    props.status.running && token !== undefined ? authorizationHeader : undefined,
+    copyContext,
+  );
+  const tokenCopy = useClipboardFeedback(token, copyContext);
+  const copies = { endpoint: endpointCopy, header: headerCopy, token: tokenCopy };
   const displayedAuthorization =
     token === undefined
       ? '未生成 Token'
@@ -95,39 +117,27 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
     setPortDraft(String(props.settings.port));
   }, [props.settings.port]);
 
-  useEffect(() => {
-    if (copied === undefined) return;
-    const timer = setTimeout(() => setCopied(undefined), 1_800);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
   const renderCopyButton = (target: CopyTarget, value: string | undefined): JSX.Element => {
+    const copy = copies[target];
     const label = {
       endpoint: '复制连接串',
       header: '复制 Authorization 请求头',
       token: '复制 Token',
     }[target];
     const title = target === 'header' ? '复制请求头' : label;
-    const copy = async (): Promise<void> => {
-      if (!value || !navigator.clipboard) return;
-      try {
-        await navigator.clipboard.writeText(value);
-        setCopied(target);
-      } catch {
-        setCopied(undefined);
-      }
-    };
     return (
-      <button
+      <PendingButton
         aria-label={label}
-        className="mcp-icon-button"
+        busyLabel="复制中…"
+        className={copy.pending ? 'mcp-action-button is-compact' : 'mcp-icon-button'}
         disabled={!value}
-        onClick={copy}
-        type="button"
-        title={copied === target ? '已复制' : title}
+        onClick={copy.copy}
+        pending={copy.pending}
+        success={false}
+        title={copy.pending ? '复制中…' : copy.copied ? '已复制' : title}
       >
-        {copied === target ? <Check size={15} /> : <Copy size={15} />}
-      </button>
+        {copy.copied ? <Check size={15} /> : <Copy size={15} />}
+      </PendingButton>
     );
   };
 
@@ -181,6 +191,11 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                 />
                 {renderCopyButton('endpoint', props.status.running ? endpoint : undefined)}
               </div>
+              {endpointCopy.error && (
+                <p className="clipboard-feedback" role="alert">
+                  服务地址 {endpointCopy.error}
+                </p>
+              )}
             </div>
 
             <div className="mcp-field mcp-port-field">
@@ -226,6 +241,11 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                 </code>
                 {renderCopyButton('header', props.status.running ? authorizationHeader : undefined)}
               </div>
+              {headerCopy.error && (
+                <p className="clipboard-feedback" role="alert">
+                  Authorization 请求头 {headerCopy.error}
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -251,6 +271,11 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
             </button>
             {renderCopyButton('token', token)}
           </div>
+          {tokenCopy.error && (
+            <p className="clipboard-feedback" role="alert">
+              Token {tokenCopy.error}
+            </p>
+          )}
           <div className="mcp-token-actions">
             <button
               className="mcp-action-button"

@@ -1,11 +1,13 @@
 import { AlertTriangle, Check, Copy, Settings, Share2, Terminal, Unlink, X } from 'lucide-react';
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 
 import type { McpApprovalMode, McpRuntimeStatus } from '../../shared/contracts.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { PendingButton } from '../feedback/pending-button.js';
 import { isImeKey } from '../workspace/ime.js';
 import { buildShareText } from './share-text.js';
+import { useClipboardFeedback } from './use-clipboard-feedback.js';
+import './clipboard-feedback.css';
 
 const APPROVAL_MODE_LABELS: Record<McpApprovalMode, string> = {
   read_only: '只读',
@@ -34,8 +36,13 @@ export function ShareDialog({
   terminalType: string;
   title: string;
 }): JSX.Element {
-  const [copied, setCopied] = useState<'share' | 'id' | undefined>();
   const shareText = buildShareText({ sessionId, terminalType, title });
+  const copyContext = useMemo(
+    () => ({}),
+    [shareText, mcpStatus.running, mcpStatus.port, mcpStatus.connectionString],
+  );
+  const shareCopy = useClipboardFeedback(shareText, copyContext);
+  const idCopy = useClipboardFeedback(sessionId, copyContext);
 
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -55,14 +62,6 @@ export function ShareDialog({
       active = false;
     };
   }, [readApprovalMode]);
-
-  const copy = (value: string, target: 'share' | 'id'): void => {
-    if (typeof navigator === 'undefined' || navigator.clipboard === undefined) return;
-    void navigator.clipboard
-      .writeText(value)
-      .then(() => setCopied(target))
-      .catch(() => undefined);
-  };
 
   return (
     <div
@@ -174,22 +173,36 @@ export function ShareDialog({
         </div>
 
         <footer className="share-dialog-actions">
-          <button
+          {shareCopy.error && (
+            <p className="clipboard-feedback" role="alert">
+              共享提示词块{shareCopy.error}
+            </p>
+          )}
+          {idCopy.error && (
+            <p className="clipboard-feedback" role="alert">
+              裸 ID {idCopy.error}
+            </p>
+          )}
+          <PendingButton
+            busyLabel="复制中…"
             className="share-dialog-button is-primary"
-            onClick={() => copy(shareText, 'share')}
-            type="button"
+            onClick={shareCopy.copy}
+            pending={shareCopy.pending}
+            success={false}
           >
-            {copied === 'share' ? <Check size={16} /> : <Share2 size={16} />}
-            {copied === 'share' ? '已复制 Share Text' : '复制共享提示词块'}
-          </button>
-          <button
+            {shareCopy.copied ? <Check size={16} /> : <Share2 size={16} />}
+            {shareCopy.copied ? '已复制 Share Text' : '复制共享提示词块'}
+          </PendingButton>
+          <PendingButton
+            busyLabel="复制中…"
             className="share-dialog-button"
-            onClick={() => copy(sessionId, 'id')}
-            type="button"
+            onClick={idCopy.copy}
+            pending={idCopy.pending}
+            success={false}
           >
-            {copied === 'id' ? <Check size={16} /> : <Copy size={16} />}
-            {copied === 'id' ? '已复制裸 ID' : '仅复制裸 ID'}
-          </button>
+            {idCopy.copied ? <Check size={16} /> : <Copy size={16} />}
+            {idCopy.copied ? '已复制裸 ID' : '仅复制裸 ID'}
+          </PendingButton>
           {onUnshare !== undefined && (
             <PendingButton
               busyLabel="取消共享中…"

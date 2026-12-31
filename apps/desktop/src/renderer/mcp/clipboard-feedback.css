@@ -1,0 +1,14 @@
+.clipboard-feedback {
+  min-width: 0;
+  margin: 6px 0 0;
+  color: var(--ui-status-warning-fg);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.share-dialog-actions .clipboard-feedback {
+  flex-basis: 100%;
+  margin: 0;
+}
