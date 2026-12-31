@@ -117,6 +117,19 @@ describe('theme palette', () => {
     expect(resolveThemeCssVariables(lightState)).toEqual(BASE_THEME_PALETTES.light);
   });
 
+  it('keeps the logo visible when custom backgrounds reverse the scheme', () => {
+    const darkOnLight = resolveThemeCssVariables({
+      ...darkState,
+      customTheme: { ...darkState.customTheme, enabled: true, background: '#ffffff' },
+    });
+    const lightOnDark = resolveThemeCssVariables({
+      ...lightState,
+      customTheme: { ...lightState.customTheme, enabled: true, background: '#000000' },
+    });
+    expect(darkOnLight['--brand-logo-filter']).toBe('none');
+    expect(lightOnDark['--brand-logo-filter']).toBe('invert(1)');
+  });
+
   it('maps custom core colors onto surface, text and accent variables', () => {
     const state: ThemeState = {
       mode: 'dark',

@@ -923,8 +923,7 @@ button:focus-visible {
   --glass-shadow-soft: 0 1px 3px rgb(0 0 0 / 6%);
 }
 
-:root[data-theme='light']
-  :is(.session-tab-tools, .prototype-settings-button, .prototype-brand img, .prototype-header) {
+:root[data-theme='light'] :is(.session-tab-tools, .prototype-settings-button, .prototype-header) {
   box-shadow: none;
 }
 
@@ -977,15 +976,13 @@ button:focus-visible {
   border: 0 !important;
 }
 
+:is(.prototype-brand, .settings-workspace-brand, .pane-empty-state) > img {
+  filter: var(--brand-logo-filter);
+}
+
 .prototype-brand img {
   width: 30px !important;
   height: 30px !important;
-  box-sizing: border-box;
-  padding: 5px;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--glass-surface-soft);
-  box-shadow: inset 0 1px var(--glass-highlight);
 }
 
 .prototype-brand-name {

@@ -1,37 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg"
-     width="512"
-     height="512"
-     viewBox="0 0 512 512">
-
-    <defs>
-        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#3B82F6"/>
-            <stop offset="100%" stop-color="#06B6D4"/>
-        </linearGradient>
-    </defs>
-
-    <!-- Background -->
-    <rect x="48"
-          y="48"
-          width="416"
-          height="416"
-          rx="88"
-          fill="#111827"/>
-
-    <!-- Terminal prompt -->
-    <polyline points="124,184 220,256 124,328"
-              fill="none"
-              stroke="url(#g)"
-              stroke-width="26"
-              stroke-linecap="round"
-              stroke-linejoin="round"/>
-
-    <!-- Cursor block -->
-    <rect x="262"
-          y="220"
-          width="72"
-          height="72"
-          rx="16"
-          fill="url(#g)"/>
-
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 200 200" fill="#161719">
+  <path d="M105 95V56L145 79V60L105 37V12L179 55V114L162 124Z"/>
+  <path transform="rotate(120 100 100)" d="M105 95V56L145 79V60L105 37V12L179 55V114L162 124Z"/>
+  <path transform="rotate(240 100 100)" d="M105 95V56L145 79V60L105 37V12L179 55V114L162 124Z"/>
 </svg>

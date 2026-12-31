@@ -53,6 +53,7 @@ export function resetCustomCoreColors(
 export const BASE_THEME_PALETTES: Record<ThemeScheme, Record<string, string>> = {
   dark: {
     '--background': '#09090b',
+    '--brand-logo-filter': 'invert(1)',
     '--foreground': '#fafafa',
     '--card': '#09090b',
     '--card-foreground': '#fafafa',
@@ -113,6 +114,7 @@ export const BASE_THEME_PALETTES: Record<ThemeScheme, Record<string, string>> = 
   },
   light: {
     '--background': '#ffffff',
+    '--brand-logo-filter': 'none',
     '--foreground': '#09090b',
     '--card': '#ffffff',
     '--card-foreground': '#09090b',
@@ -278,6 +280,11 @@ export function resolveThemeCssVariables(state: ThemeState): Record<string, stri
   if (state.customTheme.enabled) {
     const { background, foreground, accent } = state.customTheme;
     variables['--background'] = background;
+    // Compare the original SVG fill with its CSS-inverted color.
+    variables['--brand-logo-filter'] =
+      contrastRatio('#161719', background) >= contrastRatio('#e9e8e6', background)
+        ? 'none'
+        : 'invert(1)';
     variables['--card'] = background;
     variables['--popover'] = background;
     variables['--terminal-bg'] = background;
