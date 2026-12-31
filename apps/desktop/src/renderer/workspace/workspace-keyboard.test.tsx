@@ -3,6 +3,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SessionSummary } from '../../preload/preload-api.js';
 import { createMockDesktopApi } from '../mock-api.js';
 
 let root: Root;
@@ -100,7 +101,68 @@ function element(selector: string): HTMLElement {
   return result;
 }
 
+async function startExecution(command: string) {
+  await act(async () => window.__synapseMockMcpApproval?.(command));
+  await act(async () => element('[data-decision="allow_once"]').click());
+  return element('[aria-label="中断外部执行"]');
+}
+
 describe('工作区与终端按键分派', () => {
+  it.each(['先结束', '先失败'])('外部执行%s仍保留中断失败提示，关闭后可继续输入', async (order) => {
+    const { write, session } = await mount('win32', 2);
+    const interrupt = await startExecution('first');
+    let reject!: (error: Error) => void;
+    write.mockReturnValueOnce(
+      new Promise<void>((_, fail) => {
+        reject = fail;
+      }),
+    );
+    await act(async () => interrupt.click());
+    if (order === '先失败') await act(async () => reject(new Error('写入失败')));
+    await act(async () => window.__synapseMockMcpFinish?.());
+    expect(document.querySelector('[data-testid="external-execution-banner"]')).toBeNull();
+    expect(document.querySelector('[aria-label="中断外部执行"]')).toBeNull();
+    expect(document.querySelector('[aria-label="外部执行中"]')).toBeNull();
+    await press('2', { ctrlKey: true });
+    if (order === '先结束') await act(async () => reject(new Error('写入失败')));
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    await press('1', { ctrlKey: true });
+    expect(element('[role="alert"]').textContent).toContain('中断未确认：写入失败');
+    const close = element('[aria-label="关闭中断提示"]');
+    close.focus();
+    await act(async () => close.click());
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(terminal());
+    await press('Escape');
+    expect(write.mock.calls).toEqual([
+      [session.id, '\x03'],
+      [session.id, '\x1b'],
+    ]);
+  });
+
+  it('外部执行期间 Session 退出时清除执行标记，保留终态操作', async () => {
+    const api = createMockDesktopApi();
+    const session: SessionSummary = {
+      id: 'session-1',
+      title: '终端',
+      terminalType: 'Zsh',
+      pty: 'running',
+    };
+    vi.spyOn(api.sessions, 'list').mockResolvedValue([session]);
+    let changed!: (session: SessionSummary) => void;
+    vi.spyOn(api.sessions, 'onChanged').mockImplementation((listener) => {
+      changed = listener;
+      return () => undefined;
+    });
+    window.synapseTerm = api;
+    await act(async () => root.render(<App />));
+    await startExecution('long-running-task');
+    expect(element('[aria-label="外部执行中"]')).toBeDefined();
+    await act(async () => changed({ ...session, pty: 'exited' }));
+    expect(document.querySelector('[aria-label="外部执行中"]')).toBeNull();
+    expect(element('[data-testid="session-ended-banner"]').textContent).toContain('重新启动');
+  });
+
   it('总览内 Escape 优先关闭总览并保留终端查找，Enter 长按不写入终端', async () => {
     const { write } = await mount('win32', 2);
     await press('f', { ctrlKey: true });

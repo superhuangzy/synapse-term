@@ -548,6 +548,74 @@ it('取消共享失败遮挡已提交的审批，消错后仍只允许一次未�
   expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
 });
 
+async function startExternalExecution(command: string): Promise<HTMLElement> {
+  await act(async () => window.__synapseMockMcpApproval?.(command));
+  await act(async () => element('[data-decision="allow_once"]').click());
+  return element('[aria-label="中断外部执行"]');
+}
+
+it('中断应答前重复点击、切换会话再返回都只写入一次，完成后仍可手动中断', async () => {
+  const interrupt = await startExternalExecution('long-running-task');
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const write = vi.spyOn(api.terminal, 'write').mockReturnValueOnce(pending);
+  await act(async () => {
+    interrupt.click();
+    interrupt.click();
+  });
+  await press(window, '2', { ctrlKey: true });
+  expect(document.querySelector('[aria-label="中断外部执行"]')).toBeNull();
+  await press(window, '1', { ctrlKey: true });
+  const resumed = element('[aria-label="中断外部执行"]');
+  await act(async () => resumed.click());
+  expect(write.mock.calls).toEqual([['session-1', '\x03']]);
+  expect(resumed.matches(':disabled')).toBe(true);
+  expect(resumed.getAttribute('aria-busy')).toBe('true');
+  expect(resumed.textContent).toContain('发送中');
+  await act(async () => finish());
+  expect(resumed.matches(':disabled')).toBe(false);
+  expect(resumed.getAttribute('aria-busy')).toBe('false');
+  expect(resumed.textContent).toBe('中断');
+  await act(async () => resumed.click());
+  expect(write).toHaveBeenCalledTimes(2);
+});
+
+it('新执行可独立中断，只显示本次中断的失败原因，手动重试后清除', async () => {
+  const first = await startExternalExecution('first');
+  let rejectFirst!: (error: Error) => void;
+  let rejectNext!: (error: Error) => void;
+  const write = vi
+    .spyOn(api.terminal, 'write')
+    .mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectFirst = reject;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectNext = reject;
+      }),
+    );
+  await act(async () => first.click());
+  await act(async () => window.__synapseMockMcpFinish?.());
+  const next = await startExternalExecution('next');
+  await act(async () => next.click());
+  expect(write).toHaveBeenCalledTimes(2);
+  await act(async () => rejectFirst(new Error('上一执行中断失败')));
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(next.matches(':disabled')).toBe(true);
+  await act(async () => rejectNext(new Error('Session is not running')));
+  expect(element('[role="alert"]').textContent).toContain('中断未确认：终端会话未在运行');
+  expect(element('code[aria-label="外部执行命令：next"]').textContent).toBe('next');
+  expect(next.matches(':disabled')).toBe(false);
+  expect(write).toHaveBeenCalledTimes(2);
+  await act(async () => next.click());
+  expect(write).toHaveBeenCalledTimes(3);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
 it('审批提交中不重复裁决，失败后保留卡片并允许重试', async () => {
   let reject!: (error: Error) => void;
   const pending = new Promise<void>((_, fail) => {

@@ -4,7 +4,6 @@ import { errorMessageZh } from '../i18n/zh-cn.js';
 
 import type {
   DesktopApi,
-  McpExecutionEvent,
   SessionSummary,
   TerminalAppearance,
   TerminalOutputEvent,
@@ -17,6 +16,7 @@ import { getSessionAvailability } from '../session-status.js';
 import { TerminalView, type TerminalSearchResults } from '../terminal/terminal-view.js';
 import { isImeKey } from './ime.js';
 import type { ViewMode } from './types.js';
+import type { WorkspaceExecution } from './use-mcp-workspace.js';
 
 const EMPTY_OUTPUT_EVENTS: readonly TerminalOutputEvent[] = [];
 
@@ -64,7 +64,7 @@ export function TerminalPane({
   api: DesktopApi;
   appearance: TerminalAppearance;
   busy: boolean;
-  execution: McpExecutionEvent | undefined;
+  execution: WorkspaceExecution | undefined;
   fitSignal: number;
   hasSessions: boolean;
   isFocused: boolean;
@@ -92,6 +92,8 @@ export function TerminalPane({
   }
 
   const interactive = isInteractiveSession(session);
+  const showExecution =
+    execution?.execution.phase === 'started' || execution?.interruptError !== undefined;
   const availability = getSessionAvailability(session);
   const reportWriteError = (error: unknown) =>
     setWriteError({ id: session.id, message: errorMessageZh(error) });
@@ -99,7 +101,7 @@ export function TerminalPane({
   return (
     <div className="pane-terminal-body flex min-h-0 flex-1 flex-col">
       <div className="external-execution-slot">
-        {paneLabel && interactive && !execution && writeError?.id !== session.id && (
+        {paneLabel && interactive && !showExecution && writeError?.id !== session.id && (
           <div className="pane-session-label" title={paneLabel.name}>
             <span className="pane-session-title">{session.title}</span>
             {paneLabel.suffix && <span className="pane-session-id">…{paneLabel.suffix}</span>}
@@ -114,12 +116,7 @@ export function TerminalPane({
             </button>
           </div>
         )}
-        {execution !== undefined && interactive && (
-          <ExternalExecutionStatus
-            execution={execution}
-            onInterrupt={() => void api.terminal.write(session.id, '\x03').catch(reportWriteError)}
-          />
-        )}
+        {showExecution && interactive && <ExternalExecutionStatus {...execution} />}
         {!interactive && availability !== undefined && (
           <aside
             aria-label="会话终态提示"

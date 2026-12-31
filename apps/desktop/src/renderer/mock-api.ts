@@ -278,8 +278,9 @@ export function createMockDesktopApi(): DesktopApi {
     },
     terminal: {
       write: async (sessionId, data) => {
-        globalThis.window?.__synapseMockTerminalWrite?.(sessionId, data);
+        const reply = globalThis.window?.__synapseMockTerminalWrite?.(sessionId, data);
         emitOutput({ sessionId, sequence: outputSequence++, data });
+        if (reply instanceof Promise) await reply;
       },
       resize: async (sessionId, columns, rows) => {
         globalThis.window?.__synapseMockTerminalResize?.(sessionId, columns, rows);
