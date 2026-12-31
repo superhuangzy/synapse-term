@@ -7,7 +7,6 @@ import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
 import { matchesSessionQuery } from './session-query.js';
 import { SessionListItemContent } from './session-list-item-content.js';
-import './session-overview.css';
 
 type OverviewFilter = 'all' | 'unseen' | 'shared' | 'running' | 'ended';
 
@@ -264,7 +263,7 @@ export function SessionOverview({
               <button
                 aria-haspopup="menu"
                 aria-label={'会话操作 ' + name}
-                className="session-all-close session-overview-menu"
+                className="session-overview-menu"
                 onClick={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   onOpenMenu(session.id, rect.left, rect.bottom + 4);

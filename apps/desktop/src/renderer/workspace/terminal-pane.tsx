@@ -43,6 +43,8 @@ export function TerminalPane({
   fitSignal,
   hasSessions,
   isFocused,
+  isRestarting,
+  paneLabel,
   isSearchOpen,
   onCloseSession,
   onOpenNewSession,
@@ -66,6 +68,8 @@ export function TerminalPane({
   fitSignal: number;
   hasSessions: boolean;
   isFocused: boolean;
+  isRestarting: boolean;
+  paneLabel: { name: string; suffix: string } | undefined;
   isSearchOpen: boolean;
   onCloseSession: (session: SessionSummary) => void;
   onOpenNewSession: () => void;
@@ -84,50 +88,10 @@ export function TerminalPane({
 }): JSX.Element {
   const [writeError, setWriteError] = useState<{ id: string; message: string }>();
   if (session === undefined) {
-    return hasSessions ? (
-      <div className="pane-empty-state flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <p className="text-sm font-medium text-foreground">此窗格未显示 Session</p>
-        <p className="text-xs text-muted-foreground">
-          从上方标签选择已有会话，或在此窗格新建终端。
-        </p>
-        <button
-          aria-label="在此窗格新建终端会话"
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-          onClick={onOpenNewSession}
-          type="button"
-        >
-          <Plus size={14} />
-          新建终端会话
-        </button>
-      </div>
-    ) : (
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
-        <img
-          alt="Synapse Term logo"
-          className="h-14 w-14"
-          height={56}
-          src={synapseTermLogoUrl}
-          width={56}
-        />
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">暂无终端会话</p>
-          <p className="text-xs text-muted-foreground">
-            新终端将从当前用户主目录启动，在终端中自行完成跳转与认证。
-          </p>
-        </div>
-        <button
-          aria-label="快速新建终端会话"
-          className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-          onClick={onOpenNewSession}
-          type="button"
-        >
-          <Plus size={16} />
-          新建终端会话
-        </button>
-      </div>
-    );
+    return <EmptyPane hasSessions={hasSessions} onOpenNewSession={onOpenNewSession} />;
   }
 
+  const interactive = isInteractiveSession(session);
   const availability = getSessionAvailability(session);
   const reportWriteError = (error: unknown) =>
     setWriteError({ id: session.id, message: errorMessageZh(error) });
@@ -135,7 +99,14 @@ export function TerminalPane({
   return (
     <div className="pane-terminal-body flex min-h-0 flex-1 flex-col">
       <div className="external-execution-slot">
-        {writeError?.id === session.id && isInteractiveSession(session) && (
+        {paneLabel && interactive && !execution && writeError?.id !== session.id && (
+          <div className="pane-session-label" title={paneLabel.name}>
+            <span className="pane-session-title">{session.title}</span>
+            {paneLabel.suffix && <span className="pane-session-id">…{paneLabel.suffix}</span>}
+            <span className="pane-session-type">{session.terminalType}</span>
+          </div>
+        )}
+        {writeError?.id === session.id && interactive && (
           <div role="alert" className="session-ended-banner is-error">
             输入未确认：{writeError.message}
             <button type="button" onClick={() => setWriteError(undefined)}>
@@ -143,13 +114,13 @@ export function TerminalPane({
             </button>
           </div>
         )}
-        {execution !== undefined && isInteractiveSession(session) && (
+        {execution !== undefined && interactive && (
           <ExternalExecutionStatus
             execution={execution}
             onInterrupt={() => void api.terminal.write(session.id, '\x03').catch(reportWriteError)}
           />
         )}
-        {!isInteractiveSession(session) && availability !== undefined && (
+        {!interactive && availability !== undefined && (
           <aside
             aria-label="会话终态提示"
             className={`session-ended-banner is-${availability.tone}`}
@@ -164,13 +135,14 @@ export function TerminalPane({
             </div>
             <div className="session-ended-actions">
               <button
+                aria-busy={isRestarting}
                 className="session-ended-button is-primary"
                 disabled={busy}
                 onClick={() => void onRestartSession(session)}
                 type="button"
               >
                 <RotateCw aria-hidden="true" size={13} />
-                重新启动
+                {isRestarting ? '重启中…' : '重新启动'}
               </button>
               <button
                 className="session-ended-button"
@@ -261,6 +233,37 @@ export function TerminalPane({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function EmptyPane({
+  hasSessions,
+  onOpenNewSession,
+}: {
+  hasSessions: boolean;
+  onOpenNewSession: () => void;
+}): JSX.Element {
+  return (
+    <div className="pane-empty-state">
+      {!hasSessions && (
+        <img alt="Synapse Term logo" height={56} src={synapseTermLogoUrl} width={56} />
+      )}
+      <p className="pane-empty-title">{hasSessions ? '此窗格未显示 Session' : '暂无终端会话'}</p>
+      <p className="pane-empty-hint">
+        {hasSessions
+          ? '从上方标签选择已有会话，或在此窗格新建终端。'
+          : '新终端将从当前用户主目录启动，在终端中自行完成跳转与认证。'}
+      </p>
+      <button
+        aria-label={hasSessions ? '在此窗格新建终端会话' : '快速新建终端会话'}
+        className="pane-empty-create"
+        onClick={onOpenNewSession}
+        type="button"
+      >
+        <Plus aria-hidden="true" size={16} />
+        新建终端会话
+      </button>
     </div>
   );
 }

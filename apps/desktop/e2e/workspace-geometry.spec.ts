@@ -580,6 +580,24 @@ test('方向键进入空窗格后不再输入旧终端，收起保留相邻 Sess
   expect(await writes.jsonValue()).toEqual([]);
 });
 
+test('最小分屏显示同名会话后缀，关闭后新建和收起均可直接操作', async ({ page }) => {
+  const panes = await openNestedPanes(page);
+  const last = panes.last();
+  await page.setViewportSize({ width: 360, height: 600 });
+  for (let i = 0; i < 5; i += 1) {
+    await page.getByRole('separator', { name: '调整左右窗格比例' }).press('ArrowRight');
+    await page.getByRole('separator', { name: '调整上下窗格比例' }).press('ArrowDown');
+  }
+  await page.keyboard.press('Control+3');
+  await expect(last).toHaveCSS('width', '144px');
+  await expect(last).toHaveCSS('height', '180px');
+  await closeSessionInPlace(page, panes);
+  await expectCenterHit(last.getByRole('button', { name: '在此窗格新建终端会话' }));
+  await expectCenterHit(last.getByRole('button', { name: '收起空窗格' }));
+  await expect(panes.first().locator('.pane-session-id')).toHaveText('…on-1');
+  await expect(panes.nth(1).locator('.pane-session-id')).toHaveText('…on-2');
+});
+
 for (const banner of ['外部执行', '终态'] as const) {
   test(`最小窗格的${banner}横幅给终端适配和查找操作保留空间`, async ({ page }) => {
     await observeTerminalResizes(page);

@@ -1,4 +1,15 @@
-import { AlertTriangle, Check, Copy, Eye, EyeOff, RefreshCw, Server, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  ShieldCheck,
+  ShieldAlert,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useState, type JSX } from 'react';
 
 import type {
@@ -9,25 +20,30 @@ import type {
 } from '../../shared/contracts.js';
 import { PendingButton } from '../feedback/pending-button.js';
 import { getSessionLabel } from '../session-alias.js';
+import { SettingsSwitch } from '../settings/settings-switch.js';
 import './mcp-settings-section.css';
 
 const MODES: Array<{
   label: string;
   value: McpApprovalMode;
   description: string;
+  icon: LucideIcon;
 }> = [
   {
     value: 'read_only',
+    icon: Eye,
     label: '只读',
     description: '仅允许观察类外部调用，不执行命令。',
   },
   {
     value: 'managed',
+    icon: ShieldCheck,
     label: '托管',
     description: '低危调用自动通过，高危调用显示审批卡片。',
   },
   {
     value: 'full',
+    icon: ShieldAlert,
     label: '完全权限',
     description: '自动放行执行权，但输出仍统一脱敏。',
   },
@@ -50,46 +66,6 @@ export interface McpSettingsViewProps {
   onToggleShowToken: () => void;
 }
 
-export interface GeneralSettingsViewProps {
-  busy: boolean;
-  onToggleHideProbeEcho: (hide: boolean) => void;
-  settings: { hideCompletionProbeEcho: boolean };
-}
-
-export function GeneralSettingsView({
-  busy,
-  onToggleHideProbeEcho,
-  settings,
-}: GeneralSettingsViewProps): JSX.Element {
-  return (
-    <section
-      aria-labelledby="general-settings-title"
-      className="settings-group general-settings-card"
-      data-testid="general-settings-section"
-    >
-      <h2 id="general-settings-title">终端显示</h2>
-      <label className="mcp-switch-control">
-        <input
-          aria-label="隐藏自动 Probe 回显"
-          aria-describedby="probe-echo-description"
-          checked={settings.hideCompletionProbeEcho}
-          disabled={busy}
-          onChange={(event) => onToggleHideProbeEcho(event.target.checked)}
-          type="checkbox"
-        />
-        <span aria-hidden="true" className="mcp-switch-track">
-          <span className="mcp-switch-thumb" />
-        </span>
-        <span className="mcp-switch-label">隐藏自动 Probe 回显</span>
-      </label>
-      <p className="general-settings-safety-note" id="probe-echo-description">
-        仅控制本地终端 UI 是否显示 Synapse Term 自动 Probe 的回显。Probe 仍会写入当前 PTY，
-        关闭隐藏不会阻止目标 Shell、SSH 或远程服务器记录 Probe。
-      </p>
-    </section>
-  );
-}
-
 function endpointFor(settings: McpSettings, status: McpRuntimeStatus): string {
   return status.connectionString ?? `http://127.0.0.1:${settings.port}/mcp`;
 }
@@ -97,20 +73,6 @@ function endpointFor(settings: McpSettings, status: McpRuntimeStatus): string {
 function maskedToken(token: string | undefined): string {
   if (token === undefined) return '未生成 Token';
   return '•'.repeat(Math.max(12, Math.min(28, token.length)));
-}
-
-function copyValue(
-  value: string,
-  target: CopyTarget,
-  setCopied: (target: CopyTarget) => void,
-): void {
-  if (typeof navigator === 'undefined' || navigator.clipboard === undefined || value.length === 0) {
-    return;
-  }
-  void navigator.clipboard
-    .writeText(value)
-    .then(() => setCopied(target))
-    .catch(() => undefined);
 }
 
 function statusLabel(settings: McpSettings, status: McpRuntimeStatus): string {
@@ -139,6 +101,36 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
     return () => clearTimeout(timer);
   }, [copied]);
 
+  const renderCopyButton = (target: CopyTarget, value: string | undefined): JSX.Element => {
+    const label = {
+      endpoint: '复制连接串',
+      header: '复制 Authorization 请求头',
+      token: '复制 Token',
+    }[target];
+    const title = target === 'header' ? '复制请求头' : label;
+    const copy = async (): Promise<void> => {
+      if (!value || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        setCopied(target);
+      } catch {
+        setCopied(undefined);
+      }
+    };
+    return (
+      <button
+        aria-label={label}
+        className="mcp-icon-button"
+        disabled={!value}
+        onClick={copy}
+        type="button"
+        title={copied === target ? '已复制' : title}
+      >
+        {copied === target ? <Check size={15} /> : <Copy size={15} />}
+      </button>
+    );
+  };
+
   const commitPort = (): void => {
     const port = Number(portDraft);
     if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -157,7 +149,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
 
       <div className="mcp-settings-grid">
         <section className="settings-group" aria-labelledby="mcp-connection-title">
-          <div className="mcp-card-heading settings-group-heading">
+          <div className="mcp-section-heading mcp-service-heading">
             <div>
               <h3 id="mcp-connection-title">内嵌 MCP Server</h3>
               <div
@@ -168,19 +160,12 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                 <span>运行状态：{statusLabel(props.settings, props.status)}</span>
               </div>
             </div>
-            <label className="mcp-switch-control">
-              <input
-                aria-label="启用本机 MCP 端点"
-                checked={props.settings.enabled}
-                disabled={props.busy}
-                onChange={(event) => props.onToggleEnabled(event.target.checked)}
-                type="checkbox"
-              />
-              <span aria-hidden="true" className="mcp-switch-track">
-                <span className="mcp-switch-thumb" />
-              </span>
-              <span className="mcp-switch-label">启用本机 MCP 端点</span>
-            </label>
+            <SettingsSwitch
+              label="启用本机 MCP 端点"
+              checked={props.settings.enabled}
+              disabled={props.busy}
+              onChange={props.onToggleEnabled}
+            />
           </div>
 
           <div className="mcp-connection-grid">
@@ -194,16 +179,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                   readOnly
                   value={endpoint}
                 />
-                <button
-                  aria-label="复制连接串"
-                  className="mcp-icon-button"
-                  disabled={!props.status.running}
-                  onClick={() => copyValue(endpoint, 'endpoint', setCopied)}
-                  type="button"
-                  title={copied === 'endpoint' ? '已复制' : '复制连接串'}
-                >
-                  {copied === 'endpoint' ? <Check size={15} /> : <Copy size={15} />}
-                </button>
+                {renderCopyButton('endpoint', props.status.running ? endpoint : undefined)}
               </div>
             </div>
 
@@ -241,31 +217,25 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
 
             <div className="mcp-field mcp-field-wide">
               <span>Authorization 请求头</span>
-              <div className="mcp-secret-row">
-                <code aria-label="Authorization 请求头" className="mcp-secret-value">
+              <div className="mcp-input-action-row">
+                <code
+                  aria-label="Authorization 请求头"
+                  className={token === undefined ? 'is-empty' : ''}
+                >
                   {displayedAuthorization}
                 </code>
-                <button
-                  aria-label="复制 Authorization 请求头"
-                  className="mcp-icon-button"
-                  disabled={!props.status.running || authorizationHeader.length === 0}
-                  onClick={() => copyValue(authorizationHeader, 'header', setCopied)}
-                  type="button"
-                  title={copied === 'header' ? '已复制' : '复制请求头'}
-                >
-                  {copied === 'header' ? <Check size={15} /> : <Copy size={15} />}
-                </button>
+                {renderCopyButton('header', props.status.running ? authorizationHeader : undefined)}
               </div>
             </div>
           </div>
         </section>
 
-        <section className="settings-group" aria-labelledby="mcp-token-title">
-          <div className="mcp-card-heading">
+        <section className="settings-group mcp-token-section" aria-labelledby="mcp-token-title">
+          <div className="mcp-section-heading">
             <h3 id="mcp-token-title">访问 Token</h3>
             <p>仅向可信的本机外部客户端提供 Token。</p>
           </div>
-          <div className="mcp-token-display">
+          <div className="mcp-input-action-row">
             <code className={token === undefined ? 'is-empty' : ''}>
               {props.showToken ? (token ?? '未生成 Token') : maskedToken(token)}
             </code>
@@ -279,16 +249,7 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
             >
               {props.showToken ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
-            <button
-              aria-label="复制 Token"
-              className="mcp-icon-button"
-              disabled={token === undefined}
-              onClick={() => copyValue(token ?? '', 'token', setCopied)}
-              type="button"
-              title={copied === 'token' ? '已复制' : '复制 Token'}
-            >
-              {copied === 'token' ? <Check size={15} /> : <Copy size={15} />}
-            </button>
+            {renderCopyButton('token', token)}
           </div>
           <div className="mcp-token-actions">
             <button
@@ -310,11 +271,8 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
           </div>
         </section>
 
-        <section
-          className="settings-group mcp-settings-card-wide"
-          aria-labelledby="mcp-approval-title"
-        >
-          <div className="mcp-card-heading">
+        <section className="settings-group mcp-settings-wide" aria-labelledby="mcp-approval-title">
+          <div className="mcp-section-heading">
             <h3 id="mcp-approval-title">审批模式</h3>
           </div>
           <div aria-labelledby="mcp-approval-title" className="mcp-mode-options" role="radiogroup">
@@ -333,7 +291,10 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
                   value={mode.value}
                 />
                 <span className="mcp-mode-copy">
-                  <span className="mcp-mode-title">{mode.label}</span>
+                  <span className="mcp-mode-title">
+                    <mode.icon aria-hidden="true" size={16} />
+                    {mode.label}
+                  </span>
                   <span className="mcp-mode-description">{mode.description}</span>
                 </span>
               </label>
@@ -349,25 +310,13 @@ export function McpSettingsView(props: McpSettingsViewProps): JSX.Element {
           )}
         </section>
 
-        <section
-          className="settings-group mcp-settings-card-wide"
-          aria-labelledby="mcp-shared-title"
-        >
-          <div className="mcp-card-heading mcp-shared-heading">
-            <div>
-              <h3 id="mcp-shared-title">已共享 Session</h3>
-            </div>
+        <section className="settings-group mcp-settings-wide" aria-labelledby="mcp-shared-title">
+          <div className="mcp-section-heading mcp-shared-heading">
+            <h3 id="mcp-shared-title">已共享 Session</h3>
             <span className="mcp-count-badge">{props.shared.length}</span>
           </div>
           {props.shared.length === 0 ? (
-            <div className="mcp-empty-state">
-              <span className="mcp-empty-icon" aria-hidden="true">
-                <Server size={17} />
-              </span>
-              <div>
-                <strong>暂无共享 Session</strong>
-              </div>
-            </div>
+            <p className="mcp-empty-state">暂无共享 Session</p>
           ) : (
             <ul className="mcp-shared-list">
               {props.shared.map((session) => (

@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test';
 
+test('短窗口内新建会话的标题和操作保持可见，Tab 可进入表单内容', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 320 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '新建终端会话', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '新建终端会话' });
+  const alias = dialog.getByLabel('Session Alias');
+  await expect(alias).toBeFocused();
+  await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: '创建会话' })).toBeInViewport({ ratio: 1 });
+  await alias.press('Tab');
+  await expect(dialog.getByRole('combobox')).toBeFocused();
+  await expect(dialog.getByRole('combobox')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+});
+
 test('关闭确认时按键留在弹窗，取消后回到原终端', async ({ page }) => {
   await page.goto('/?sessions=1');
   const terminal = page.getByRole('textbox', { name: 'Terminal input' });

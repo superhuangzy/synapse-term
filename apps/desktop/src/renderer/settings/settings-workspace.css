@@ -1,31 +1,37 @@
 .settings-workspace-shell {
   --settings-gap: 16px;
+  --settings-section-gap: 24px;
   --settings-inset: 16px;
-  --settings-surface: var(--surface-dialog);
-  --settings-muted-surface: var(--surface-button);
-  --settings-page: color-mix(in srgb, var(--ui-surface-base) 97%, var(--ui-text-primary));
-  --settings-rule: color-mix(in srgb, var(--ui-text-primary) 14%, var(--ui-surface-base));
+  --settings-surface: var(--ui-surface-base);
+  --settings-page: var(--settings-surface);
+  --settings-muted-surface: color-mix(in srgb, var(--settings-surface) 92%, #8498bd);
+  --settings-control-border: #656570;
+  --settings-rule: color-mix(in srgb, var(--ui-text-primary) 14%, var(--settings-surface));
+  position: absolute;
+  inset: 0;
   z-index: 60;
   isolation: isolate;
-  background: var(--ui-surface-base);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--settings-page);
   color: var(--ui-text-primary);
   font-size: 13px;
   line-height: 1.5;
   letter-spacing: 0;
 }
 
+:root[data-theme='light'] .settings-workspace-shell:not([data-custom-theme]) {
+  --settings-control-border: #888892;
+}
+
 .settings-workspace-shell[data-custom-theme] {
-  --settings-surface: var(--ui-surface-base);
-  --settings-muted-surface: var(--ui-surface-base);
-  --settings-page: var(--ui-surface-base);
+  --settings-control-border: var(--ui-border-strong);
+  --settings-muted-surface: var(--settings-surface);
 }
 
 .settings-group {
   min-width: 0;
-  padding: var(--settings-inset);
-  border: 1px solid var(--settings-rule);
-  border-radius: 12px;
-  background: var(--settings-surface);
 }
 
 .settings-group :is(h2, h3) {
@@ -33,8 +39,7 @@
   font-weight: 600;
 }
 
-.settings-group-heading,
-.general-settings-card {
+.settings-group-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,13 +47,27 @@
   justify-content: space-between;
 }
 
-.general-settings-card {
-  margin-top: var(--settings-gap);
+.settings-group-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
-.general-settings-safety-note {
-  width: 100%;
+
+.settings-group-heading h2 svg {
   color: var(--ui-text-muted);
-  line-height: 1.65;
+}
+
+.general-settings-section {
+  margin-top: var(--settings-section-gap);
+  padding-top: var(--settings-section-gap);
+  border-top: 1px solid var(--settings-rule);
+}
+
+.general-settings-safety-note {
+  margin-top: 8px;
+  max-width: 76ch;
+  color: var(--ui-text-muted);
+  line-height: 1.75;
 }
 
 .settings-panel :is(input, select, summary, a):focus-visible {
@@ -59,6 +78,7 @@
 .settings-panel :is(.mcp-action-button, .mcp-icon-button, .theme-terminal-reset) {
   --action-bg: var(--settings-surface);
   --action-fg: var(--ui-text-primary);
+  --action-border: var(--settings-control-border);
 }
 
 .settings-panel .mcp-action-button.is-primary {
@@ -74,10 +94,10 @@
 
 .settings-panel :is(.mcp-action-button, .mcp-icon-button, .theme-terminal-reset):disabled {
   opacity: 1;
-  border-style: dashed;
+  border-style: solid;
   --action-bg: var(--settings-muted-surface);
   --action-fg: var(--ui-text-muted);
-  --action-border: var(--ui-border-strong);
+  --action-border: var(--settings-control-border);
 }
 
 .settings-workspace-main > .settings-error {
@@ -110,9 +130,9 @@
 }
 .mcp-switch-track {
   flex: none;
-  width: 38px;
-  padding: 3px;
-  border: 1px solid var(--ui-border-strong);
+  width: 36px;
+  padding: 2px;
+  border: 1px solid var(--settings-control-border);
   border-radius: 999px;
   background: var(--settings-muted-surface);
 }
@@ -122,6 +142,7 @@
   height: 14px;
   border-radius: 50%;
   background: var(--ui-text-muted);
+  transition: transform 120ms ease;
 }
 .mcp-switch-control input:checked + .mcp-switch-track {
   background: var(--ui-focus-ring);
@@ -144,14 +165,25 @@
 }
 
 .settings-workspace-header {
-  position: relative;
   display: flex;
   align-items: center;
   flex: none;
-  height: 54px;
-  padding-inline: 16px;
+  height: 48px;
+  padding-inline: 14px;
   gap: 16px;
   border-bottom: 1px solid var(--settings-rule);
+}
+
+.settings-workspace-shell[data-desktop-platform='darwin'] .settings-workspace-header {
+  padding-left: 116px;
+}
+
+.settings-workspace-shell[data-desktop-platform='win32'] .settings-workspace-header {
+  padding-right: 142px;
+}
+
+.settings-workspace-shell[data-desktop-platform] .settings-workspace-header {
+  -webkit-app-region: drag;
 }
 
 .settings-back-button,
@@ -159,31 +191,37 @@
 .settings-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-weight: 550;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.settings-back-button {
+  -webkit-app-region: no-drag;
 }
 
 .settings-workspace-brand {
-  padding-left: 16px;
-  border-left: 1px solid var(--settings-rule);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .settings-workspace-brand h1 {
   color: var(--ui-text-muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .settings-back-button,
 .settings-nav-item {
   min-height: 34px;
   padding-inline: 10px;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--ui-text-secondary);
 }
 
 .settings-back-button:hover,
 .settings-nav-item:hover {
-  background: var(--surface-button);
-  color: var(--text-body);
+  background: var(--settings-muted-surface);
+  color: var(--ui-text-primary);
 }
 
 .settings-workspace-main {
@@ -202,9 +240,10 @@
   grid-area: nav;
   display: grid;
   align-content: start;
-  gap: 5px;
-  padding: 24px 14px;
+  gap: 4px;
+  padding: 24px 12px;
   border-right: 1px solid var(--settings-rule);
+  background: var(--settings-muted-surface);
 }
 
 .settings-nav-item {
@@ -212,11 +251,19 @@
   padding-inline: 14px;
   gap: 11px;
 }
+
+.settings-nav-item:hover {
+  background: var(--settings-page);
+}
+
 .settings-nav-item.is-active {
-  background: var(--ui-status-info-bg);
+  background: color-mix(in srgb, var(--ui-status-info-bg) 93%, var(--ui-status-info-fg));
   color: var(--ui-status-info-fg);
-  box-shadow: inset 3px 0 currentColor;
   font-weight: 650;
+}
+
+.settings-nav-item.is-active svg {
+  stroke-width: 2.5;
 }
 
 .update-nav-indicator {
@@ -227,12 +274,15 @@
   background: var(--ui-status-success-fg);
 }
 
+.settings-workspace-shell[data-custom-theme] .update-nav-indicator {
+  background: currentColor;
+}
+
 .settings-panel {
   grid-area: content;
   min-width: 0;
   overflow-y: auto;
-  padding: 20px var(--settings-gutter);
-  background: var(--settings-page);
+  padding: 24px var(--settings-gutter) 32px;
   scroll-padding: 16px;
 }
 
@@ -240,15 +290,17 @@
   max-width: 960px;
   margin-inline: auto;
 }
+
 .settings-page-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--settings-gap);
+  margin-bottom: var(--settings-section-gap);
 }
+
 .settings-page-heading h2 {
-  font-size: 23px;
-  line-height: 30px;
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 650;
 }
 
@@ -270,9 +322,6 @@
     padding: 0;
     gap: 6px;
   }
-  .settings-nav-item.is-active {
-    box-shadow: inset 0 -3px currentColor;
-  }
   .update-nav-indicator {
     margin-left: 0;
   }
@@ -281,27 +330,28 @@
 @media (max-width: 560px) {
   .settings-workspace-shell {
     --settings-gap: 12px;
-    --settings-inset: 14px;
+    --settings-section-gap: 16px;
+    --settings-inset: 12px;
   }
   .settings-workspace-header {
     padding-inline: 8px;
     gap: 8px;
   }
   .settings-back-button {
-    font-size: 0;
-    gap: 0;
+    padding: 8px;
   }
-  .settings-workspace-brand {
-    padding-left: 12px;
-  }
-  .settings-workspace-brand span {
+  .settings-back-button span,
+  .settings-workspace-shell[data-desktop-platform] .settings-workspace-brand span {
     display: none;
   }
   .settings-workspace-main {
-    --settings-gutter: 12px;
+    --settings-gutter: 16px;
   }
   .settings-panel {
-    padding: 14px var(--settings-gutter) 24px;
+    padding: 16px var(--settings-gutter) 24px;
+  }
+  .settings-page-heading {
+    margin-bottom: var(--settings-gap);
   }
   .settings-page-heading h2 {
     font-size: 20px;

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { GeneralSettingsView, McpSettingsView } from '../mcp/mcp-settings-section.js';
+import { McpSettingsView } from '../mcp/mcp-settings-section.js';
 import { createMockDesktopApi } from '../mock-api.js';
+import { GeneralSettingsView } from './general-settings-view.js';
 import { SettingsWorkspace } from './settings-workspace.js';
 
 describe('SettingsWorkspace', () => {

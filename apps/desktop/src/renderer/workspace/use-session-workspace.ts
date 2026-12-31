@@ -125,6 +125,7 @@ export interface SessionWorkspace {
   requestClosePane: (paneId: string) => void;
   requestCloseSelected: (ids: readonly string[]) => void;
   requestRename: (session: SessionSummary) => void;
+  restartingSessionId: string | undefined;
   restartSession: (session: SessionSummary) => Promise<void>;
   selectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
   sessionSearch: string;
@@ -160,13 +161,16 @@ export function useSessionWorkspace(
 ): SessionWorkspace {
   const [sessionEntries, setSessions] = useState<SessionSummary[]>([]);
   // 重启通知只有新 ID。响应确认替换关系前，保留已有标签的实时状态，暂不展示未匹配的新项。
-  const [knownDuringRestart, setKnownDuringRestart] = useState<ReadonlySet<string>>();
+  const [pendingRestart, setPendingRestart] = useState<{
+    targetId: string;
+    knownIds: ReadonlySet<string>;
+  }>();
   const sessions = useMemo(
     () =>
-      knownDuringRestart === undefined
+      pendingRestart === undefined
         ? sessionEntries
-        : sessionEntries.filter((item) => knownDuringRestart.has(item.id)),
-    [knownDuringRestart, sessionEntries],
+        : sessionEntries.filter((item) => pendingRestart.knownIds.has(item.id)),
+    [pendingRestart, sessionEntries],
   );
   // 显式关闭的 ID 在本窗口生命周期内不再接受状态事件新增，拦截迟到退出造成的死终端。
   const closedSessionIds = useRef(new Set<string>());
@@ -257,9 +261,9 @@ export function useSessionWorkspace(
           next[index] = session;
           return next;
         });
-        if (!isInteractiveSession(session)) void refreshSharedSessions();
+        if (!isInteractiveSession(session)) removeSharedSession(session.id);
       }),
-    [api, refreshSharedSessions],
+    [api, removeSharedSession],
   );
 
   // 清理已关闭 Session 的绑定，保证窗格不显示不存在的 Session。
@@ -403,7 +407,13 @@ export function useSessionWorkspace(
 
   const upsertSession = useCallback((session: SessionSummary): void => {
     // 并行手动新建或拆分已经有自己的响应，无须等待重启。
-    setKnownDuringRestart((current) => current && new Set(current).add(session.id));
+    setPendingRestart(
+      (current) =>
+        current && {
+          ...current,
+          knownIds: new Set(current.knownIds).add(session.id),
+        },
+    );
     setSessions((current) => {
       const index = current.findIndex((item) => item.id === session.id);
       if (index < 0) return [...current, session];
@@ -543,7 +553,10 @@ export function useSessionWorkspace(
         reportError('未找到可用的本地 Shell，无法重新启动。');
         return;
       }
-      setKnownDuringRestart(new Set(sessions.map((item) => item.id)));
+      setPendingRestart({
+        targetId: session.id,
+        knownIds: new Set(sessions.map((item) => item.id)),
+      });
       try {
         const remaining = sessions.filter((candidate) => candidate.id !== session.id);
         const launch = buildSessionLaunch(session.title, environment.home, matched, remaining);
@@ -564,7 +577,7 @@ export function useSessionWorkspace(
       } catch (error) {
         reportError(errorMessageZh(error));
       } finally {
-        setKnownDuringRestart(undefined);
+        setPendingRestart(undefined);
       }
     },
     [
@@ -721,7 +734,7 @@ export function useSessionWorkspace(
     activeSession,
     activeSessionId: activeSession?.id ?? '',
     batchConfirmation,
-    busy: busy || knownDuringRestart !== undefined,
+    busy: busy || pendingRestart !== undefined,
     cancelCloseBatch,
     cancelCloseSession,
     cancelRename,
@@ -758,6 +771,7 @@ export function useSessionWorkspace(
     requestClosePane,
     requestCloseSelected,
     requestRename,
+    restartingSessionId: pendingRestart?.targetId,
     restartSession,
     selectSession,
     sessionSearch,

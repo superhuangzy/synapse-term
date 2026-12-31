@@ -312,6 +312,8 @@ describe('重新启动 Session', () => {
     const layout = workspace.layout;
     await act(async () => window.__synapseMockTerminalOutput?.(old.id, '最后一行'));
     await act(async () => workspace.restartSession(old));
+    expect(workspace.restartingSessionId).toBeUndefined();
+    expect(workspace.busy).toBe(false);
     expect(workspace.layout).toEqual(layout);
     expect(workspace.sessions).toEqual([old]);
     expect(options.outputHistoryRef.current.get(old.id)?.[0]?.data).toBe('最后一行');

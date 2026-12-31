@@ -1,0 +1,110 @@
+.command-palette-backdrop {
+  z-index: 70;
+  align-items: flex-start;
+  padding-top: min(16vh, 140px);
+}
+
+.command-palette {
+  width: min(560px, 100%);
+  max-height: min(480px, 70vh);
+}
+
+.command-palette-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--ui-text-muted);
+  background: var(--ui-surface-base);
+}
+
+.command-palette-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: var(--ui-text-primary);
+  background: transparent;
+  font-size: 14px;
+}
+
+.command-palette-search input::placeholder {
+  color: var(--ui-text-muted);
+}
+
+.command-palette-list {
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  scroll-padding-block: 2px;
+  list-style: none;
+}
+
+.command-palette-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  color: var(--ui-text-primary);
+  cursor: pointer;
+}
+
+.command-palette-item[aria-selected='true'] {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: -2px;
+  background: var(--ui-surface-base);
+}
+
+.command-palette-item[aria-disabled='true'] {
+  color: var(--ui-text-muted);
+  cursor: not-allowed;
+}
+
+.command-palette-label {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-reason {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+
+.command-palette-shortcut {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  padding: 2px 5px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--ui-surface-base);
+  color: var(--ui-text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.command-palette-empty {
+  margin: 0;
+  padding: 18px 12px 22px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.command-palette-hint {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--ui-text-muted);
+  font-size: 11px;
+  background: var(--ui-surface-base);
+}

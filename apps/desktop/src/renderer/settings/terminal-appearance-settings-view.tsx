@@ -159,8 +159,7 @@ export function TerminalAppearanceSettingsView({
         </label>
       </div>
       <p className="terminal-appearance-note">
-        字号、字体和光标立即生效。Scrollback 上限仅对新建终端生效。 这些设置只影响本地显示，不改变
-        Session、PTY、Sharing 或输出脱敏。
+        字号、字体和光标立即更新。Scrollback 上限仅对新建终端生效。
       </p>
     </section>
   );

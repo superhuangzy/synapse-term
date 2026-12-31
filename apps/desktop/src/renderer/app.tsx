@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type JSX } fro
 
 import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js';
 import { createMockDesktopApi } from './mock-api.js';
+import { isInteractiveSession } from './session-selection.js';
 import { SessionOverview } from './sessions/session-overview.js';
 import type { SettingsCategoryId } from './settings/settings-workspace.js';
 import { useHasUpdate } from './settings/use-update-state.js';
@@ -61,6 +62,12 @@ export function App(): JSX.Element {
     reportError: mcp.reportError,
     requestTerminalFocus,
   });
+  // Sharing 列表快照可能晚于退出通知到达，终态以本地 Session 摘要为准。
+  const sharedSessionIds = new Set(
+    session.sessions
+      .filter((item) => isInteractiveSession(item) && mcp.sharedSessionIds.has(item.id))
+      .map((item) => item.id),
+  );
   const search = useTerminalSearch({
     closeTransientOverlays: session.closeTransientOverlays,
     hasActiveSession: session.activeSession !== undefined,
@@ -127,7 +134,7 @@ export function App(): JSX.Element {
     requestTerminalFocus,
     sessions: session.sessions,
     shortcutPreset: terminalAppearance.shortcutPreset,
-    sharedSessionIds: mcp.sharedSessionIds,
+    sharedSessionIds,
     view,
   });
 
@@ -215,7 +222,7 @@ export function App(): JSX.Element {
           onUnshareSession={mcp.unshareSessionById}
           sessionQuery={session.sessionSearch}
           sessions={session.sessions}
-          sharedSessionIds={mcp.sharedSessionIds}
+          sharedSessionIds={sharedSessionIds}
           unseenSessionIds={session.unseenSessionIds}
         />
         <TerminalWorkspaceProvider
@@ -247,7 +254,7 @@ export function App(): JSX.Element {
                 }}
                 onSelect={session.selectSession}
                 sessions={session.sessions}
-                sharedSessionIds={mcp.sharedSessionIds}
+                sharedSessionIds={sharedSessionIds}
                 unseenSessionIds={session.unseenSessionIds}
               />
             )}
@@ -267,6 +274,7 @@ export function App(): JSX.Element {
               onFocusPane={session.focusPane}
               onOpenNewSession={session.openNewSessionModal}
               onRestartSession={session.restartSession}
+              restartingSessionId={session.restartingSessionId}
               onSearchClose={search.closeSearch}
               onSearchQueryChange={search.setTerminalSearch}
               onSearchResults={search.setSearchResults}
@@ -291,7 +299,7 @@ export function App(): JSX.Element {
       <WorkspaceOverlays
         api={api}
         hasUpdate={hasUpdate}
-        mcp={mcp}
+        mcp={{ ...mcp, sharedSessionIds }}
         onBack={backToWorkspace}
         onCloseShareDialog={closeShareDialog}
         onGeneralSettingsChanged={terminalAppearance.applyGeneralSettings}

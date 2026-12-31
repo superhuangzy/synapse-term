@@ -1,6 +1,6 @@
 /** 全部会话弹层（自 app.tsx 拆分）：搜索与切换会话 */
 import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
-import { Search, SquareX, X } from 'lucide-react';
+import { PanelLeft, Search, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
@@ -148,12 +148,13 @@ export function AllSessionsPopover({
             onClick={onOpenOverview}
             type="button"
           >
+            <PanelLeft aria-hidden="true" size={14} />
             {isOverviewOpen ? '会话总览已打开' : '打开会话总览'}
           </button>
         )}
         <button
           aria-label="关闭全部终端"
-          className="session-all-close-all flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+          className="session-all-close-all"
           disabled={sessions.length === 0}
           onClick={onCloseAll}
           title="关闭全部终端"

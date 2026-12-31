@@ -1,4 +1,12 @@
-import { ChevronRight, Download, ExternalLink, RefreshCw, RotateCw, X } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  RotateCw,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type JSX } from 'react';
 
 import {
@@ -8,6 +16,7 @@ import {
   type UpdateState,
 } from '../../shared/update-contracts.js';
 import { ConfirmDialog } from '../feedback/confirm-dialog.js';
+import { SettingsSwitch } from './settings-switch.js';
 import { useUpdateState } from './use-update-state.js';
 import './update-settings.css';
 
@@ -104,113 +113,113 @@ export function UpdateSettings({
   return (
     <section aria-labelledby="application-update-title" className="settings-group update-settings">
       <div className="settings-group-heading">
-        <h2 id="application-update-title">软件更新</h2>
+        <h2 id="application-update-title">
+          <ArrowDownToLine aria-hidden="true" size={18} />
+          软件更新
+        </h2>
         {state && (
-          <label className="mcp-switch-control">
-            <input
-              aria-label="自动检查更新"
-              type="checkbox"
-              checked={state.automaticChecks}
-              disabled={busy || state.phase === 'unsupported' || state.phase === 'installing'}
-              onChange={(event) => void run(() => api.setAutomaticChecks(event.target.checked))}
-            />
-            <span aria-hidden="true" className="mcp-switch-track">
-              <span className="mcp-switch-thumb" />
-            </span>
-            <span className="mcp-switch-label">自动检查更新</span>
-          </label>
+          <SettingsSwitch
+            label="自动检查更新"
+            checked={state.automaticChecks}
+            disabled={busy || state.phase === 'unsupported' || state.phase === 'installing'}
+            onChange={(checked) => void run(() => api.setAutomaticChecks(checked))}
+          />
         )}
       </div>
-      <div className="update-version">
-        <span>Synapse Term{state ? ` ${state.currentVersion}` : ''}</span>
-        <p role="status" aria-live="polite" className="update-status" data-phase={state?.phase}>
-          {state ? statusText(state) : (error ?? '正在读取更新状态')}
-        </p>
+      <div className="update-summary">
+        <div className="update-version">
+          <span>Synapse Term{state ? ` ${state.currentVersion}` : ''}</span>
+          <p role="status" aria-live="polite" className="update-status" data-phase={state?.phase}>
+            {state ? statusText(state) : (error ?? '正在读取更新状态')}
+          </p>
+          {error && state && (
+            <p role="alert" className="update-error">
+              {error}
+            </p>
+          )}
+          {state?.lastCheckedAt && (
+            <p className="update-checked-at">
+              上次检查：
+              <time dateTime={state.lastCheckedAt}>
+                {new Date(state.lastCheckedAt).toLocaleString()}
+              </time>
+            </p>
+          )}
+          {canCancel && (
+            <progress aria-label="更新下载进度" max={100} value={state?.progress ?? undefined} />
+          )}
+          {check && cooldown > 0 && (
+            <p className="update-checked-at" id="update-check-cooldown" role="timer">
+              {cooldown} 秒后可再次检查
+            </p>
+          )}
+        </div>
+        <div className="update-actions">
+          {check && (
+            <button
+              type="button"
+              className="mcp-action-button"
+              aria-describedby={cooldown > 0 ? 'update-check-cooldown' : undefined}
+              disabled={busy || cooldown > 0}
+              onClick={() => void run(() => api.check())}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              {check.label}
+            </button>
+          )}
+          {download && (
+            <button
+              type="button"
+              className="mcp-action-button is-primary"
+              disabled={busy}
+              onClick={() => void run(() => api.download(download.id))}
+            >
+              <Download size={15} aria-hidden="true" />
+              {download.label}
+            </button>
+          )}
+          {canCancel && (
+            <button
+              type="button"
+              className="mcp-action-button"
+              onClick={() => void api.cancel().catch(() => setError('取消下载失败'))}
+            >
+              <X size={15} aria-hidden="true" />
+              取消下载
+            </button>
+          )}
+          {installCandidate && (
+            <button
+              type="button"
+              className="mcp-action-button is-primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setImpact(await api.getInstallImpact(installCandidate.id));
+                })
+              }
+            >
+              <RotateCw size={15} aria-hidden="true" />
+              重启并更新
+            </button>
+          )}
+        </div>
       </div>
-      {error && state && (
-        <p role="alert" className="update-error">
-          {error}
-        </p>
-      )}
-      {state?.lastCheckedAt && (
-        <p className="update-checked-at">
-          上次检查：
-          <time dateTime={state.lastCheckedAt}>
-            {new Date(state.lastCheckedAt).toLocaleString()}
-          </time>
-        </p>
-      )}
-      {canCancel && (
-        <progress aria-label="更新下载进度" max={100} value={state?.progress ?? undefined} />
-      )}
-      {check && cooldown > 0 && (
-        <p className="update-checked-at" id="update-check-cooldown" role="timer">
-          {cooldown} 秒后可再次检查
-        </p>
-      )}
-      <div className="update-actions">
-        {check && (
-          <button
-            type="button"
-            className="mcp-action-button"
-            aria-describedby={cooldown > 0 ? 'update-check-cooldown' : undefined}
-            disabled={busy || cooldown > 0}
-            onClick={() => void run(() => api.check())}
-          >
-            <RefreshCw size={15} aria-hidden="true" />
-            {check.label}
-          </button>
-        )}
-        {download && (
-          <button
-            type="button"
-            className="mcp-action-button is-primary"
-            disabled={busy}
-            onClick={() => void run(() => api.download(download.id))}
-          >
-            <Download size={15} aria-hidden="true" />
-            {download.label}
-          </button>
-        )}
-        {canCancel && (
-          <button
-            type="button"
-            className="mcp-action-button"
-            onClick={() => void api.cancel().catch(() => setError('取消下载失败'))}
-          >
-            <X size={15} aria-hidden="true" />
-            取消下载
-          </button>
-        )}
-        {installCandidate && (
-          <button
-            type="button"
-            className="mcp-action-button is-primary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                setImpact(await api.getInstallImpact(installCandidate.id));
-              })
-            }
-          >
-            <RotateCw size={15} aria-hidden="true" />
-            重启并更新
-          </button>
-        )}
+      <div className="update-releases">
         <a className="update-release-link" href={RELEASES_URL} target="_blank" rel="noreferrer">
           <ExternalLink size={14} aria-hidden="true" />
           GitHub Releases
         </a>
+        {state?.candidate?.releaseNotes && (
+          <details className="update-release-notes">
+            <summary>
+              <ChevronRight aria-hidden="true" className="update-release-chevron" size={15} />
+              <span>{state.candidate.version} 发布说明</span>
+            </summary>
+            <pre>{state.candidate.releaseNotes}</pre>
+          </details>
+        )}
       </div>
-      {state?.candidate?.releaseNotes && (
-        <details className="update-release-notes">
-          <summary>
-            <ChevronRight aria-hidden="true" className="update-release-chevron" size={15} />
-            <span>{state.candidate.version} 发布说明</span>
-          </summary>
-          <pre>{state.candidate.releaseNotes}</pre>
-        </details>
-      )}
       {isMac && (
         <p className="update-checked-at">
           当前发行版没有 Apple Developer ID 签名和公证，安装可能需要系统授权。

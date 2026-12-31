@@ -1,0 +1,198 @@
+.dialog-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 58%);
+  backdrop-filter: blur(3px);
+}
+
+:root[data-theme='light'] .dialog-backdrop {
+  background: rgb(24 24 27 / 26%);
+}
+
+/* 确认由 portal 承载，须盖住待决审批卡片。 */
+.confirm-backdrop {
+  z-index: 100;
+}
+
+.dialog-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+  min-width: 0;
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--ui-text-primary);
+  box-shadow: 0 20px 64px rgb(0 0 0 / 35%);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme='light'] .dialog-panel {
+  box-shadow: 0 12px 40px rgb(0 0 0 / 14%);
+}
+
+.dialog-header,
+.dialog-actions {
+  background: inherit;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.dialog-header {
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.dialog-header > svg {
+  flex: none;
+  color: var(--ui-text-muted);
+}
+
+.dialog-panel.is-danger .dialog-header > svg {
+  color: var(--ui-status-danger-fg);
+  background: var(--ui-status-danger-bg);
+  border-radius: 4px;
+}
+
+.dialog-header h2 {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dialog-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ui-text-muted);
+}
+
+.dialog-close:enabled:hover,
+.dialog-close:focus-visible {
+  background: var(--surface-hover-soft);
+  color: var(--ui-text-primary);
+}
+
+.dialog-close:enabled:active {
+  background: var(--surface-faint);
+}
+
+.dialog-close:disabled {
+  opacity: 0.5;
+}
+
+.dialog-body {
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+}
+
+.dialog-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border-soft);
+}
+
+.dialog-actions button {
+  min-width: 72px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.new-session-dialog {
+  width: min(448px, 100%);
+}
+
+.dialog-note {
+  color: var(--ui-text-muted);
+}
+
+.new-session-dialog .dialog-body > * + * {
+  margin-top: 16px;
+}
+
+.dialog-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.dialog-field label {
+  font-weight: 550;
+}
+
+.dialog-field :is(input, select) {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 8px;
+  background: var(--ui-surface-base);
+  color: var(--ui-text-primary);
+  scroll-margin-block: 8px;
+}
+
+.dialog-field :is(input, select):focus {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
+.dialog-select {
+  position: relative;
+}
+
+.dialog-select select {
+  appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+.dialog-select select:disabled {
+  cursor: not-allowed;
+  border-style: dashed;
+  color: var(--ui-text-muted);
+}
+
+.dialog-select svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--ui-text-muted);
+}
+
+.shell-detection-error {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-error-dialog {
+  width: min(480px, 100%);
+}
+
+.runtime-error-message {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}

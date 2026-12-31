@@ -149,12 +149,17 @@ test('右键、中键和拖出选项松开均不共享，完成点击才共享�
   await expect(page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused();
   await page.keyboard.press('Control+Shift+P');
   const search = page.getByRole('combobox', { name: '搜索命令' });
+  // Linux 使用鼠标中键粘贴最近选区，先为本用例建立独立选区。
+  await search.fill('6');
+  await search.press('Shift+ArrowLeft');
+  await search.press('ArrowRight');
   await search.fill('共享');
   const share = page.getByRole('option', { name: '共享当前会话' });
   const shared = page.getByRole('tab').getByLabel('已共享到 MCP');
   for (const button of ['right', 'middle'] as const) {
     await share.click({ button });
     await expect(search).toBeFocused();
+    await expect(search).toHaveValue('共享');
     await expect(shared).toHaveCount(0);
   }
   await share.hover();

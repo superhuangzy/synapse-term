@@ -73,23 +73,28 @@ export function CommandPalette({
 
   return (
     <div
-      className="command-palette-backdrop"
+      className="dialog-backdrop command-palette-backdrop"
       onMouseDown={(event) => {
         if (event.target instanceof HTMLInputElement) return;
         event.preventDefault();
         if (event.target === event.currentTarget) onClose();
+      }}
+      onMouseUp={(event) => {
+        // Linux 在中键释放时向焦点输入框粘贴选区，仅在搜索框内保留此行为。
+        if (event.button === 1 && !(event.target instanceof HTMLInputElement))
+          event.preventDefault();
       }}
       role="presentation"
     >
       <section
         aria-label="命令面板"
         aria-modal="true"
-        className="command-palette"
+        className="dialog-panel command-palette"
         role="dialog"
         onKeyDown={cycleDialogFocus}
       >
         <div className="command-palette-search">
-          <Search aria-hidden="true" size={15} />
+          <Search aria-hidden="true" size={18} />
           <input
             aria-activedescendant={activeItem === undefined ? undefined : optionId(activeItem.id)}
             aria-autocomplete="list"

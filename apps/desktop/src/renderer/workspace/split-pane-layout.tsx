@@ -20,6 +20,7 @@ import type {
 } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
 import { hasOverlayFocus } from '../feedback/dialog-navigation.js';
+import { getSessionLabel } from '../session-alias.js';
 import type { TerminalSearchResults } from '../terminal/terminal-view.js';
 import { minimumPaneSize, splitRange } from './layout/pane-geometry.js';
 import type {
@@ -60,6 +61,7 @@ interface PaneRenderContext {
   onSplitRatioChange: (path: SplitPath, ratio: number) => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
   requestFit: () => void;
+  restartingSessionId: string | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -95,6 +97,7 @@ export function SplitPaneLayout({
   onSplitPane,
   onSplitRatioChange,
   outputHistoryRef,
+  restartingSessionId,
   searchInputRef,
   searchQuery,
   searchResults,
@@ -109,6 +112,7 @@ export function SplitPaneLayout({
   focusSignal: number;
   focusedPaneId: string;
   isMac?: boolean;
+  restartingSessionId?: string | undefined;
   shortcutPreset?: ShortcutPreset | undefined;
   isSearchOpen: boolean;
   layout: LayoutNode;
@@ -184,6 +188,7 @@ export function SplitPaneLayout({
     onSplitRatioChange,
     outputHistoryRef,
     requestFit,
+    restartingSessionId,
     searchInputRef,
     searchQuery,
     searchResults,
@@ -277,6 +282,8 @@ function SplitBranch({
 
 function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLeaf }): JSX.Element {
   const session = context.sessions.find((item) => item.id === leaf.sessionId);
+  const label =
+    session && context.hasMultiplePanes ? getSessionLabel(session, context.sessions) : undefined;
   const isFocused = context.focusedPaneId === leaf.paneId;
   const execution = session === undefined ? undefined : context.executions.get(session.id);
   const emptyPaneRef = useRef<HTMLElement>(null);
@@ -375,6 +382,8 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
           fitSignal={context.fitSignal}
           hasSessions={context.sessions.length > 0}
           isFocused={isFocused}
+          isRestarting={session !== undefined && session.id === context.restartingSessionId}
+          paneLabel={label}
           isSearchOpen={context.isSearchOpen}
           onCloseSession={context.onCloseSession}
           onOpenNewSession={context.onOpenNewSession}

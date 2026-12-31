@@ -9,6 +9,7 @@ import {
   type TerminalTextPalette,
   type ThemeMode,
 } from '../../shared/contracts.js';
+import { SettingsSwitch } from '../settings/settings-switch.js';
 import { TERMINAL_FONT_STACKS } from '../terminal/prototype-terminal.js';
 import {
   applyTerminalTextEdit,
@@ -29,15 +30,28 @@ const MODES: Array<{ value: ThemeMode; label: string }> = [
 ];
 
 function ThemeThumbnail({ mode }: { mode: ThemeMode }): JSX.Element {
+  const sample = (
+    <svg viewBox="0 0 116 70" fill="none" strokeLinecap="round" strokeWidth="3">
+      <path d="M0 16H116V0H0Z" fill="currentColor" opacity="0.07" />
+      <circle cx="8" cy="8" r="2.4" fill="#f87171" />
+      <circle cx="16" cy="8" r="2.4" fill="#fbbf24" />
+      <circle cx="24" cy="8" r="2.4" fill="#34d399" />
+      <path d="M39 8h23" stroke="currentColor" opacity="0.45" />
+      <path d="M0 16H116M67 16V70" stroke="currentColor" strokeWidth="1" opacity="0.15" />
+      <path
+        d="m9 25 3 3-3 3m0 20 3 3-3 3m66-32 3 3-3 3"
+        stroke="var(--sample-prompt)"
+        strokeWidth="2"
+      />
+      <path d="M18 28h12m7 0h18M84 28h16M75 46h20" stroke="var(--sample-command)" />
+      <path d="M10 38h34M10 45h12m7 0h23M75 38h31M75 54h12" stroke="currentColor" opacity="0.45" />
+      <rect x="18" y="51" width="4" height="7" fill="currentColor" />
+    </svg>
+  );
   return (
-    <span className="theme-thumbnail" data-mode={mode} aria-hidden="true">
-      <svg viewBox="0 0 104 60" fill="none" strokeLinecap="round" strokeWidth="3">
-        <path d="M0 13H104" stroke="currentColor" opacity="0.2" strokeWidth="1" />
-        <path d="M8 7h.1M14 7h.1M20 7h.1" stroke="currentColor" opacity="0.6" />
-        <path d="M10 24h15M10 44h7" stroke="var(--sample-prompt)" />
-        <path d="M32 24h26M24 44h4" stroke="var(--sample-command)" />
-        <path d="M10 34h28M45 34h24" stroke="currentColor" opacity="0.5" />
-      </svg>
+    <span className="theme-thumbnail" aria-hidden="true">
+      <span className={mode === 'dark' ? 'is-dark' : ''}>{sample}</span>
+      {mode === 'system' && <span className="is-dark">{sample}</span>}
     </span>
   );
 }
@@ -128,30 +142,32 @@ function ColorRow({
         {slot !== undefined && <span className="theme-color-slot">{slot}</span>}
         {label}
       </label>
-      <input
-        id={id}
-        aria-label={`${name} 输入`}
-        className="theme-color-input"
-        disabled={disabled}
-        onBlur={() => {
-          if (!HEX_COLOR_PATTERN.test(draft)) setDraft(value);
-        }}
-        onChange={(event) => edit(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && draft !== value) edit(draft);
-        }}
-        spellCheck={false}
-        type="text"
-        value={draft}
-      />
-      <input
-        aria-label={`${name} 选择器`}
-        className="theme-color-swatch"
-        disabled={disabled}
-        onChange={(event) => edit(event.target.value)}
-        type="color"
-        value={value}
-      />
+      <div className="theme-color-control">
+        <input
+          id={id}
+          aria-label={`${name} 输入`}
+          className="theme-color-input"
+          disabled={disabled}
+          onBlur={() => {
+            if (!HEX_COLOR_PATTERN.test(draft)) setDraft(value);
+          }}
+          onChange={(event) => edit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && draft !== value) edit(draft);
+          }}
+          spellCheck={false}
+          type="text"
+          value={draft}
+        />
+        <input
+          aria-label={`${name} 选择器`}
+          className="theme-color-swatch"
+          disabled={disabled}
+          onChange={(event) => edit(event.target.value)}
+          type="color"
+          value={value}
+        />
+      </div>
     </div>
   );
 }
@@ -265,9 +281,12 @@ export function ThemeSettingsView({
             </span>
           </figcaption>
           <pre style={{ fontFamily: TERMINAL_FONT_STACKS[fontFamily], fontSize }}>
-            <span style={{ color: preview.blue }}>~/synapse-term</span> {'$ git status -s\n'}
-            {' M src/app.ts'}
-            {'\n$ '}
+            <span style={{ color: preview.blue }}>~/synapse-term</span>{' '}
+            <span style={{ color: preview.green }}>❯</span>
+            {' git status -s\n'}
+            <span style={{ color: preview.red }}> M</span>
+            {' src/app.ts\n'}
+            <span style={{ color: preview.green }}>❯ </span>
             <span
               className="theme-preview-cursor"
               data-style={cursorStyle}
@@ -296,24 +315,17 @@ export function ThemeSettingsView({
               type="button"
             >
               <RotateCcw aria-hidden="true" size={13} />
-              重置核心配色
+              重置
             </button>
-            <label className="mcp-switch-control">
-              <input
-                aria-label="启用自定义配色"
-                checked={settings.customTheme.enabled}
-                disabled={busy}
-                onChange={(event) =>
-                  onSetCustomTheme(
-                    setCustomThemeEnabled(settings.customTheme, event.target.checked, scheme),
-                  )
-                }
-                type="checkbox"
-              />
-              <span aria-hidden="true" className="mcp-switch-track">
-                <span className="mcp-switch-thumb" />
-              </span>
-            </label>
+            <SettingsSwitch
+              label="启用自定义配色"
+              checked={settings.customTheme.enabled}
+              disabled={busy}
+              hideLabel
+              onChange={(checked) =>
+                onSetCustomTheme(setCustomThemeEnabled(settings.customTheme, checked, scheme))
+              }
+            />
           </div>
         </div>
 
@@ -343,9 +355,8 @@ export function ThemeSettingsView({
             <div>
               <strong>自定义配色对比度不足</strong>
               <p>
-                当前界面将使用安全文字色。以下组合需要调整：{' '}
+                已保留配色，当前界面将使用安全文字色。请调整
                 {contrastIssues.map((issue) => CONTRAST_ISSUE_LABELS[issue.pair]).join('、')}。
-                已保存的合法颜色值仍会保留。
               </p>
             </div>
           </div>

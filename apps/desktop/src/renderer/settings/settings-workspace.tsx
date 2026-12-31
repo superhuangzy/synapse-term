@@ -2,9 +2,9 @@ import { AlertCircle, ArrowLeft, Palette, RotateCw, Server, Settings2 } from 'lu
 import { useEffect, useState, type JSX } from 'react';
 
 import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
-import { GeneralSettingsView, McpSettingsView } from '../mcp/mcp-settings-section.js';
+import { McpSettingsView } from '../mcp/mcp-settings-section.js';
 import { ThemeSettingsView } from '../theme/theme-settings-view.js';
-import { getShortcutLabel } from '../workspace/shortcuts.js';
+import { GeneralSettingsView, SplitShortcutSettings } from './general-settings-view.js';
 import { TerminalAppearanceSettingsView } from './terminal-appearance-settings-view.js';
 import { UpdateSettings } from './update-settings.js';
 import type {
@@ -13,7 +13,6 @@ import type {
   McpRuntimeStatus,
   McpSettings,
   SharedMcpSession,
-  ShortcutPreset,
   TerminalAppearance,
 } from '../../shared/contracts.js';
 import type { DesktopApi } from '../../preload/preload-api.js';
@@ -30,40 +29,6 @@ const SETTINGS_CATEGORIES: ReadonlyArray<{
   { id: 'mcp', label: 'MCP 服务', icon: Server },
   { id: 'general', label: '通用', icon: Settings2 },
 ];
-
-function SplitShortcutSettings({
-  busy,
-  preset,
-  onChange,
-}: {
-  busy: boolean;
-  preset: ShortcutPreset;
-  onChange: (preset: ShortcutPreset) => void;
-}): JSX.Element {
-  return (
-    <section className="settings-group general-settings-card" aria-labelledby="split-keys-title">
-      <h2 id="split-keys-title">分屏快捷键</h2>
-      <label className="mcp-switch-control">
-        <input
-          aria-label="使用 iTerm2 分屏快捷键"
-          aria-describedby="split-keys-description"
-          checked={preset === 'iterm2'}
-          disabled={busy}
-          onChange={(event) => onChange(event.target.checked ? 'iterm2' : 'default')}
-          type="checkbox"
-        />
-        <span aria-hidden="true" className="mcp-switch-track">
-          <span className="mcp-switch-thumb" />
-        </span>
-        <span className="mcp-switch-label">使用 iTerm2 分屏快捷键</span>
-      </label>
-      <p className="general-settings-safety-note" id="split-keys-description">
-        向右拆分 {getShortcutLabel('splitRight', true, preset)}，向下拆分{' '}
-        {getShortcutLabel('splitDown', true, preset)}。其他快捷键保持不变。
-      </p>
-    </section>
-  );
-}
 
 export function SettingsWorkspace({
   api,
@@ -186,7 +151,7 @@ export function SettingsWorkspace({
   const desktopPlatform = isMac ? 'darwin' : api?.platform === 'win32' ? 'win32' : undefined;
   return (
     <div
-      className="settings-workspace-shell absolute inset-0 flex min-h-0 flex-col"
+      className="settings-workspace-shell"
       data-custom-theme={generalSettings?.customTheme.enabled || undefined}
       data-desktop-platform={desktopPlatform}
       data-testid="settings-workspace"
@@ -199,11 +164,11 @@ export function SettingsWorkspace({
           title="返回工作区"
           type="button"
         >
-          <ArrowLeft aria-hidden="true" size={16} />
-          返回工作区
+          <ArrowLeft aria-hidden="true" size={18} />
+          <span>返回工作区</span>
         </button>
         <div className="settings-workspace-brand">
-          <img alt="Synapse Term logo" height={24} src={synapseTermLogoUrl} width={24} />
+          <img alt="Synapse Term logo" height={22} src={synapseTermLogoUrl} width={22} />
           <span>Synapse Term</span>
           <h1>设置</h1>
         </div>
@@ -221,7 +186,7 @@ export function SettingsWorkspace({
                 onClick={() => onSelectCategory(category.id)}
                 type="button"
               >
-                <Icon aria-hidden="true" className="settings-nav-icon" size={16} />
+                <Icon aria-hidden="true" className="settings-nav-icon" size={17} />
                 <span className="settings-nav-title">{category.label}</span>
                 {category.id === 'general' && hasUpdate && (
                   <span aria-hidden="true" className="update-nav-indicator" />

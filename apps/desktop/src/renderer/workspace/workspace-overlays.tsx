@@ -1,4 +1,4 @@
-import { Pencil, Share2, Unlink, X } from 'lucide-react';
+import { CircleAlert, Pencil, Share2, Unlink } from 'lucide-react';
 import { useCallback, useRef, type JSX, type RefObject } from 'react';
 
 import type {
@@ -8,6 +8,7 @@ import type {
   SessionSummary,
   TerminalAppearance,
 } from '../../preload/preload-api.js';
+import { DialogHeader } from '../feedback/dialog-header.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { ConfirmDialog } from '../feedback/index.js';
 import { ApprovalCard } from '../mcp/approval-card.js';
@@ -322,7 +323,7 @@ export function WorkspaceOverlays({
         <div
           aria-label="重命名会话"
           aria-modal="true"
-          className="session-rename-backdrop"
+          className="dialog-backdrop"
           onKeyDown={(event) => {
             if (isImeKey(event.nativeEvent)) return;
             cycleDialogFocus(event);
@@ -333,54 +334,54 @@ export function WorkspaceOverlays({
           }}
           role="dialog"
         >
-          <section className="session-rename-dialog">
-            <div className="session-rename-header">
-              <div>
-                <p className="session-rename-eyebrow">Session Alias</p>
-                <h2>重命名会话</h2>
+          <form
+            className="dialog-panel"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!composingRename.current && !busy) void submitRename();
+            }}
+          >
+            <DialogHeader
+              closeLabel="关闭重命名"
+              icon={Pencil}
+              onClose={cancelRename}
+              title="重命名会话"
+            />
+            <div className="dialog-body">
+              <div className="dialog-field">
+                <label htmlFor="session-rename-input">名称</label>
+                <input
+                  autoFocus
+                  id="session-rename-input"
+                  ref={renameInputRef}
+                  onChange={(event) => updateRenameValue(event.target.value)}
+                  onCompositionStart={() => {
+                    composingRename.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    composingRename.current = false;
+                  }}
+                  onBlur={() => {
+                    composingRename.current = false;
+                  }}
+                  value={renameState.value}
+                />
               </div>
+            </div>
+            <div className="dialog-actions">
+              <button onClick={cancelRename} type="button">
+                取消
+              </button>
               <button
-                aria-label="关闭重命名"
-                className="session-rename-close"
-                onClick={cancelRename}
-                type="button"
+                aria-busy={busy}
+                className="is-primary"
+                disabled={busy || renameState.value.trim().length === 0}
+                type="submit"
               >
-                <X size={15} />
+                {busy ? '保存中…' : '保存'}
               </button>
             </div>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!composingRename.current && !busy) void submitRename();
-              }}
-            >
-              <label htmlFor="session-rename-input">名称</label>
-              <input
-                autoFocus
-                id="session-rename-input"
-                ref={renameInputRef}
-                onChange={(event) => updateRenameValue(event.target.value)}
-                onCompositionStart={() => {
-                  composingRename.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRename.current = false;
-                }}
-                onBlur={() => {
-                  composingRename.current = false;
-                }}
-                value={renameState.value}
-              />
-              <div className="session-rename-actions">
-                <button onClick={cancelRename} type="button">
-                  取消
-                </button>
-                <button disabled={busy || renameState.value.trim().length === 0} type="submit">
-                  {busy ? '保存中…' : '保存'}
-                </button>
-              </div>
-            </form>
-          </section>
+          </form>
         </div>
       )}
 
@@ -434,11 +435,11 @@ export function WorkspaceOverlays({
       )}
 
       {runtimeError !== undefined && !confirmingClose && (
-        <div className="runtime-error-backdrop" role="presentation">
+        <div className="dialog-backdrop" role="presentation">
           <section
             aria-label="运行错误"
             aria-modal="true"
-            className="runtime-error-dialog"
+            className="dialog-panel runtime-error-dialog is-danger"
             onKeyDown={(event) => {
               if (isImeKey(event.nativeEvent)) return;
               cycleDialogFocus(event);
@@ -449,33 +450,24 @@ export function WorkspaceOverlays({
             }}
             role="alertdialog"
           >
-            <div className="runtime-error-header">
-              <div className="runtime-error-title">操作未完成</div>
-              <button
-                aria-label="关闭错误提示"
-                className="runtime-error-close"
-                onClick={dismissError}
-                type="button"
-              >
-                <X size={16} />
-              </button>
-            </div>
+            <DialogHeader
+              closeLabel="关闭错误提示"
+              icon={CircleAlert}
+              onClose={dismissError}
+              title="操作未完成"
+            />
             <div
-              className="runtime-error-message"
+              className="dialog-body runtime-error-message"
               role="alert"
-              style={{ maxHeight: '60vh', overflowY: 'auto', whiteSpace: 'pre-wrap' }}
               tabIndex={runtimeError.includes('\n') ? 0 : undefined}
             >
               {runtimeError}
             </div>
-            <button
-              autoFocus
-              className="runtime-error-confirm"
-              onClick={dismissError}
-              type="button"
-            >
-              知道了
-            </button>
+            <div className="dialog-actions">
+              <button autoFocus className="is-primary" onClick={dismissError} type="button">
+                知道了
+              </button>
+            </div>
           </section>
         </div>
       )}

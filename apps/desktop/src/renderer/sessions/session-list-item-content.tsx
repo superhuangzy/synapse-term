@@ -29,7 +29,6 @@ export function SessionListItemContent({
           title={availability.label}
         />
         <span className="session-all-title">{session.title}</span>
-        <span className="session-all-type">{session.terminalType}</span>
         {unseen && <UnseenOutputIndicator />}
         {shared && (
           <span aria-label="已共享到 MCP" className="session-shared-pill" title="已共享到 MCP">
@@ -39,8 +38,9 @@ export function SessionListItemContent({
         )}
       </span>
       <span className="session-all-status">
+        <span className="session-all-type">{session.terminalType}</span>
         {suffix && <span className="session-all-id">…{suffix}</span>}
-        {availability.label}
+        <span>{availability.label}</span>
       </span>
     </>
   );

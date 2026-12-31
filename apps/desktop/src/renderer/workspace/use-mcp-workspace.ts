@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
   DesktopApi,
@@ -40,11 +40,16 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
   const [executions, setExecutions] = useState(new Map<string, McpExecutionEvent>());
   const [sharedSessionIds, setSharedSessionIds] = useState<Set<string>>(() => new Set());
   const [shareDialog, setShareDialog] = useState<ShareDialogState | undefined>();
+  // 从发起共享到窗口关闭，只有当前请求可以展示 Share Text。
+  const shareTarget = useRef<{ id: string } | undefined>(undefined);
+  const sharingRevision = useRef(0);
   const [runtimeError, setRuntimeError] = useState<string>();
 
   const refreshSharedSessions = useCallback(async (): Promise<void> => {
+    const revision = ++sharingRevision.current;
     try {
       const shared = await api.mcp.listSharedSessions();
+      if (revision !== sharingRevision.current) return;
       setSharedSessionIds(new Set(shared.map((item) => item.id)));
     } catch {
       // Non-fatal in mock/startup races.
@@ -103,40 +108,57 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
     if (!shareDialog) requestTerminalFocus();
   }, [requestTerminalFocus, shareDialog]);
 
-  const replaceSharedSessions = useCallback((shared: readonly SharedMcpSession[]): void => {
-    setSharedSessionIds(new Set(shared.map((item) => item.id)));
-  }, []);
-
-  const pruneSharedSessions = useCallback((closedIds: readonly string[]): void => {
-    setSharedSessionIds((current) => {
-      let changed = false;
-      const next = new Set(current);
-      for (const sessionId of closedIds) {
-        if (next.delete(sessionId)) changed = true;
-      }
-      return changed ? next : current;
-    });
-  }, []);
-
-  const removeSharedSession = useCallback((sessionId: string): void => {
-    setSharedSessionIds((current) => {
-      if (!current.has(sessionId)) return current;
-      const next = new Set(current);
-      next.delete(sessionId);
-      return next;
-    });
-  }, []);
-
   const dismissShareDialog = useCallback((): void => {
+    shareTarget.current = undefined;
     setShareDialog(undefined);
   }, []);
+
+  const replaceSharedSessions = useCallback(
+    (shared: readonly SharedMcpSession[]): void => {
+      sharingRevision.current++;
+      const ids = new Set(shared.map((item) => item.id));
+      setSharedSessionIds(ids);
+      if (shareTarget.current && !ids.has(shareTarget.current.id)) dismissShareDialog();
+    },
+    [dismissShareDialog],
+  );
+
+  const pruneSharedSessions = useCallback(
+    (closedIds: readonly string[]): void => {
+      sharingRevision.current++;
+      if (shareTarget.current && closedIds.includes(shareTarget.current.id)) {
+        dismissShareDialog();
+        if (
+          document.activeElement === document.body ||
+          document.activeElement?.closest('.share-dialog-card')
+        ) {
+          requestTerminalFocus();
+        }
+      }
+      setSharedSessionIds((current) => {
+        let changed = false;
+        const next = new Set(current);
+        for (const sessionId of closedIds) {
+          if (next.delete(sessionId)) changed = true;
+        }
+        return changed ? next : current;
+      });
+    },
+    [dismissShareDialog, requestTerminalFocus],
+  );
+
+  const removeSharedSession = useCallback(
+    (sessionId: string): void => {
+      pruneSharedSessions([sessionId]);
+    },
+    [pruneSharedSessions],
+  );
 
   const unshareSessionById = async (sessionId: string): Promise<void> => {
     const source = document.activeElement?.closest('[role="menu"], [role="dialog"]');
     try {
       const shared = await api.mcp.unshareSession(sessionId);
-      setSharedSessionIds(new Set(shared.map((item) => item.id)));
-      setShareDialog((current) => (current?.sessionId === sessionId ? undefined : current));
+      replaceSharedSessions(shared);
       // 等待期间用户可能已转到另一个控件。
       if (document.activeElement === document.body || source?.contains(document.activeElement)) {
         requestTerminalFocus();
@@ -148,10 +170,15 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
 
   const openShareDialog = useCallback(
     async (session: SessionSummary): Promise<void> => {
+      const target = { id: session.id };
+      shareTarget.current = target;
       try {
         const shared = await api.mcp.shareSession(session.id);
-        setSharedSessionIds(new Set(shared.map((item) => item.id)));
+        // 迟到的成功应答只触发对账，旧快照不能覆盖后续的共享或取消。
+        if (shareTarget.current !== target) return refreshSharedSessions();
+        replaceSharedSessions(shared);
         const mcpStatus = await api.mcp.getStatus();
+        if (shareTarget.current !== target) return;
         setShareDialog({
           sessionId: session.id,
           terminalType: session.terminalType,
@@ -159,10 +186,12 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
           mcpStatus,
         });
       } catch (error) {
+        if (shareTarget.current !== target) return;
+        shareTarget.current = undefined;
         setRuntimeError(errorMessageZh(error));
       }
     },
-    [api],
+    [api, refreshSharedSessions, replaceSharedSessions],
   );
 
   const decideApproval = async (decision: McpApprovalDecision): Promise<void> => {

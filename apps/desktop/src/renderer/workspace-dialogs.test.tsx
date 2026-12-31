@@ -149,6 +149,27 @@ it('重命名时输入法确认与取消不提交或退出，合成后提交只�
   expect(rename).toHaveBeenCalledExactlyOnceWith('session-1', 'session 1');
 });
 
+it('重命名保存时标记忙碌，失败后恢复可重试状态', async () => {
+  let fail!: (error: Error) => void;
+  const result = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  const rename = vi.spyOn(api.sessions, 'rename').mockReturnValueOnce(result);
+  await press(element('[role="tab"]'), 'F2');
+  const save = buttonWithText('[role="dialog"] button', '保存');
+  await act(async () => save.click());
+  expect(save.getAttribute('aria-busy')).toBe('true');
+  expect(save.matches(':disabled')).toBe(true);
+  expect(save.textContent).toBe('保存中…');
+  await act(async () => save.click());
+  expect(rename).toHaveBeenCalledOnce();
+  await act(async () => fail(new Error('无法保存名称')));
+  await press(document.activeElement!, 'Escape');
+  expect(save.getAttribute('aria-busy')).toBe('false');
+  expect(save.matches(':disabled')).toBe(false);
+  expect(save.textContent).toBe('保存');
+});
+
 it.each(['escape', 'confirm', 'close'] as const)(
   '重命名失败后以 %s 关闭错误提示，回到名称输入框',
   async (dismiss) => {
@@ -611,6 +632,108 @@ it.each([
   },
 );
 
+async function observeSessionChanges() {
+  const subscribe = vi.spyOn(api.sessions, 'onChanged');
+  await act(async () => root.render(<App key="status" />));
+  const notify = subscribe.mock.calls.at(-1)?.[0];
+  if (!notify) throw new Error('未订阅会话状态');
+  return notify;
+}
+
+it.each(['窗口打开后', '等待共享应答时', '等待服务状态时'])(
+  '%s会话退出，移除其共享信息并忽略迟到的应答',
+  async (phase) => {
+    const notify = await observeSessionChanges();
+    await chooseFromMenu(0, '共享到 MCP');
+    await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    if (phase === '等待共享应答时') {
+      const share = api.mcp.shareSession;
+      vi.spyOn(api.mcp, 'shareSession').mockImplementationOnce(async (id) => {
+        const shared = await share(id);
+        await pending;
+        return shared;
+      });
+    } else if (phase === '等待服务状态时') {
+      const status = api.mcp.getStatus;
+      vi.spyOn(api.mcp, 'getStatus').mockImplementationOnce(() => pending.then(status));
+    }
+    await chooseFromMenu(1, '共享到 MCP');
+    const dialog = '[aria-label="共享终端会话"]';
+    if (phase === '窗口打开后') expect(element(dialog).textContent).toContain('已共享');
+    await act(async () => {
+      await api.mcp.unshareSession('session-2');
+      notify({ id: 'session-2', title: 'session 2', terminalType: 'Git Bash', pty: 'exited' });
+    });
+    expect(document.querySelector(dialog)).toBeNull();
+    await act(async () => finish());
+    expect(document.querySelector(dialog)).toBeNull();
+    expect(document.querySelectorAll('.session-tab .session-shared-indicator')).toHaveLength(1);
+    expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+  },
+);
+
+it('其他会话的共享应答晚到时，已退出项不恢复共享徽标', async () => {
+  const notify = await observeSessionChanges();
+  await chooseFromMenu(0, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  const snapshot = await api.mcp.shareSession('session-2');
+  let finish!: () => void;
+  vi.spyOn(api.mcp, 'shareSession').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = () => resolve(snapshot);
+    }),
+  );
+  await chooseFromMenu(1, '共享到 MCP');
+  await act(async () => {
+    await api.mcp.unshareSession('session-1');
+    notify({ id: 'session-1', title: 'session 1', terminalType: 'Git Bash', pty: 'exited' });
+  });
+  await act(async () => finish());
+  expect(element('[aria-label="共享终端会话"]').textContent).toContain('session-2');
+  expect(document.querySelectorAll('.session-tab .session-shared-indicator')).toHaveLength(1);
+});
+
+it('后发共享失败时，先发请求迟到成功仍更新徽标并保留错误提示', async () => {
+  const share = api.mcp.shareSession;
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(api.mcp, 'shareSession')
+    .mockImplementationOnce(async (id) => {
+      await pending;
+      return share(id);
+    })
+    .mockRejectedValueOnce(new Error('后发共享失败'));
+  await chooseFromMenu(0, '共享到 MCP');
+  await chooseFromMenu(1, '共享到 MCP');
+  await act(async () => finish());
+  expect(element('[aria-label="运行错误"]').textContent).toContain('后发共享失败');
+  expect(document.querySelector('[aria-label="共享终端会话"]')).toBeNull();
+  expect(element('[role="tab"]').querySelector('.session-shared-indicator')).toBeTruthy();
+});
+
+it('等待服务状态时从设置取消共享，迟到的状态不会再打开共享信息', async () => {
+  const status = api.mcp.getStatus;
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(api.mcp, 'getStatus').mockImplementationOnce(() => pending.then(status));
+  await chooseFromMenu(1, '共享到 MCP');
+  await act(async () => element('[aria-label="设置"]').click());
+  await act(async () => buttonWithText('.settings-nav button', 'MCP 服务').click());
+  await act(async () => buttonWithText('button', '取消共享').click());
+  await act(async () => finish());
+  await act(async () => element('[aria-label="返回工作区"]').click());
+  expect(document.querySelector('[aria-label="共享终端会话"]')).toBeNull();
+  expect(document.querySelector('.session-tab .session-shared-indicator')).toBeNull();
+});
+
 it.each(['共享窗口', '设置'])('%s取消共享期间防连点，失败后保留共享并允许重试', async (entry) => {
   await chooseFromMenu(1, '共享到 MCP');
   if (entry === '设置') {
@@ -725,8 +848,8 @@ it.each([
   );
 });
 
-async function startDelayedRestart(): Promise<() => void> {
-  window.history.replaceState(null, '', '/?sessions=3&stale=1');
+async function startDelayedRestart(stale = 1): Promise<() => void> {
+  window.history.replaceState(null, '', '/?sessions=3&stale=' + stale);
   api = createMockDesktopApi();
   window.synapseTerm = api;
   await act(async () => root.render(<App key="restart" />));
@@ -743,6 +866,25 @@ async function startDelayedRestart(): Promise<() => void> {
   await act(async () => buttonWithText('button', '重新启动').click());
   return finish;
 }
+
+it('只有重启目标显示进度，切换到其他终态项再返回仍能辨认请求', async () => {
+  const finish = await startDelayedRestart(2);
+  const restart = () => element('.session-ended-button.is-primary');
+  expect(restart().getAttribute('aria-busy')).toBe('true');
+  expect(restart().textContent).toContain('重启中');
+  expect(restart().hasAttribute('disabled')).toBe(true);
+  await act(async () => restart().click());
+  expect(api.sessions.restart).toHaveBeenCalledTimes(1);
+  await press(window, '2', { ctrlKey: true });
+  expect(restart().getAttribute('aria-busy')).not.toBe('true');
+  expect(restart().textContent).toBe('重新启动');
+  await press(window, '1', { ctrlKey: true });
+  expect(restart().getAttribute('aria-busy')).toBe('true');
+  await act(async () => finish());
+  expect(document.querySelector('.session-ended-banner')).toBeNull();
+  await press(window, '2', { ctrlKey: true });
+  expect(restart().hasAttribute('disabled')).toBe(false);
+});
 
 it('关闭左侧所有仅提交打开确认时仍存续的目标，不关闭原位重启的同名会话和锚点', async () => {
   const finish = await startDelayedRestart();
@@ -853,10 +995,7 @@ it('关闭已选包含筛选隐藏项，取消后保留勾选和焦点，快捷�
 });
 
 it('关闭已选确认随退出通知更新状态、退出码、共享和运行数量', async () => {
-  const subscribe = vi.spyOn(api.sessions, 'onChanged');
-  await act(async () => root.render(<App key="status" />));
-  const notify = subscribe.mock.calls.at(-1)?.[0];
-  if (!notify) throw new Error('未订阅会话状态');
+  const notify = await observeSessionChanges();
   await chooseFromMenu(1, '共享到 MCP');
   await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
   const trigger = await selectInOverview(2);
