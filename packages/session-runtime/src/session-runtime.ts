@@ -144,10 +144,14 @@ export class SessionRuntime {
     return summary;
   }
 
-  async closeSession(sessionId: string): Promise<boolean> {
+  closeSession(sessionId: string): Promise<boolean> {
+    return this.#closeSession(sessionId, 'session');
+  }
+
+  async #closeSession(sessionId: string, reason: 'session' | 'shutdown'): Promise<boolean> {
     const actor = this.#manager.get(sessionId);
     if (actor) this.#removeFromSource(actor);
-    return this.#manager.close(sessionId);
+    return this.#manager.close(sessionId, reason);
   }
 
   async write(sessionId: string, data: string): Promise<void> {
@@ -202,10 +206,7 @@ export class SessionRuntime {
 
   async shutdown(): Promise<void> {
     const results = await Promise.allSettled(
-      this.#manager.list().map((actor) => {
-        this.#removeFromSource(actor);
-        return this.#manager.close(actor.snapshot.id, 'shutdown');
-      }),
+      this.#manager.list().map((actor) => this.#closeSession(actor.snapshot.id, 'shutdown')),
     );
     const failures = results.filter((result) => result.status === 'rejected');
     if (failures.length > 0) {

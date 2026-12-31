@@ -75,6 +75,15 @@ pnpm test:e2e
 
 在实际平台另验 macOS 分屏预设、输入法选词、剪贴板、非美式键盘和 Windows 系统按钮占位。分别记录运行环境和未测项，浏览器替身不能验证系统级按键和原生窗口行为。
 
+## 真实 Electron 应用退出
+
+```bash
+pnpm build
+SYNAPSE_TERM_ELECTRON_E2E=1 pnpm test:e2e apps/desktop/e2e/electron-window-lifecycle.spec.ts apps/desktop/e2e/electron-posix-shutdown.spec.ts
+```
+
+窗口专项验证关窗保留 Session、再次唤起和显式退出后清空列表。POSIX 专项在隔离目录中启动忽略 SIGHUP 与 SIGTERM 的 Node PTY，分别直接退出和在单项关闭中退出。核对 SIGTERM 只收到一次、Electron 进程在 5 秒内正常退出、PTY 进程已结束。测试进程在 10 秒后自行退出兜底，触发兜底视为失败。Windows 自动跳过 POSIX 专项。
+
 ## 真实 Electron MCP
 
 ```bash

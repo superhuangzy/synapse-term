@@ -45,6 +45,15 @@ const launch = {
   env: {},
 };
 
+async function createSessionWithManualExit() {
+  const spawner = new FakePtySpawner();
+  const host = createRuntime(spawner);
+  const session = await host.createSession(launch);
+  const backend = spawner.spawned[0]!;
+  const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {});
+  return { host, session, backend, terminate };
+}
+
 describe('SessionRuntime', () => {
   it.each([0, 500, 1_500, 2_500, null])(
     'revokes Sharing on close and waits for exit evidence (delay %s ms)',
@@ -120,11 +129,8 @@ describe('SessionRuntime', () => {
     async (pendingClose) => {
       vi.useFakeTimers();
       try {
-        const spawner = new FakePtySpawner();
-        const host = createRuntime(spawner);
-        const { id } = await host.createSession(launch);
-        const backend = spawner.spawned[0]!;
-        const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {});
+        const { host, session, backend, terminate } = await createSessionWithManualExit();
+        const { id } = session;
         const removed = vi.fn();
         host.getSessionSource().onRemoved(removed);
         const close = pendingClose
@@ -154,11 +160,7 @@ describe('SessionRuntime', () => {
   it('rejects shutdown at the platform deadline when no PTY exit is confirmed', async () => {
     vi.useFakeTimers();
     try {
-      const spawner = new FakePtySpawner();
-      const host = createRuntime(spawner);
-      const session = await host.createSession(launch);
-      const backend = spawner.spawned[0]!;
-      const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {});
+      const { host, session, backend, terminate } = await createSessionWithManualExit();
       const settled = vi.fn();
       const shutdown = host.shutdown();
       void shutdown.then(settled, settled);
