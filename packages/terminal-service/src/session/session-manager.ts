@@ -20,6 +20,7 @@ export interface SessionManagerOptions {
 
 interface PendingClose {
   termination: Promise<void>;
+  cleanup?: Promise<boolean>;
   session?: Promise<boolean>;
   shutdown?: Promise<boolean>;
 }
@@ -39,7 +40,7 @@ export class SessionManager {
   readonly #maxSessions: number;
   readonly #terminationWaitMs: number;
   #sessions = new Map<string, SessionActor>();
-  readonly #closing = new Map<string, PendingClose>();
+  readonly #closing = new WeakMap<SessionActor, PendingClose>();
   readonly #reservedIds = new Set<string>();
   readonly #restarting = new Set<string>();
 
@@ -63,7 +64,7 @@ export class SessionManager {
     const { id } = config;
     const previous = replaceId === undefined ? undefined : this.#sessions.get(replaceId);
     if (replaceId !== undefined) {
-      if (!previous || this.#restarting.has(replaceId) || this.#closing.has(replaceId)) {
+      if (!previous || this.#restarting.has(replaceId) || this.#closing.has(previous)) {
         throw new Error('目标会话已移除或正在处理中。');
       }
       const { pty } = previous.snapshot;
@@ -135,35 +136,40 @@ export class SessionManager {
 
   async close(id: string, reason: 'session' | 'shutdown' = 'session'): Promise<boolean> {
     if (this.#restarting.has(id)) throw new Error('会话正在重新启动，请稍后重试。');
-    const key = SHUTDOWN_GRACE_MS === 0 ? 'session' : reason;
-    let pending = this.#closing.get(id);
-    if (pending?.[key]) return pending[key];
     const actor = this.#sessions.get(id);
     if (actor === undefined) return false;
+    const key = SHUTDOWN_GRACE_MS === 0 ? 'session' : reason;
+    let pending = this.#closing.get(actor);
+    if (pending?.[key]) return pending[key];
     // 关闭与退出应用可重叠，沿用同一次终止请求，各自按对应期限等待。
     if (!pending) {
       pending = { termination: actor.terminate() };
-      this.#closing.set(id, pending);
+      this.#closing.set(actor, pending);
     }
     const waitMs = this.#terminationWaitMs + (key === 'shutdown' ? SHUTDOWN_GRACE_MS : 0);
-    pending[key] = this.#closeActor(id, actor, pending.termination, waitMs);
+    pending[key] = this.#closeActor(id, actor, pending, waitMs);
     try {
       return await pending[key];
     } finally {
       delete pending[key];
-      if (!pending.session && !pending.shutdown) this.#closing.delete(id);
+      if (!pending.session && !pending.shutdown) this.#closing.delete(actor);
     }
   }
 
   async #closeActor(
     id: string,
     actor: SessionActor,
-    termination: Promise<void>,
+    pending: PendingClose,
     waitMs: number,
   ): Promise<boolean> {
-    await termination;
+    await pending.termination;
     await actor.waitForExit(waitMs);
-    if (this.#sessions.delete(id)) actor.dispose();
-    return true;
+    // 退出已确认的等待方共享清理结果，包括释放订阅时抛出的异常。
+    pending.cleanup ??= Promise.resolve().then(() => {
+      if (this.#sessions.get(id) === actor) this.#sessions.delete(id);
+      actor.dispose();
+      return true;
+    });
+    return pending.cleanup;
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createFakeTerminalBackend } from '@synapse-term/test-kit';
 
@@ -77,6 +77,52 @@ describe('SessionManager', () => {
     expect(manager.activeCount).toBe(1);
     expect(actor.snapshot.pty).toBe('running');
     expect(await manager.close('s1')).toBe(true);
+    expect(manager.activeCount).toBe(0);
+  });
+
+  it.each([false, true])(
+    'shares cleanup between close and shutdown (disposal fails: %s)',
+    async (fails) => {
+      const backend = createFakeTerminalBackend();
+      const terminate = vi.spyOn(backend, 'terminate');
+      const failure = new Error('subscription disposal failed');
+      const dispose = vi.fn(() => {
+        if (fails) throw failure;
+      });
+      backend.onData = () => ({ dispose });
+      const manager = new SessionManager({ spawn: () => backend });
+      await manager.create({ ...request, id: 's1' });
+
+      const results = await Promise.allSettled([
+        manager.close('s1'),
+        manager.close('s1', 'shutdown'),
+      ]);
+
+      const expected = fails
+        ? { status: 'rejected', reason: failure }
+        : { status: 'fulfilled', value: true };
+      expect(results).toEqual([expected, expected]);
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(manager.activeCount).toBe(0);
+    },
+  );
+
+  it('keeps a reused ID independent of the previous cleanup', async () => {
+    const first = createFakeTerminalBackend();
+    const next = createFakeTerminalBackend();
+    const manager = new SessionManager({ spawn: () => (first.terminated ? next : first) });
+    const config = { ...request, id: 's1' };
+    let closeNext: Promise<boolean> | undefined;
+    first.onData = () => ({
+      dispose() {
+        closeNext = manager.create(config).then(() => manager.close(config.id));
+      },
+    });
+    await manager.create(config);
+    await Promise.all([manager.close(config.id), manager.close(config.id, 'shutdown')]);
+    expect(await closeNext).toBe(true);
+    expect(next.terminated).toBe(true);
     expect(manager.activeCount).toBe(0);
   });
 
