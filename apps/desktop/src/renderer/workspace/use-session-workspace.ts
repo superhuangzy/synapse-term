@@ -197,21 +197,22 @@ export function useSessionWorkspace(
   const [closingPaneId, setClosingPaneId] = useState<string>();
   const keepLayoutEmpty = useRef(false);
 
+  const closeTransientOverlays = useCallback((): void => {
+    setIsAllSessionsOpen(false);
+    setContextMenu(undefined);
+  }, []);
+
   const selectSession = useCallback(
     (sessionId: string, options?: { focusTerminal?: boolean }): void => {
+      closeTransientOverlays();
       const paneId = workspaceLayout.focusSessionPane(sessionId);
       if (paneId === undefined) {
         workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, sessionId);
       }
       if (options?.focusTerminal !== false) requestTerminalFocus();
     },
-    [requestTerminalFocus, workspaceLayout],
+    [closeTransientOverlays, requestTerminalFocus, workspaceLayout],
   );
-
-  const closeTransientOverlays = useCallback((): void => {
-    setIsAllSessionsOpen(false);
-    setContextMenu(undefined);
-  }, []);
 
   const dismissContextMenu = useCallback((): void => {
     setContextMenu(undefined);
@@ -359,6 +360,7 @@ export function useSessionWorkspace(
   );
 
   const requestRename = (session: SessionSummary): void => {
+    closeTransientOverlays();
     setRenameState({ sessionId: session.id, value: session.title });
   };
 

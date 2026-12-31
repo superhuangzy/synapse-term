@@ -384,17 +384,49 @@ test('浅深与低对比度自定义配色下，活动、悬停和键盘聚焦�
   }
 });
 
+function observeTerminalWrites(page: Page) {
+  return page.evaluateHandle(() => {
+    const received: { id: string; data: string }[] = [];
+    window.__synapseMockTerminalWrite = (id, data) => received.push({ id, data });
+    return received;
+  });
+}
+
+for (const { role, name } of [
+  { role: 'dialog', name: '全部会话' },
+  { role: 'menu', name: '会话操作菜单' },
+] as const) {
+  test(`打开${name}后直接切标签，查找按键与查询词不写入终端`, async ({ page }) => {
+    await page.goto('/?sessions=3');
+    const tabs = page.getByRole('tab');
+    const writes = await observeTerminalWrites(page);
+    if (role === 'dialog') await page.getByRole('button', { name }).click();
+    else await tabs.last().click({ button: 'right' });
+    const overlay = page.getByRole(role, { name });
+    await expect(overlay).toBeVisible();
+
+    await tabs.nth(1).click();
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('find');
+    expect(await writes.jsonValue()).toEqual([]);
+    await expect(overlay).toHaveCount(0);
+    await expect(page.getByLabel('搜索终端输出')).toHaveValue('find');
+    await page.keyboard.press('Escape');
+    await expect(
+      page.locator('[data-session-id="session-2"] .xterm-helper-textarea'),
+    ).toBeFocused();
+    await page.keyboard.press('x');
+    expect(await writes.jsonValue()).toEqual([{ id: 'session-2', data: 'x' }]);
+  });
+}
+
 test('手动横滚后键盘仍显露完整目标，换行键只发给当前终端', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/?sessions=20');
   const list = page.getByRole('tablist');
   const tabs = list.getByRole('tab');
   await expect(tabs.first()).toBeInViewport({ ratio: 1 });
-  const writes = await page.evaluateHandle(() => {
-    const received: { id: string; data: string }[] = [];
-    window.__synapseMockTerminalWrite = (id, data) => received.push({ id, data });
-    return received;
-  });
+  const writes = await observeTerminalWrites(page);
   await tabs.first().focus();
   await list.hover();
   await page.mouse.wheel(530, 0);

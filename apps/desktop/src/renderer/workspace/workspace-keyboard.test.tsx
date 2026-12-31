@@ -288,6 +288,20 @@ describe('工作区与终端按键分派', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('从其他会话的菜单返回标签按 F2 时，只保留当前标签的重命名框', async () => {
+    const { write } = await mount('win32', 2);
+    await press('F10', { shiftKey: true }, element('[role="tab"][aria-selected="false"]'));
+    const menu = element('[role="menu"]');
+    const tab = element('[role="tab"][aria-selected="true"]');
+    await press('F2', {}, tab);
+    expect(menu.isConnected).toBe(false);
+    const name = element('[aria-label="重命名会话"] input');
+    expect(document.activeElement).toBe(name);
+    await press('Escape', {}, name);
+    expect(document.activeElement).toBe(terminal());
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('合成期间的 Esc 和 229 不会改变正在搜索的工作区', async () => {
     await mount('win32');
     await press('f', { ctrlKey: true });

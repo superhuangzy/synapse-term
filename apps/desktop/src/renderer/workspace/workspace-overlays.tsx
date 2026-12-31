@@ -176,10 +176,7 @@ export function SessionStripOverlays({
           onCloseAll={onCloseAllFromPopover}
           onOpenOverview={onOpenOverview}
           onQueryChange={onSessionQueryChange}
-          onSelect={(session) => {
-            onSelectSession(session.id);
-            onDismissAllSessions();
-          }}
+          onSelect={(session) => onSelectSession(session.id)}
           query={sessionQuery}
           sessions={sessions}
           unseenSessionIds={unseenSessionIds}
