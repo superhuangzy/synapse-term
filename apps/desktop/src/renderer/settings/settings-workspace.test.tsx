@@ -44,7 +44,7 @@ describe('SettingsWorkspace', () => {
     expect(markup).toContain('MCP 服务');
     expect(markup).toContain('完全权限会自动执行高风险命令');
     expect(markup).toContain('http://127.0.0.1:4739/mcp');
-    expect(markup).toContain('取消共享');
+    expect(markup).toContain('aria-label="取消共享 build"');
     expect(markup).not.toContain('暂无设置项');
   });
 

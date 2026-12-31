@@ -100,8 +100,8 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
 
   const dismissError = useCallback((): void => {
     setRuntimeError(undefined);
-    requestTerminalFocus();
-  }, [requestTerminalFocus]);
+    if (!shareDialog) requestTerminalFocus();
+  }, [requestTerminalFocus, shareDialog]);
 
   const replaceSharedSessions = useCallback((shared: readonly SharedMcpSession[]): void => {
     setSharedSessionIds(new Set(shared.map((item) => item.id)));
@@ -132,11 +132,15 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
   }, []);
 
   const unshareSessionById = async (sessionId: string): Promise<void> => {
+    const source = document.activeElement?.closest('[role="menu"], [role="dialog"]');
     try {
       const shared = await api.mcp.unshareSession(sessionId);
       setSharedSessionIds(new Set(shared.map((item) => item.id)));
       setShareDialog((current) => (current?.sessionId === sessionId ? undefined : current));
-      requestTerminalFocus();
+      // 等待期间用户可能已转到另一个控件。
+      if (document.activeElement === document.body || source?.contains(document.activeElement)) {
+        requestTerminalFocus();
+      }
     } catch (error) {
       setRuntimeError(errorMessageZh(error));
     }

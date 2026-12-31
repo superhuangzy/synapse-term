@@ -30,10 +30,11 @@
 
 - `status`：`ready`、`not_ready` 或 `expired`；
 - `environment`：已验证的 `dialect`（`posix`、`powershell`、`unknown`）、`platform`（`unix`、`windows`、`unknown`）和 `verificationStatus`；
-- `readinessReason`、`guidance`：只描述本地 PTY environment 就绪事实；
+- `readinessReason`：本地 PTY 生命周期或当前环境验证的就绪说明；
+- `guidance`：当前状态下可用的恢复指引。输出可用但环境未验证时，指引说明先观察再提交执行所需的参数；
 - `activeTransactionId`、`activeTransactionKind`：存在活动外部事务时返回。
 
-这是只读快照，不触发 Probe。`not_ready` 时不要循环调用；等待提示符稳定后直接观察并提交合适的入口。
+状态查询只返回只读快照，从不触发 Probe，也不返回 `executionContextId`。首次操作步骤见[连接外部客户端](../guides/connect-external-client.md)。
 
 ## `synapse_observe`
 

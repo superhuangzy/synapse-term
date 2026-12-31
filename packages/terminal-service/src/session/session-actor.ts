@@ -79,7 +79,7 @@ export class SessionActor {
   #hideCompletionProbeEcho: boolean;
   #queue: Promise<void> = Promise.resolve();
   #disposed = false;
-  #ptyExited = false;
+  #ptyExit: TerminalExitEvent | undefined;
   readonly #exitWaiters = new Set<() => void>();
   readonly #eventListeners = new Set<(event: SessionActorEvent) => void>();
   readonly #subscriptions: TerminalSubscription[] = [];
@@ -132,8 +132,8 @@ export class SessionActor {
       }),
       backend.onExit((event: TerminalExitEvent) => {
         void this.#enqueue(() => {
-          if (this.#disposed || this.#ptyExited) return;
-          this.#ptyExited = true;
+          if (this.#disposed || this.#ptyExit) return;
+          this.#ptyExit = { ...event };
           for (const waiter of this.#exitWaiters) waiter();
           this.#exitWaiters.clear();
           const next = event.exitCode === 0 ? 'exited' : 'failed';
@@ -147,6 +147,13 @@ export class SessionActor {
 
   get snapshot(): SessionState {
     return structuredClone(this.#state);
+  }
+
+  get ptyExitCode(): number | undefined {
+    const exit = this.#ptyExit;
+    // Unix 后端在信号终止时可能同时给出占位退出码。
+    if (!exit || exit.signal || !Number.isSafeInteger(exit.exitCode)) return undefined;
+    return exit.exitCode;
   }
 
   /** 已发出的公共 PTY 输出事件序号，用于建立当前 Sharing 输出边界。 */
@@ -311,12 +318,12 @@ export class SessionActor {
 
   terminate(): Promise<void> {
     return this.#enqueue(() => {
-      if (!this.#disposed && !this.#ptyExited) this.#backend.terminate();
+      if (!this.#disposed && !this.#ptyExit) this.#backend.terminate();
     });
   }
 
   waitForExit(timeoutMs: number): Promise<void> {
-    if (this.#ptyExited) return Promise.resolve();
+    if (this.#ptyExit) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#exitWaiters.delete(waiter);

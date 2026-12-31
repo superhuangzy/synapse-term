@@ -9,8 +9,17 @@ import {
 } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
+import { getSessionLabel } from '../session-alias.js';
 import { getSessionAvailability } from '../session-status.js';
 import { UnseenOutputIndicator } from './unseen-output-indicator.js';
+import './session-tab-list.css';
+
+const minimumTabWidth = 150;
+const maximumTabWidth = 208;
+
+function tabCapacity(width: number): number {
+  return Math.max(1, Math.floor(width / minimumTabWidth));
+}
 
 export function SessionTabList({
   sessions,
@@ -35,44 +44,62 @@ export function SessionTabList({
 }): JSX.Element {
   const listRef = useRef<HTMLDivElement>(null);
   const buttonsRef = useRef(new Map<string, HTMLButtonElement>());
-  const [scrollState, setScrollState] = useState({ overflow: false, left: false, right: false });
+  const [width, setWidth] = useState({ viewport: 0, list: 0 });
+  const overflow = sessions.length > tabCapacity(width.viewport);
+  const pageSize = overflow ? tabCapacity(width.list) : Math.max(1, sessions.length);
+  const columnWidth = `${100 / pageSize}%`;
+  const [scrollState, setScrollState] = useState({ left: false, right: false });
   const updateScrollState = useCallback((): void => {
     const list = listRef.current;
     if (!list) return;
     const next = {
-      overflow: list.scrollWidth > list.clientWidth + 1,
       left: list.scrollLeft > 1,
       right: list.scrollLeft + list.clientWidth < list.scrollWidth - 1,
     };
     setScrollState((current) =>
-      current.overflow === next.overflow &&
-      current.left === next.left &&
-      current.right === next.right
-        ? current
-        : next,
+      current.left === next.left && current.right === next.right ? current : next,
     );
   }, []);
 
   useLayoutEffect(() => {
-    const revealActiveTab = (): void => {
-      buttonsRef.current.get(activeSessionId)?.parentElement?.scrollIntoView({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: 'instant',
-      });
-      updateScrollState();
+    const list = listRef.current;
+    const viewport = list?.parentElement;
+    if (!list || !viewport) return;
+    const measure = (): void => {
+      setWidth({ viewport: viewport.clientWidth, list: list.getBoundingClientRect().width });
     };
-    revealActiveTab();
-    const observer = new ResizeObserver(revealActiveTab);
-    if (listRef.current) observer.observe(listRef.current);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(list);
     return () => observer.disconnect();
-  }, [activeSessionId, sessions.length, updateScrollState]);
+  }, []);
+
+  const stride = width.list / pageSize;
+  const revealTab = useCallback(
+    (index: number) => {
+      const list = listRef.current;
+      if (!list || stride === 0) return;
+      let first = Math.round(list.scrollLeft / stride);
+      if (index >= 0 && index < first) first = index;
+      if (index >= first + pageSize) first = index - pageSize + 1;
+      list.scrollLeft = first * stride;
+      updateScrollState();
+    },
+    [pageSize, stride, updateScrollState],
+  );
+
+  const activeIndex = sessions.findIndex((session) => session.id === activeSessionId);
+  useLayoutEffect(() => {
+    revealTab(activeIndex);
+  }, [activeIndex, sessions.length, revealTab]);
 
   const scroll = (direction: -1 | 1): void => {
     const list = listRef.current;
-    if (!list) return;
-    list.scrollBy({
-      left: direction * list.clientWidth * 0.75,
+    if (!list || stride === 0) return;
+    const first = Math.round(list.scrollLeft / stride);
+    list.scrollTo({
+      left: (first + direction * pageSize) * stride,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? 'instant'
         : 'smooth',
@@ -107,12 +134,13 @@ export function SessionTabList({
     if (!nextSession) return;
     event.preventDefault();
     onSelect(nextSession.id, { focusTerminal: false });
+    revealTab(target);
     buttonsRef.current.get(nextSession.id)?.focus({ preventScroll: true });
   };
 
   return (
     <div className="session-tabs-viewport">
-      {scrollState.overflow && (
+      {overflow && (
         <button
           aria-label="向左滚动会话标签"
           className="session-tab-scroll"
@@ -130,11 +158,25 @@ export function SessionTabList({
         onScroll={updateScrollState}
         ref={listRef}
         role="tablist"
+        style={{
+          gridAutoColumns: overflow ? columnWidth : `min(${maximumTabWidth}px, ${columnWidth})`,
+        }}
       >
         {sessions.map((session, index) => {
           const availability = getSessionAvailability(session);
+          const { name, suffix } = getSessionLabel(session, sessions);
           const active = session.id === activeSessionId;
           const unseen = unseenSessionIds?.has(session.id);
+          const shared = isShared?.(session.id);
+          const executing = isExecuting(session.id);
+          const description = [
+            availability.label,
+            unseen && '有新输出',
+            shared && '已共享到 MCP',
+            executing && '外部执行中',
+          ]
+            .filter(Boolean)
+            .join('，');
           return (
             <div
               className={`session-tab ${active ? 'is-active' : ''}`}
@@ -146,8 +188,8 @@ export function SessionTabList({
             >
               <button
                 aria-controls="active-terminal-panel"
-                aria-description={unseen ? `${availability.label}，有新输出` : availability.label}
-                aria-label={`${session.title} ${session.terminalType}`}
+                aria-description={description}
+                aria-label={`${name} ${session.terminalType}`}
                 aria-selected={active}
                 className="session-tab-select"
                 onClick={() => onSelect(session.id, { focusTerminal: true })}
@@ -159,40 +201,41 @@ export function SessionTabList({
                 }}
                 role="tab"
                 tabIndex={active ? 0 : -1}
-                title={`${session.title} · ${session.terminalType} · ${availability.label}`}
+                title={`${name} · ${session.terminalType} · ${description}`}
                 type="button"
               >
-                <span
-                  aria-label={availability.label}
-                  className={`session-status-dot is-${availability.tone}`}
-                  title={availability.label}
-                />
-                <span className="session-tab-copy-block">
-                  <span className="session-tab-title">{session.title}</span>
+                <span className="session-tab-title">{session.title}</span>
+                <span className="session-tab-details">
+                  <span
+                    aria-label={availability.label}
+                    className={`session-status-dot is-${availability.tone}`}
+                    title={availability.label}
+                  />
                   <span className="session-tab-type">{session.terminalType}</span>
+                  {suffix && <span className="session-tab-id">…{suffix}</span>}
+                  {unseen && <UnseenOutputIndicator />}
+                  {shared && (
+                    <Share2
+                      aria-label="已共享到 MCP"
+                      className="session-shared-indicator"
+                      size={12}
+                    />
+                  )}
+                  {executing && (
+                    <Radio
+                      aria-label="外部执行中"
+                      className="session-execution-indicator"
+                      size={12}
+                    />
+                  )}
                 </span>
-                {unseen && <UnseenOutputIndicator />}
-                {isShared?.(session.id) && (
-                  <Share2
-                    aria-label="已共享到 MCP"
-                    className="session-shared-indicator"
-                    size={12}
-                  />
-                )}
-                {isExecuting(session.id) && (
-                  <Radio
-                    aria-label="外部执行中"
-                    className="session-execution-indicator"
-                    size={12}
-                  />
-                )}
               </button>
               <button
-                aria-label={`关闭 ${session.title}`}
+                aria-label={`关闭 ${name}`}
                 className="session-tab-close"
                 onClick={() => onClose(session)}
                 tabIndex={active ? 0 : -1}
-                title={`关闭 ${session.title}`}
+                title={`关闭 ${name}`}
                 type="button"
               >
                 <X aria-hidden="true" size={14} />
@@ -201,7 +244,7 @@ export function SessionTabList({
           );
         })}
       </div>
-      {scrollState.overflow && (
+      {overflow && (
         <button
           aria-label="向右滚动会话标签"
           className="session-tab-scroll"

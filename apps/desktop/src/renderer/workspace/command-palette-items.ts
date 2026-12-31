@@ -6,6 +6,7 @@ import {
   TERMINAL_FONT_SIZE_MIN,
   type ShortcutPreset,
 } from '../../shared/contracts.js';
+import { adjacentSession } from '../session-selection.js';
 import type { PaneDirection } from './layout/pane-tree.js';
 import { prototypeTerminalMetrics } from '../terminal/prototype-terminal.js';
 import { getShortcutLabel, type WorkspaceShortcutKey } from './shortcuts.js';
@@ -71,17 +72,6 @@ export function executeCommandPaletteItem(item: CommandPaletteItem): boolean {
   return true;
 }
 
-function adjacentSession(
-  sessions: readonly SessionSummary[],
-  activeSession: SessionSummary | undefined,
-  delta: 1 | -1,
-): SessionSummary | undefined {
-  if (sessions.length < 2) return undefined;
-  const currentIndex = sessions.findIndex((session) => session.id === activeSession?.id);
-  const baseIndex = currentIndex < 0 ? (delta > 0 ? -1 : 0) : currentIndex;
-  return sessions[(baseIndex + delta + sessions.length) % sessions.length];
-}
-
 /**
  * 从当前 Session、共享集合与既有回调构建命令注册表。
  * 可用性随状态变化重新计算；禁用原因直接写入命令项。
@@ -98,7 +88,6 @@ export function buildCommandPaletteItems({
   const shortcut = (key: WorkspaceShortcutKey): string =>
     getShortcutLabel(key, isMac, shortcutPreset);
   const sessionRequiredReason = activeSession === undefined ? '当前没有活动 Session' : undefined;
-  const adjacencyReason = sessions.length < 2 ? '至少需要两个会话' : undefined;
   const closeAllReason = sessions.length === 0 ? '当前没有可关闭的会话' : undefined;
   const requiresWorkspace = view !== 'workspace' ? '请先返回工作区' : undefined;
   const requiresActivePane = requiresWorkspace ?? sessionRequiredReason;
@@ -108,6 +97,7 @@ export function buildCommandPaletteItems({
 
   const nextSession = adjacentSession(sessions, activeSession, 1);
   const previousSession = adjacentSession(sessions, activeSession, -1);
+  const adjacencyReason = nextSession === undefined ? '没有其他可切换的会话' : undefined;
 
   const items: CommandPaletteItem[] = [
     {

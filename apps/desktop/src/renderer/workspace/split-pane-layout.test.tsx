@@ -92,7 +92,6 @@ async function renderLayout(
     onSplitPane: vi.fn<(direction: PaneDirection) => void>(),
     onSplitRatioChange: vi.fn(),
     outputHistoryRef: { current: new Map() },
-    searchCommand: undefined,
     searchInputRef: { current: null },
     searchQuery: '',
     searchResults: { resultIndex: -1, resultCount: 0 },
@@ -208,6 +207,15 @@ describe('SplitPaneLayout', () => {
     expect(props.onCloseSession).not.toHaveBeenCalled();
     await renderLayout(pane('pane-1'));
     expect(query('[aria-label="收起空窗格"]')).toBeNull();
+  });
+
+  it('初选时不会重放列表返回前的聚焦请求', async () => {
+    const empty = pane('pane-1');
+    await renderLayout(empty, { sessions: [], focusSignal: 1 });
+    const button = document.body.appendChild(document.createElement('button'));
+    button.focus();
+    await renderLayout(empty, { focusSignal: 1 });
+    expect(document.activeElement).toBe(button);
   });
 
   it('焦点窗格工具栏提供拆分与关闭动作，非焦点窗格不显示工具栏', async () => {

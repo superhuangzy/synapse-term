@@ -16,6 +16,7 @@ import type {
   TerminalOutputEvent,
   ThemeState,
 } from '../../shared/contracts.js';
+import { hasOverlayFocus } from '../feedback/dialog-navigation.js';
 import { buildXtermTheme } from '../theme/theme-palette.js';
 import { buildPrototypeTerminalOptions } from './prototype-terminal.js';
 import type { TerminalSearchCommand, TerminalViewApi } from './terminal-view.js';
@@ -71,7 +72,10 @@ export class SessionTerminal {
 
 class TerminalWorkspace {
   active:
-    | { terminal: Terminal; step: (direction: TerminalSearchCommand['direction']) => void }
+    | {
+        terminal: Pick<Terminal, 'focus'>;
+        step: (direction: TerminalSearchCommand['direction']) => void;
+      }
     | undefined;
   private readonly terminals = new Map<string, SessionTerminal>();
   private known = new Set<string>();
@@ -158,13 +162,7 @@ export function TerminalWorkspaceProvider({
 
   // 命令属于触发它的这次提交。窗格重绑、切换或再挂载都不重放上一次请求。
   useLayoutEffect(() => {
-    if (
-      !focusSignal ||
-      document.activeElement?.closest(
-        '[role="dialog"], [role="alertdialog"], [role="search"], [role="menu"], .session-all-popover',
-      )
-    )
-      return;
+    if (!focusSignal || hasOverlayFocus()) return;
     workspace.active?.terminal.focus();
   }, [workspace, focusSignal]);
   useLayoutEffect(() => {

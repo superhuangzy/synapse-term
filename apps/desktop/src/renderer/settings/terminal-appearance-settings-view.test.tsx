@@ -152,11 +152,19 @@ describe('TerminalAppearanceSettingsView', () => {
 });
 
 describe('SettingsWorkspace 终端外观保存', () => {
-  it('保存失败时显示错误并保留用户输入', async () => {
+  it('预览只使用保存成功的外观，失败后保留输入供修正，始终不创建或写入 Session', async () => {
     const api = createMockDesktopApi();
-    api.general.updateSettings = async () => {
-      throw new Error('磁盘不可写');
-    };
+    const create = vi.spyOn(api.sessions, 'create');
+    const write = vi.spyOn(api.terminal, 'write');
+    await api.general.updateSettings({
+      terminalAppearance: {
+        ...DEFAULT_TERMINAL_APPEARANCE,
+        fontFamily: 'system-mono',
+        fontSize: 26,
+        cursorStyle: 'bar',
+      },
+    });
+    vi.spyOn(api.general, 'updateSettings').mockRejectedValueOnce(new Error('磁盘不可写'));
 
     await act(async () => {
       root?.render(
@@ -172,11 +180,20 @@ describe('SettingsWorkspace 终端外观保存', () => {
     await flush();
 
     const fontSize = inputByLabel('终端字号');
+    const sample = container.querySelector<HTMLPreElement>('figure[aria-label="终端配色预览"] pre');
+    expect(sample?.style.fontFamily).toContain('Cascadia Mono');
+    expect(sample?.style.fontSize).toBe('26px');
     await setInputValue(fontSize, '18');
 
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       '未能保存终端外观设置，请重试。',
     );
     expect(inputByLabel('终端字号').value).toBe('18');
+    expect(sample?.style.fontSize).toBe('26px');
+    await setInputValue(fontSize, '19');
+    expect(sample?.style.fontSize).toBe('19px');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
   });
 });

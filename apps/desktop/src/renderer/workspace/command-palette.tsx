@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type JSX, type KeyboardEvent } from 'react';
 
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { filterCommandPaletteItems, type CommandPaletteItem } from './command-palette-items.js';
@@ -26,14 +26,9 @@ export function CommandPalette({
 }): JSX.Element {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => filterCommandPaletteItems(items, query), [items, query]);
   const activeItem = filtered[activeIndex];
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     if (activeIndex < filtered.length) return;
@@ -80,6 +75,8 @@ export function CommandPalette({
     <div
       className="command-palette-backdrop"
       onMouseDown={(event) => {
+        if (event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
         if (event.target === event.currentTarget) onClose();
       }}
       role="presentation"
@@ -106,7 +103,6 @@ export function CommandPalette({
             }}
             onKeyDown={handleKeyDown}
             placeholder="搜索命令…"
-            ref={inputRef}
             role="combobox"
             type="text"
             value={query}
@@ -122,11 +118,8 @@ export function CommandPalette({
               data-command-id={item.id}
               id={optionId(item.id)}
               key={item.id}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                runItem(item);
-              }}
-              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => runItem(item)}
+              onMouseMove={() => setActiveIndex(index)}
               role="option"
             >
               <span className="command-palette-label">{item.label}</span>
@@ -148,7 +141,7 @@ export function CommandPalette({
 
         <div aria-hidden="true" className="command-palette-hint">
           <span>↑↓ 选择</span>
-          <span>Enter 执行</span>
+          {activeItem?.enabled && <span>Enter 执行</span>}
           <span>Esc 关闭</span>
         </div>
       </section>

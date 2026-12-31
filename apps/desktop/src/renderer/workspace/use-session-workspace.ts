@@ -62,25 +62,43 @@ export interface SessionWorkspaceOptions {
   requestTerminalFocus: () => void;
 }
 
+type BatchScope = { kind: 'all' } | { kind: 'selected' } | ({ kind: 'range' } & CloseRangeState);
+
+export interface BatchConfirmation {
+  scope: BatchScope;
+  targets: readonly SessionSummary[];
+  includesAll: boolean;
+}
+
+interface PendingBatch {
+  ids: ReadonlySet<string>;
+  scope: BatchScope;
+}
+
+function describeBatch(
+  { ids, scope }: PendingBatch,
+  sessions: readonly SessionSummary[],
+): BatchConfirmation {
+  const targets = sessions.filter((session) => ids.has(session.id));
+  return { scope, targets, includesAll: targets.length === sessions.length };
+}
+
 export interface SessionWorkspace {
   activeSession: SessionSummary | undefined;
   activeSessionId: string;
+  batchConfirmation: BatchConfirmation | undefined;
   busy: boolean;
-  cancelCloseAllSessions: () => void;
-  cancelCloseRangeSessions: () => void;
+  cancelCloseBatch: () => void;
   cancelCloseSession: () => void;
   cancelRename: () => void;
   changeSplitRatio: (path: SplitPath, ratio: number) => void;
   closeAllFromPopover: () => void;
-  closeAllSessions: () => Promise<void>;
+  submitCloseBatch: () => Promise<void>;
   closeNewSessionModal: () => void;
-  closeRangeSessions: () => Promise<void>;
   closeSession: (sessionId: string) => Promise<void>;
   closeTransientOverlays: () => void;
   confirmClose: SessionSummary | undefined;
   closingPane: boolean;
-  confirmCloseAll: boolean;
-  confirmCloseRange: CloseRangeState | undefined;
   contextMenu: ContextMenuState | undefined;
   createSession: (
     title: string,
@@ -105,6 +123,7 @@ export interface SessionWorkspace {
   renameState: RenameState | undefined;
   requestCloseConfirmation: (session: SessionSummary) => void;
   requestClosePane: (paneId: string) => void;
+  requestCloseSelected: (ids: readonly string[]) => void;
   requestRename: (session: SessionSummary) => void;
   restartSession: (session: SessionSummary) => Promise<void>;
   selectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
@@ -149,7 +168,6 @@ export function useSessionWorkspace(
         : sessionEntries.filter((item) => knownDuringRestart.has(item.id)),
     [knownDuringRestart, sessionEntries],
   );
-  const [activeSessionId, setActiveSessionId] = useState('');
   // 显式关闭的 ID 在本窗口生命周期内不再接受状态事件新增，拦截迟到退出造成的死终端。
   const closedSessionIds = useRef(new Set<string>());
   const [environment, setEnvironment] = useState<SessionEnvironment>({ home: '', shells: [] });
@@ -163,15 +181,17 @@ export function useSessionWorkspace(
   const [renameState, setRenameState] = useState<RenameState | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
   const [confirmClose, setConfirmClose] = useState<SessionSummary | undefined>();
-  const [confirmCloseAll, setConfirmCloseAll] = useState(false);
-  const [confirmCloseRange, setConfirmCloseRange] = useState<CloseRangeState | undefined>();
+  const [batch, setBatch] = useState<PendingBatch>();
+  const batchConfirmation = batch && describeBatch(batch, sessions);
   const [busy, setBusy] = useState(false);
   const workspaceLayout = useWorkspaceLayout();
+  const activeSession = sessions.find((session) => session.id === workspaceLayout.focusedSessionId);
   const { markSessionOutput, unseenSessionIds } = useSessionActivity(
     sessions,
     workspaceLayout.leaves,
   );
   const [closingPaneId, setClosingPaneId] = useState<string>();
+  const keepLayoutEmpty = useRef(false);
 
   const selectSession = useCallback(
     (sessionId: string, options?: { focusTerminal?: boolean }): void => {
@@ -179,7 +199,6 @@ export function useSessionWorkspace(
       if (paneId === undefined) {
         workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, sessionId);
       }
-      setActiveSessionId(sessionId);
       if (options?.focusTerminal !== false) requestTerminalFocus();
     },
     [requestTerminalFocus, workspaceLayout],
@@ -248,32 +267,27 @@ export function useSessionWorkspace(
     workspaceLayout.retainSessions(new Set(sessions.map((session) => session.id)));
   }, [sessions, workspaceLayout.retainSessions]);
 
-  // 首次加载或布局完全未绑定时，把初始 Session 放入焦点窗格。
+  // 关闭窗格留下的空布局要等用户选择，隐藏会话的状态变化不能触发初选。
   useEffect(() => {
-    if (sessions.length === 0 || workspaceLayout.hasBoundSession) return;
-    const initialSessionId = chooseInitialSessionId(sessions, activeSessionId);
+    if (sessions.length === 0 || workspaceLayout.hasBoundSession) {
+      keepLayoutEmpty.current = false;
+      return;
+    }
+    if (keepLayoutEmpty.current) return;
+    const initialSessionId = chooseInitialSessionId(sessions);
     if (initialSessionId === '') return;
     workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, initialSessionId);
   }, [
-    activeSessionId,
     sessions,
     workspaceLayout.bindSessionToPane,
     workspaceLayout.focusedPaneId,
     workspaceLayout.hasBoundSession,
   ]);
 
-  // 焦点窗格的 Session 即活动 Session；空窗格没有活动 Session。
-  useEffect(() => {
-    const focusedSessionId = workspaceLayout.focusedSessionId ?? '';
-    if (focusedSessionId !== activeSessionId) setActiveSessionId(focusedSessionId);
-  }, [activeSessionId, workspaceLayout.focusedSessionId]);
-
   // 所有 Session 关闭后回到单窗格空状态，不保留多余空窗格。
   useEffect(() => {
     workspaceLayout.resetIfEmpty(sessions.length > 0);
   }, [sessions.length, workspaceLayout.layout, workspaceLayout.resetIfEmpty]);
-
-  const activeSession = sessions.find((session) => session.id === activeSessionId);
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -351,14 +365,16 @@ export function useSessionWorkspace(
   }, []);
 
   const openCloseAllConfirmation = useCallback((): void => {
-    setContextMenu(undefined);
-    setConfirmCloseAll(true);
-  }, []);
+    closeTransientOverlays();
+    if (sessions.length === 0) return;
+    setBatch({ ids: new Set(sessions.map((item) => item.id)), scope: { kind: 'all' } });
+  }, [closeTransientOverlays, sessions]);
 
-  const closeAllFromPopover = useCallback((): void => {
-    setIsAllSessionsOpen(false);
-    setConfirmCloseAll(true);
-  }, []);
+  const requestCloseSelected = (ids: readonly string[]): void => {
+    if (ids.length === 0) return;
+    closeTransientOverlays();
+    setBatch({ ids: new Set(ids), scope: { kind: 'selected' } });
+  };
 
   const openSessionMenu = (sessionId: string, x: number, y: number): void => {
     setIsAllSessionsOpen(false);
@@ -380,15 +396,10 @@ export function useSessionWorkspace(
     requestTerminalFocus();
   }, [requestTerminalFocus]);
 
-  const cancelCloseAllSessions = useCallback((): void => {
-    setConfirmCloseAll(false);
-    requestTerminalFocus();
-  }, [requestTerminalFocus]);
-
-  const cancelCloseRangeSessions = useCallback((): void => {
-    setConfirmCloseRange(undefined);
-    requestTerminalFocus();
-  }, [requestTerminalFocus]);
+  const cancelCloseBatch = useCallback((): void => {
+    setBatch(undefined);
+    if (batch?.scope.kind !== 'selected') requestTerminalFocus();
+  }, [batch, requestTerminalFocus]);
 
   const upsertSession = useCallback((session: SessionSummary): void => {
     // 并行手动新建或拆分已经有自己的响应，无须等待重启。
@@ -419,7 +430,6 @@ export function useSessionWorkspace(
       setPreferredShellKind(shellKind);
       upsertSession(created);
       workspaceLayout.bindSessionToPane(workspaceLayout.focusedPaneId, created.id);
-      setActiveSessionId(created.id);
       setIsNewSessionOpen(false);
       requestTerminalFocus();
     },
@@ -465,7 +475,6 @@ export function useSessionWorkspace(
           reportError('拆分窗格失败：目标窗格已不存在。');
           return;
         }
-        setActiveSessionId(created.id);
         requestTerminalFocus();
       } catch (error) {
         reportError(errorMessageZh(error));
@@ -493,7 +502,6 @@ export function useSessionWorkspace(
         reportError('窗格空间不足，请先扩大窗口或调整分隔条。');
         return;
       }
-      setActiveSessionId(sessionId);
       requestTerminalFocus();
     },
     [closeTransientOverlays, reportError, requestTerminalFocus, sessions, workspaceLayout],
@@ -552,7 +560,6 @@ export function useSessionWorkspace(
           return next;
         });
         workspaceLayout.replaceSessionBinding(session.id, created.id);
-        setActiveSessionId(created.id);
         requestTerminalFocus();
       } catch (error) {
         reportError(errorMessageZh(error));
@@ -596,21 +603,26 @@ export function useSessionWorkspace(
       }
       setSessions((current) => current.filter((session) => !closedSet.has(session.id)));
       pruneSharedSessions(closedIds);
-      setActiveSessionId((current) => (closedSet.has(current) ? '' : current));
       requestTerminalFocus();
     },
     [outputHistoryRef, pruneSharedSessions, requestTerminalFocus],
   );
 
   const reportCloseFailures = useCallback(
-    (failures: readonly SessionCloseFailure[]): void => {
+    (failures: readonly SessionCloseFailure[], closedCount?: number): void => {
       if (failures.length === 0) return;
       void refreshSharedSessions();
+      const titleOf = (id: string) => sessions.find((session) => session.id === id)?.title;
+      if (closedCount === undefined) {
+        reportError(closeFailureMessageZh(failures, titleOf));
+        return;
+      }
+      const details = failures.map(
+        ({ sessionId, reason }) =>
+          `「${titleOf(sessionId)}」 ${sessionId} · ${errorMessageZh(reason)}`,
+      );
       reportError(
-        closeFailureMessageZh(
-          failures,
-          (sessionId) => sessions.find((session) => session.id === sessionId)?.title,
-        ),
+        `已关闭 ${closedCount} 个，未完成 ${failures.length} 个。\n${details.join('\n')}`,
       );
     },
     [refreshSharedSessions, reportError, sessions],
@@ -626,11 +638,11 @@ export function useSessionWorkspace(
         }
         applyClosedSessions(result.closedIds);
         if (closingPaneId !== undefined && confirmClose?.id === sessionId) {
+          keepLayoutEmpty.current = true;
           workspaceLayout.removePane(closingPaneId);
         } else {
           workspaceLayout.unbindSession(sessionId);
         }
-        if (activeSessionId === sessionId) setActiveSessionId('');
       } catch (error) {
         void refreshSharedSessions();
         reportError(errorMessageZh(error));
@@ -640,7 +652,6 @@ export function useSessionWorkspace(
       }
     },
     [
-      activeSessionId,
       api,
       applyClosedSessions,
       closingPaneId,
@@ -652,37 +663,22 @@ export function useSessionWorkspace(
     ],
   );
 
-  const closeBatch = useCallback(
-    async (ids: string[]): Promise<void> => {
-      const { closedIds, failures } = await settleSessionClosures(ids, (sessionId) =>
-        api.sessions.close(sessionId),
+  const submitCloseBatch = async (): Promise<void> => {
+    if (!batchConfirmation || batchConfirmation.targets.length === 0) return;
+    try {
+      const { closedIds, failures } = await settleSessionClosures(
+        batchConfirmation.targets.map((session) => session.id),
+        async (sessionId) => {
+          const closed = await api.sessions.close(sessionId);
+          applyClosedSessions([sessionId]);
+          return closed;
+        },
       );
-      applyClosedSessions(closedIds);
-      reportCloseFailures(failures);
-    },
-    [api, applyClosedSessions, reportCloseFailures],
-  );
-
-  const closeAllSessions = useCallback(async (): Promise<void> => {
-    try {
-      await closeBatch(sessions.map((session) => session.id));
+      reportCloseFailures(failures, closedIds.length);
     } finally {
-      setConfirmCloseAll(false);
+      setBatch(undefined);
     }
-  }, [closeBatch, sessions]);
-
-  const closeRangeSessions = useCallback(async (): Promise<void> => {
-    if (confirmCloseRange === undefined) return;
-    try {
-      const { sessionId, direction } = confirmCloseRange;
-      const index = sessions.findIndex((session) => session.id === sessionId);
-      if (index < 0) return;
-      const targets = direction === 'left' ? sessions.slice(0, index) : sessions.slice(index + 1);
-      await closeBatch(targets.map((session) => session.id));
-    } finally {
-      setConfirmCloseRange(undefined);
-    }
-  }, [closeBatch, confirmCloseRange, sessions]);
+  };
 
   const openRenameFromContextMenu = (): void => {
     if (contextMenu === undefined) return;
@@ -711,30 +707,34 @@ export function useSessionWorkspace(
     if (contextMenu === undefined) return;
     const { sessionId } = contextMenu;
     setContextMenu(undefined);
-    setConfirmCloseRange({ sessionId, direction });
+    const index = sessions.findIndex((session) => session.id === sessionId);
+    if (index < 0) return;
+    const targets = direction === 'left' ? sessions.slice(0, index) : sessions.slice(index + 1);
+    if (targets.length === 0) return;
+    setBatch({
+      ids: new Set(targets.map((item) => item.id)),
+      scope: { kind: 'range', sessionId, direction },
+    });
   };
 
   return {
     activeSession,
-    activeSessionId,
+    activeSessionId: activeSession?.id ?? '',
+    batchConfirmation,
     busy: busy || knownDuringRestart !== undefined,
-    cancelCloseAllSessions,
-    cancelCloseRangeSessions,
+    cancelCloseBatch,
     cancelCloseSession,
     cancelRename,
     changeSplitRatio,
-    closeAllFromPopover,
-    closeAllSessions,
+    closeAllFromPopover: openCloseAllConfirmation,
+    submitCloseBatch,
     closeCurrentFromContextMenu,
     closeNewSessionModal,
     closeRangeFromContextMenu,
-    closeRangeSessions,
     closeSession,
     closeTransientOverlays,
     closingPane: closingPaneId !== undefined,
     confirmClose,
-    confirmCloseAll,
-    confirmCloseRange,
     contextMenu,
     createSession,
     dismissContextMenu,
@@ -756,6 +756,7 @@ export function useSessionWorkspace(
     renameState,
     requestCloseConfirmation,
     requestClosePane,
+    requestCloseSelected,
     requestRename,
     restartSession,
     selectSession,

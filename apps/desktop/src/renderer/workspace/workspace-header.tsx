@@ -21,6 +21,7 @@ export function WorkspaceHeader({
   hasUpdate,
   isAllSessionsOpen,
   isMac,
+  isOverviewOpen,
   layout,
   menuRef,
   onCloseAllFromPopover,
@@ -33,6 +34,7 @@ export function WorkspaceHeader({
   onOpenNewSession,
   onOpenSessionMenu,
   onOpenSettings,
+  onOpenOverview,
   onRenameFromContextMenu,
   onRequestRename,
   onSelectSession,
@@ -53,6 +55,7 @@ export function WorkspaceHeader({
   hasUpdate: boolean;
   isAllSessionsOpen: boolean;
   isMac: boolean;
+  isOverviewOpen?: boolean | undefined;
   layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
@@ -65,6 +68,7 @@ export function WorkspaceHeader({
   onOpenNewSession: () => void;
   onOpenSessionMenu: (sessionId: string, x: number, y: number) => void;
   onOpenSettings: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onRenameFromContextMenu: () => void;
   onRequestRename: (session: SessionSummary) => void;
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
@@ -78,6 +82,9 @@ export function WorkspaceHeader({
   sharedSessionIds: Set<string>;
   unseenSessionIds: ReadonlySet<string>;
 }): JSX.Element {
+  const allSessionsTitle = `全部会话 (${getShortcutLabel('allSessions', isMac)})`;
+  const unseenCount = unseenSessionIds.size;
+
   return (
     <header className="prototype-header flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
       <div className="prototype-brand flex shrink-0 items-center gap-2 border-r border-border pr-3">
@@ -120,11 +127,14 @@ export function WorkspaceHeader({
           <button
             aria-expanded={isAllSessionsOpen}
             aria-label="全部会话"
-            className="session-tab-tool session-tab-tool-wide"
+            className="session-tab-tool session-tab-tool-wide relative"
             onClick={onToggleAllSessions}
-            title={`全部会话 (${getShortcutLabel('allSessions', isMac)})`}
+            title={
+              unseenCount ? `${allSessionsTitle}，${unseenCount} 个会话有新输出` : allSessionsTitle
+            }
             type="button"
           >
+            {unseenCount > 0 && <span aria-hidden="true" className="session-activity-dot" />}
             <List aria-hidden="true" size={15} />
             <span className="session-all-label">全部会话</span>
             {sessions.length > 0 && <span className="session-count">{sessions.length}</span>}
@@ -156,6 +166,7 @@ export function WorkspaceHeader({
           activeSessionId={activeSessionId}
           contextMenu={contextMenu}
           isAllSessionsOpen={isAllSessionsOpen}
+          isOverviewOpen={isOverviewOpen}
           layout={layout}
           menuRef={menuRef}
           onCloseAllFromPopover={onCloseAllFromPopover}
@@ -165,6 +176,7 @@ export function WorkspaceHeader({
           onCloseSession={onCloseSession}
           onDismissAllSessions={onDismissAllSessions}
           onDismissContextMenu={onDismissContextMenu}
+          onOpenOverview={onOpenOverview}
           onRenameFromContextMenu={onRenameFromContextMenu}
           onSelectSession={onSelectSession}
           onSessionQueryChange={onSessionQueryChange}

@@ -14,11 +14,7 @@ import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
 import { ExternalExecutionStatus } from '../mcp/external-execution-status.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
-import {
-  TerminalView,
-  type TerminalSearchCommand,
-  type TerminalSearchResults,
-} from '../terminal/terminal-view.js';
+import { TerminalView, type TerminalSearchResults } from '../terminal/terminal-view.js';
 import { isImeKey } from './ime.js';
 import type { ViewMode } from './types.js';
 
@@ -45,7 +41,6 @@ export function TerminalPane({
   busy,
   execution,
   fitSignal,
-  focusSignal,
   hasSessions,
   isFocused,
   isSearchOpen,
@@ -57,7 +52,6 @@ export function TerminalPane({
   onSearchResults,
   onSearchStep,
   outputHistoryRef,
-  searchCommand,
   searchInputRef,
   searchQuery,
   searchResults,
@@ -70,7 +64,6 @@ export function TerminalPane({
   busy: boolean;
   execution: McpExecutionEvent | undefined;
   fitSignal: number;
-  focusSignal: number;
   hasSessions: boolean;
   isFocused: boolean;
   isSearchOpen: boolean;
@@ -82,7 +75,6 @@ export function TerminalPane({
   onSearchResults: (results: TerminalSearchResults) => void;
   onSearchStep: (direction: 'next' | 'prev') => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
-  searchCommand: TerminalSearchCommand | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -96,7 +88,7 @@ export function TerminalPane({
       <div className="pane-empty-state flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="text-sm font-medium text-foreground">此窗格未显示 Session</p>
         <p className="text-xs text-muted-foreground">
-          从上方标签选择已有 Session，或在当前窗格新建终端；原 Session 会继续运行。
+          从上方标签选择已有会话，或在此窗格新建终端。
         </p>
         <button
           aria-label="在此窗格新建终端会话"
@@ -200,11 +192,9 @@ export function TerminalPane({
           api={api}
           appearance={appearance}
           fitSignal={fitSignal}
-          focusSignal={isFocused ? focusSignal : 0}
           initialEvents={outputHistoryRef.current.get(session.id) ?? EMPTY_OUTPUT_EVENTS}
           onSearchResults={onSearchResults}
           onWriteError={reportWriteError}
-          searchCommand={isFocused ? searchCommand : undefined}
           searchQuery={isFocused && isSearchOpen ? searchQuery : ''}
           session={session}
           themeState={themeState ?? DEFAULT_THEME_STATE}

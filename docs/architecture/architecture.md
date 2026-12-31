@@ -23,11 +23,13 @@ Electron Main（Composition Root）
 
 | 组件 | 当前职责 | 不应直接持有 |
 | --- | --- | --- |
-| Renderer | 工作区、Session 标签、终端交互、设置、Sharing 对话框和审批卡片 | Node API、PTY、Session 内部状态 |
+| Renderer | 工作区、Session 标签与可选总览、终端交互、设置、Sharing 对话框和审批卡片 | Node API、PTY、Session 内部状态 |
 | Preload | 暴露白名单限制的 `window.synapseTerm` API | 任意 IPC 转发、文件系统和网络 |
 | Electron Main | 创建 runtime、BrowserWindow、IPC adapter、事件广播和退出清理 | Renderer 业务状态、远程主机与凭据模型 |
 
 Renderer 崩溃或关闭最后一个窗口时，Main 保留启动中、运行中和创建或重启尚未结算的 Session。Windows 托盘、二次启动与 macOS 激活可唤起窗口，Windows 托盘不可用时由原生对话框提供关窗选择。新 Renderer 重新订阅实时输出，不回放之前的终端内容。显式退出或确认安装后的清理阶段不再接受唤起请求，Main 会停止内嵌 MCP Server 并终止全部 Session。
+
+会话总览只组合既有 Session 摘要、Sharing 集合与新输出提示，不增加 preload 或运行端能力。其开关、查询、筛选和多选勾选保留在当前 Renderer 内存中，默认关闭。总览与原终端视图共用既有选择和菜单操作，开关不重建 Session 或终端实例。批量关闭在打开确认时固定 ID，并与实时摘要取交集。提交后复用逐项关闭接口，成功即移除，失败保留并刷新 Sharing，重试需要重新确认。[使用方法](../guides/terminal-workspace.md#持续查看会话总览)
 
 ## Workspace packages
 
@@ -68,7 +70,9 @@ Renderer 与 Main 通过 Electron IPC 通信，通道与共享类型位于 `apps
 
 ## Session 运行模型
 
-Session 状态描述本地 PTY 生命周期：`starting`、`running`、`exited`、`failed`、`interrupted`。`SessionActor` 串行处理 PTY 输出、用户输入、resize、外部写入和退出事件；Renderer 只接收受限的实时输出事件。
+Session 状态描述本地 PTY 生命周期：`starting`、`running`、`exited`、`failed`、`interrupted`。`SessionActor` 串行处理 PTY 输出、用户输入、resize、外部写入和退出事件。
+
+首次退出通知决定终态。若本地 PTY 返回有效非零退出码且未报告信号终止，运行时将其作为可选的 `exitCode` 放入 `failed` 的 Session 摘要。Renderer 通过受限 preload 接收摘要和实时输出。列表、重命名和状态通知使用同一退出信息，重新启动生成的新 ID 有独立状态。
 
 `SessionManager` 在异步创建前预留名额。桌面端的 `sessions:restart` 只允许替换终态项，与创建共用启动参数校验、退出与安装约束。新 PTY 启动成功后才在原位置换入新 ID，失败保留原项。此能力仅供本机桌面端使用。
 

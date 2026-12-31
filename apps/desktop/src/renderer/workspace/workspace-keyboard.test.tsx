@@ -101,6 +101,35 @@ function element(selector: string): HTMLElement {
 }
 
 describe('工作区与终端按键分派', () => {
+  it('总览内 Escape 优先关闭总览并保留终端查找，Enter 长按不写入终端', async () => {
+    const { write } = await mount('win32', 2);
+    await press('f', { ctrlKey: true });
+    await press('O', { ctrlKey: true, shiftKey: true });
+    const open = [
+      ...document.querySelectorAll<HTMLButtonElement>('.session-all-footer button'),
+    ].find((button) => button.textContent === '打开会话总览');
+    expect(open).toBeDefined();
+    await act(async () => open!.click());
+    const input = element('[aria-label="搜索总览会话"]');
+    expect(document.activeElement).toBe(input);
+    await press('ArrowDown', {}, input);
+    await press('Enter', {}, input);
+    const second = (await window.synapseTerm!.sessions.list())[1]!;
+    expect(element('[data-focused="true"]').dataset.sessionId).toBe(second.id);
+    await press('Enter', { repeat: true });
+    expect(write).not.toHaveBeenCalled();
+    await press('Escape', {}, input);
+    expect(document.querySelector('[aria-label="会话总览"]')).toBeNull();
+    expect(document.querySelector('[role="search"]')).not.toBeNull();
+    expect(document.activeElement).toBe(terminal());
+    await press('Escape', { repeat: true });
+    expect(document.querySelector('[role="search"]')).not.toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    await press('Escape');
+    expect(document.querySelector('[role="search"]')).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it.each(['darwin', 'win32'])('%s 可用快捷键查找全部会话，Escape 只关闭上层', async (platform) => {
     const { write } = await mount(platform);
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -116,6 +145,20 @@ describe('工作区与终端按键分派', () => {
     await press('Escape', {}, input);
     expect(document.activeElement).toBe(element('[role="tab"][aria-selected="true"]'));
     expect(document.querySelector('[role="search"]')).not.toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('保留未绑定数字、重复分屏和窗格移动按键，避免写入终端', async () => {
+    const { write } = await mount('win32');
+    const selected = element('[role="tab"][aria-selected="true"]');
+    await press('9', { ctrlKey: true });
+    await press('D', { ctrlKey: true, shiftKey: true, repeat: true });
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+      const event = await press(key, { ctrlKey: true, altKey: true });
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(selected.getAttribute('aria-selected')).toBe('true');
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -160,8 +203,27 @@ describe('工作区与终端按键分派', () => {
     await act(async () => {
       right.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
+    expect(document.querySelectorAll('.split-pane-split')).toHaveLength(0);
+    await act(async () => right.click());
     expect(document.querySelector('[aria-label="命令面板"]')).toBeNull();
     expect(document.querySelectorAll('.split-pane-split.is-row')).toHaveLength(1);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('macOS 用快捷键逐个查看会话，全部会话按钮保留快捷键并更新提示', async () => {
+    const { write } = await mount('darwin', 3);
+    const button = element('button[aria-label="全部会话"]');
+    const title = '全部会话 (⌘⇧O)';
+    expect(button.title).toBe(title);
+    const sessions = await window.synapseTerm!.sessions.list();
+    await act(async () => {
+      for (const session of sessions) window.__synapseMockTerminalOutput?.(session.id, '输出');
+    });
+    expect(button.title).toBe(`${title}，2 个会话有新输出`);
+    await press('2', { metaKey: true });
+    expect(button.title).toBe(`${title}，1 个会话有新输出`);
+    await press('3', { metaKey: true });
+    expect(button.title).toBe(title);
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -172,6 +234,30 @@ describe('工作区与终端按键分派', () => {
     await press('O', { ctrlKey: true, shiftKey: true }, button);
     await press('Escape', {}, element('[aria-label="搜索会话"]'));
     expect(document.activeElement).toBe(button);
+  });
+
+  it('长按 Escape 只取消最上层，终端自身的连续 Escape 仍可重复', async () => {
+    const { write, session } = await mount('win32', 2);
+    await press('f', { ctrlKey: true });
+    const search = element('[role="search"] input');
+    await press('O', { ctrlKey: true, shiftKey: true }, search);
+    await press('Escape', {}, element('[aria-label="搜索会话"]'));
+    const tab = element('[role="tab"][aria-selected="true"]');
+    await press('Escape', { repeat: true }, tab);
+    expect(document.querySelector('[role="search"] input')).toBe(search);
+    expect(document.activeElement).toBe(tab);
+
+    await press('Escape', {}, tab);
+    expect(document.querySelector('[role="search"]')).toBeNull();
+    await press('Escape', { repeat: true });
+    expect(write).not.toHaveBeenCalled();
+
+    await press('Escape');
+    await press('Escape', { repeat: true });
+    expect(write.mock.calls).toEqual([
+      [session.id, '\x1b'],
+      [session.id, '\x1b'],
+    ]);
   });
 
   it('搜索打开后重新聚焦终端，第一次 Escape 只关搜索，第二次才发送 ESC', async () => {

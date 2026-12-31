@@ -33,7 +33,7 @@
 
 #### Scenario: Review and revoke a shared session
 - **WHEN** 用户查看已共享会话列表并点击某项的取消共享
-- **THEN** 该会话从列表移除，其外部调用随后收到 `SESSION_EXPIRED`
+- **THEN** 该会话从列表移除，外部客户端通过 `synapse_status` 查询得到 `status: expired`，调用其余工具收到 `SESSION_EXPIRED`
 
 #### Scenario: Choose full permission mode
 - **WHEN** 用户选择完全权限模式
@@ -108,3 +108,46 @@ macOS 通用设置 MUST 提供仅影响分屏方向键位的 iTerm2 预设。缺
 
 - **WHEN** 本次检查失败时距发起已满 30 秒
 - **THEN** 可以立即重试，不从完成时间重新限频
+
+### Requirement: Identify individual unshare actions
+
+「已共享 Session」列表中的「取消共享」按钮 MUST 在无障碍名称中标明操作与会话名。同名项 MUST 附加能相互区分的 Session ID 后缀，使用末 4 位并在冲突时延长，短 ID 使用全长。每行显示完整 ID。
+
+#### Scenario: Distinguish shared Sessions with matching names
+
+- **WHEN** 两个已共享的同名 Session 的 ID 末 4 位相同
+- **THEN** 逐个聚焦取消共享按钮能从无障碍名称听到不同的后缀，均与本行 ID 相符
+
+#### Scenario: Unshare one target by keyboard
+
+- **WHEN** 用户用键盘激活其中一个按钮且取消共享成功
+- **THEN** 只移除目标的 Sharing，其他 Session 的共享状态和本地终端继续保留
+- **AND** 列表中会话名已唯一的按钮恢复为操作名和会话名
+
+### Requirement: Persistent settings navigation
+
+设置内容 MUST 能独立滚动，保留分类和返回入口。外观、MCP 服务和通用中的相关值与操作 MUST 就近分组，并保留原顺序、风险说明和确认步骤。
+
+#### Scenario: 滚动后切换分类
+
+- **WHEN** 用户在 1280×720 或 360×600 将外观滚动到底部，再切换到 MCP 服务或通用
+- **THEN** 分类始终可见，新分类从顶部显示，当前项和焦点分别可辨，返回工作区后再次进入仍记住所选分类
+
+#### Scenario: 核对服务和更新
+
+- **WHEN** 在浅深色或窄窗中查看服务、Token、共享条目和更新
+- **THEN** 复制操作靠近对应值，吊销操作可辨，长值不遮住操作，审批模式提示、更新入口和安装确认保持可达
+
+### Requirement: Effective terminal appearance preview
+
+外观设置 MUST 将可辨认的主题选项与终端样例放在同一区域，样例反映有效的终端配色、字体、字号与光标样式，且不创建 Session。
+
+#### Scenario: 在窄窗选择模式
+
+- **WHEN** 用户以默认设置在 360×600 打开外观
+- **THEN** 首屏可见三种模式、选中标记、预览和核心配色开关，选中标记和键盘焦点可分别辨认
+
+#### Scenario: 核对已保存外观
+
+- **WHEN** 用户更改终端字号、字体、光标或配色，包括将字号调至 26 或保存失败
+- **THEN** 预览随生效值更新，保留错误及可修正的输入，内容可读且不遮挡其他控件，样例不会写入 PTY

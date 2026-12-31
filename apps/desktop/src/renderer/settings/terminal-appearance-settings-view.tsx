@@ -85,15 +85,10 @@ export function TerminalAppearanceSettingsView({
   return (
     <section
       aria-labelledby="terminal-appearance-title"
-      className="mcp-settings-card terminal-appearance-card"
+      className="settings-group terminal-appearance-card"
       data-testid="terminal-appearance-section"
     >
-      <div className="settings-page-heading">
-        <h2 id="terminal-appearance-title">终端外观</h2>
-      </div>
-      <p className="terminal-appearance-note">
-        只影响本地终端的渲染方式，不改变 Session、PTY、Sharing 或输出脱敏。
-      </p>
+      <h2 id="terminal-appearance-title">终端外观</h2>
       <div className="terminal-appearance-grid">
         <label className="terminal-appearance-field">
           <span>字号</span>
@@ -108,7 +103,7 @@ export function TerminalAppearanceSettingsView({
             value={fontSizeText}
           />
           <span className="terminal-appearance-hint">
-            范围 {TERMINAL_FONT_SIZE_MIN}–{TERMINAL_FONT_SIZE_MAX}，默认 14；已打开的终端立即生效。
+            范围 {TERMINAL_FONT_SIZE_MIN}–{TERMINAL_FONT_SIZE_MAX}，默认 14
           </span>
         </label>
         <label className="terminal-appearance-field">
@@ -127,7 +122,6 @@ export function TerminalAppearanceSettingsView({
               </option>
             ))}
           </select>
-          <span className="terminal-appearance-hint">仅提供随应用打包的字体与系统等宽回退栈。</span>
         </label>
         <label className="terminal-appearance-field">
           <span>光标样式</span>
@@ -145,7 +139,6 @@ export function TerminalAppearanceSettingsView({
               </option>
             ))}
           </select>
-          <span className="terminal-appearance-hint">已打开的终端立即生效。</span>
         </label>
         <label className="terminal-appearance-field">
           <span>Scrollback 上限</span>
@@ -161,11 +154,14 @@ export function TerminalAppearanceSettingsView({
           />
           <span className="terminal-appearance-hint">
             范围 {TERMINAL_SCROLLBACK_MIN.toLocaleString('en-US')}–
-            {TERMINAL_SCROLLBACK_MAX.toLocaleString('en-US')} 行，默认 10,000；仅对新建终端生效，
-            已打开的终端保持原上限。
+            {TERMINAL_SCROLLBACK_MAX.toLocaleString('en-US')} 行，默认 10,000
           </span>
         </label>
       </div>
+      <p className="terminal-appearance-note">
+        字号、字体和光标立即生效。Scrollback 上限仅对新建终端生效。 这些设置只影响本地显示，不改变
+        Session、PTY、Sharing 或输出脱敏。
+      </p>
     </section>
   );
 }

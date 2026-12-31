@@ -21,10 +21,10 @@ Authorization: Bearer <Token>
 
 1. 每次调用都使用 Share Text 中的 `sessionId`。
 2. 先调用 `synapse_status` 了解 Session 是否 `ready`。
-3. 首次执行前调用 `synapse_observe`，取得当前输出和 `executionContextId`。
+3. 再调用 `synapse_observe`，核对当前输出并取得 `executionContextId`。只读核对到此为止。
 4. 只在当前 Sharing 边界内读取和操作，不猜测或切换其他 Session。
 
-`not_ready` 表示当前 PTY environment 尚未验证。不要循环调用 `synapse_status`；等待用户完成 SSH、嵌套 Shell 或其他交互，提示符稳定后直接重新观察并提交合适的调用。
+`not_ready` 表示当前 PTY environment 尚未验证。状态查询是只读快照，不会触发 Probe，请勿轮询。若用户正在进行 SSH、嵌套 Shell 或其他交互，请等待 Shell 提示符稳定。先观察再决定是否执行。普通执行和交互启动都需要把观察返回的 `executionContextId` 原样作为 `expectedContextId` 传入。执行管线会在发送用户命令前运行 Probe。
 
 ## 运行普通命令
 
@@ -44,7 +44,7 @@ Authorization: Bearer <Token>
 交互事务把启动、有限输入和完成确认拆开：
 
 1. 观察并取得新的 `executionContextId`。
-2. 调用 `synapse_start_interactive`，把观察得到的 ID 作为 `expectedContextId` 传入，并为 `inputGrantMode` 选择 `one_shot` 或 `bounded`。
+2. 调用 `synapse_start_interactive`，把观察得到的 ID 原样作为 `expectedContextId` 传入，并为 `inputGrantMode` 选择 `one_shot` 或 `bounded`。
 3. 把响应的 `transaction.id` 作为 `transactionId`，连同 `inputGrantId` 传给 `synapse_input`。为每次新的逻辑输入生成独立的 `inputRequestId`。
 4. 调用 `synapse_observe`，确认程序已经回到 Shell。
 5. 把最近一次 `synapse_observe` 的 `nextCursor` 作为 `observedCursor`，连同 `transactionId` 传给 `synapse_finish_interactive`。

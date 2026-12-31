@@ -6,39 +6,46 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.js';
 import { createMockDesktopApi } from './mock-api.js';
 
-// App 级特征测试只验证编排行为；TerminalView 由 E2E 覆盖真实 xterm，这里用桩暴露传入的搜索与历史参数。
+// 用 DOM 代替 xterm，焦点和查找翻页仍由工作区分派。
 vi.mock('./terminal/terminal-view.js', async () => {
-  const { createElement, useEffect, useRef } = await import('react');
+  const { createElement, useContext, useLayoutEffect, useRef } = await import('react');
+  const { TerminalWorkspaceContext } = await import('./terminal/terminal-workspace.js');
   interface MockTerminalViewProps {
     active: boolean;
-    focusSignal?: number;
     appearance: { fontSize: number; scrollback: number };
     initialEvents: readonly unknown[];
-    searchCommand?: { id: number; direction: 'next' | 'prev' } | undefined;
     searchQuery: string;
     session: { id: string };
   }
   return {
     TerminalView: ({
       active,
-      focusSignal,
       appearance,
       initialEvents,
-      searchCommand,
       searchQuery,
       session,
     }: MockTerminalViewProps) => {
+      const workspace = useContext(TerminalWorkspaceContext);
       const ref = useRef<HTMLDivElement>(null);
-      useEffect(() => {
-        if (active && (focusSignal ?? 0) > 0) ref.current?.focus({ preventScroll: true });
-      }, [active, focusSignal]);
+      useLayoutEffect(() => {
+        const terminal = ref.current;
+        if (!active || !workspace || !terminal) return;
+        workspace.active = {
+          terminal,
+          step(direction) {
+            terminal.dataset.searchCommand = direction;
+          },
+        };
+        return () => {
+          workspace.active = undefined;
+        };
+      }, [active, workspace]);
       return createElement('div', {
         'data-testid': 'terminal-view',
         'data-active': String(active),
         'data-font-size': String(appearance.fontSize),
         'data-scrollback': String(appearance.scrollback),
         'data-initial-events': String(initialEvents.length),
-        'data-search-command': searchCommand?.direction ?? '',
         'data-search-query': searchQuery,
         'data-session-id': session.id,
         ref,
@@ -194,6 +201,41 @@ afterEach(async () => {
 });
 
 describe('App 特征基线', () => {
+  it('零 Session 关闭总览后聚焦快速新建入口', async () => {
+    await press('O', { ctrlKey: true, shiftKey: true });
+    const open = queryAll<HTMLButtonElement>('.session-all-footer button').find(
+      (button) => button.textContent === '打开会话总览',
+    );
+    await click(open ?? null);
+    const input = query('[aria-label="搜索总览会话"]');
+    expect(input).not.toBeNull();
+    await pressOn(input!, 'Escape');
+    expect(query('[aria-label="会话总览"]')).toBeNull();
+    expect(document.activeElement).toBe(query('button[aria-label="快速新建终端会话"]'));
+  });
+
+  it('默认关闭总览，从全部会话打开后切换 Session 仍持续显示', async () => {
+    await createSession();
+    await createSession();
+    expect(query('[aria-label="会话总览"]')).toBeNull();
+    await press('O', { ctrlKey: true, shiftKey: true });
+    const openOverview = queryAll<HTMLButtonElement>('.session-all-footer button').find((button) =>
+      button.textContent?.includes('打开会话总览'),
+    );
+    expect(openOverview).toBeDefined();
+    await click(openOverview ?? null);
+    const overview = query('[aria-label="会话总览"]');
+    expect(overview).not.toBeNull();
+    expect(query('[role="dialog"][aria-label="全部会话"]')).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('搜索总览会话');
+    const first = (await window.synapseTerm!.sessions.list())[0]!;
+    await click(overview?.querySelector('[role="option"]') ?? null);
+    expect(query('[aria-label="会话总览"]')).toBe(overview);
+    expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(activeTerminal()?.getAttribute('data-session-id')).toBe(first.id);
+    expect(document.activeElement).toBe(activeTerminal());
+  });
+
   it('初始加载渲染品牌、空状态与设置入口', () => {
     expect(container.textContent).toContain('Synapse Term');
     expect(container.textContent).toContain('暂无终端会话');
@@ -267,7 +309,8 @@ describe('App 特征基线', () => {
     expect(query('[aria-label="MCP 审批"]')).toBeNull();
   });
 
-  it('Ctrl+F 打开搜索，输入驱动终端查询，Enter 触发下一步，Escape 关闭', async () => {
+  it('Ctrl+F 打开搜索，Enter 翻页，切换会话仅保留查询，Escape 关闭', async () => {
+    await createSession();
     await createSession();
     await press('f', { ctrlKey: true });
     const search = query('[role="search"]');
@@ -285,6 +328,11 @@ describe('App 特征基线', () => {
       );
     });
     expect(terminal?.getAttribute('data-search-command')).toBe('next');
+
+    await click(tabs()[0] ?? null);
+    expect(activeTerminal()).not.toBe(terminal);
+    expect(activeTerminal()?.dataset.searchQuery).toBe('build');
+    expect(activeTerminal()?.dataset.searchCommand).toBeUndefined();
 
     await press('Escape');
     expect(query('[role="search"]')).toBeNull();
@@ -507,6 +555,34 @@ describe('App 特征基线', () => {
     expect(activeTerminal()?.getAttribute('data-font-size')).toBe('18');
   });
 
+  it('缩放后立即进入设置和保存失败后重进，预览和字号输入均反映实际终端', async () => {
+    await createSession();
+    const api = window.synapseTerm!;
+    const failure = new Error('保存失败');
+    vi.spyOn(api.general, 'updateSettings').mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      await press('=', { ctrlKey: true });
+      const checkAppearance = async (): Promise<void> => {
+        expect(activeTerminal()?.dataset.fontSize).toBe('15');
+        await press(',', { ctrlKey: true });
+        expect(query('figure[aria-label="终端配色预览"] pre')?.style.fontSize).toBe('15px');
+        expect(query<HTMLInputElement>('input[aria-label="终端字号"]')?.value).toBe('15');
+        await press(',', { ctrlKey: true });
+      };
+      await checkAppearance();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(log).toHaveBeenCalledWith('[terminal-appearance] 保存终端字号失败', failure);
+      expect((await api.general.getSettings()).terminalAppearance.fontSize).toBe(14);
+      await checkAppearance();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('缩放快捷键去抖后通过 preload API 只保存最终字号', async () => {
     await createSession();
     const api = window.synapseTerm;
@@ -651,8 +727,11 @@ describe('工作区分屏布局', () => {
     vi.spyOn(left, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 400, 300));
     vi.spyOn(right, 'getBoundingClientRect').mockReturnValue(rect(406, 0, 400, 300));
 
+    const selectedAtFocus = vi.fn(() => query('[role="tab"][aria-selected="true"]'));
+    left.addEventListener('focusin', selectedAtFocus, { once: true });
     await press('ArrowLeft', { ctrlKey: true, altKey: true });
     expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);
+    expect(selectedAtFocus).toHaveReturnedWith(tabs()[0]);
 
     await press('ArrowLeft', { ctrlKey: true, altKey: true });
     expect(focusedPane()?.dataset.paneId).toBe(left.dataset.paneId);

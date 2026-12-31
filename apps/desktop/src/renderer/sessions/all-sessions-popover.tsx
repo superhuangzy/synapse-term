@@ -1,28 +1,27 @@
 /** 全部会话弹层（自 app.tsx 拆分）：搜索与切换会话 */
 import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
-import { Search, Share2, SquareX, X } from 'lucide-react';
+import { Search, SquareX, X } from 'lucide-react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
+import { getSessionLabel } from '../session-alias.js';
 import { isInteractiveSession } from '../session-selection.js';
 import { getSessionAvailability } from '../session-status.js';
 import { isImeKey } from '../workspace/ime.js';
-import { UnseenOutputIndicator } from './unseen-output-indicator.js';
+import { matchesSessionQuery } from './session-query.js';
+import { SessionListItemContent } from './session-list-item-content.js';
 
 function filterSessions(sessions: SessionSummary[], query: string): SessionSummary[] {
-  const term = query.trim().toLocaleLowerCase();
-  return sessions.filter((session) =>
-    [session.title, session.terminalType, session.pty].some((value) =>
-      value.toLocaleLowerCase().includes(term),
-    ),
-  );
+  return sessions.filter((session) => matchesSessionQuery(session, query));
 }
 
 export function AllSessionsPopover({
   activeSessionId,
   isShared,
+  isOverviewOpen,
   onClose,
   onCloseAll,
+  onOpenOverview,
   onQueryChange,
   onSelect,
   query,
@@ -31,8 +30,10 @@ export function AllSessionsPopover({
 }: {
   activeSessionId: string | undefined;
   isShared?: (sessionId: string) => boolean;
+  isOverviewOpen?: boolean | undefined;
   onClose: (sessionId: string) => void | Promise<void>;
   onCloseAll: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onQueryChange: (query: string) => void;
   onSelect: (session: SessionSummary) => void;
   query: string;
@@ -90,7 +91,7 @@ export function AllSessionsPopover({
             onQueryChange(value);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="搜索会话"
+          placeholder="搜索会话名称、类型、状态或 ID（至少 4 位）"
           role="combobox"
           value={query}
         />
@@ -98,13 +99,14 @@ export function AllSessionsPopover({
       <div aria-label="会话列表" className="session-all-list" id={listId} role="listbox">
         {visibleSessions.map((session) => {
           const availability = getSessionAvailability(session);
+          const { name, suffix } = getSessionLabel(session, sessions);
           const interactive = isInteractiveSession(session);
           const shared = isShared?.(session.id) === true;
-          const unseen = unseenSessionIds?.has(session.id);
+          const unseen = unseenSessionIds?.has(session.id) === true;
           return (
             <div className={`session-all-row ${interactive ? '' : 'is-inactive'}`} key={session.id}>
               <button
-                aria-label={`${session.title} ${session.terminalType}`}
+                aria-label={`${name} ${session.terminalType}`}
                 aria-selected={session.id === activeSessionId}
                 aria-description={unseen ? `${availability.label}，有新输出` : availability.label}
                 className="session-all-select"
@@ -115,33 +117,20 @@ export function AllSessionsPopover({
                 role="option"
                 type="button"
               >
-                <span className="session-all-primary">
-                  <span
-                    aria-label={availability.label}
-                    className={`session-status-dot is-${availability.tone}`}
-                    title={availability.label}
-                  />
-                  <span className="session-all-title">{session.title}</span>
-                  <span className="session-all-type">{session.terminalType}</span>
-                  {unseen && <UnseenOutputIndicator />}
-                  {shared && (
-                    <span
-                      aria-label="已共享到 MCP"
-                      className="session-shared-pill"
-                      title="已共享到 MCP"
-                    >
-                      <Share2 aria-hidden="true" size={11} />
-                      已共享
-                    </span>
-                  )}
-                </span>
-                <span className="session-all-status">{availability.label}</span>
+                <SessionListItemContent
+                  availability={availability}
+                  session={session}
+                  shared={shared}
+                  showShareIcon
+                  suffix={suffix}
+                  unseen={unseen}
+                />
               </button>
               <button
-                aria-label={`关闭 ${session.title}`}
+                aria-label={`关闭 ${name}`}
                 className="session-all-close"
                 onClick={() => void onClose(session.id)}
-                title={`关闭 ${session.title}`}
+                title={`关闭 ${name}`}
                 type="button"
               >
                 <X size={14} />
@@ -152,6 +141,16 @@ export function AllSessionsPopover({
         {visibleSessions.length === 0 && <div className="session-all-empty">没有匹配的会话</div>}
       </div>
       <div className="session-all-footer">
+        {onOpenOverview && (
+          <button
+            className="session-overview-entry"
+            disabled={isOverviewOpen}
+            onClick={onOpenOverview}
+            type="button"
+          >
+            {isOverviewOpen ? '会话总览已打开' : '打开会话总览'}
+          </button>
+        )}
         <button
           aria-label="关闭全部终端"
           className="session-all-close-all flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"

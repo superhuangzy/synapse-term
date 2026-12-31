@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 
 import type { DesktopApi, TerminalOutputEvent } from '../preload/preload-api.js';
 import { createMockDesktopApi } from './mock-api.js';
+import { SessionOverview } from './sessions/session-overview.js';
 import type { SettingsCategoryId } from './settings/settings-workspace.js';
 import { useHasUpdate } from './settings/use-update-state.js';
 import { TerminalWorkspaceProvider } from './terminal/terminal-workspace.js';
@@ -40,9 +41,11 @@ export function App(): JSX.Element {
       /Mac/i.test(navigator.platform));
   const desktopPlatform = isMac ? 'darwin' : api.platform === 'win32' ? 'win32' : undefined;
   const [view, setView] = useState<ViewMode>('workspace');
+  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('appearance');
   const { focusSignal, requestTerminalFocus } = useTerminalFocus();
   const menuRef = useRef<HTMLDivElement>(null);
+  const selectedCloseTrigger = useRef<HTMLButtonElement>(null);
   const terminalSearchInputRef = useRef<HTMLInputElement>(null);
   const outputHistoryRef = useRef(new Map<string, TerminalOutputEvent[]>());
 
@@ -60,9 +63,9 @@ export function App(): JSX.Element {
   });
   const search = useTerminalSearch({
     closeTransientOverlays: session.closeTransientOverlays,
+    hasActiveSession: session.activeSession !== undefined,
     inputRef: terminalSearchInputRef,
     requestTerminalFocus,
-    sessionsCount: session.sessions.length,
   });
   const themeState = useThemeState(api);
   const terminalAppearance = useTerminalAppearance(api);
@@ -71,11 +74,22 @@ export function App(): JSX.Element {
     session.isNewSessionOpen ||
     session.renameState !== undefined ||
     session.confirmClose !== undefined ||
-    session.confirmCloseAll ||
-    session.confirmCloseRange !== undefined ||
+    session.batchConfirmation !== undefined ||
     mcp.shareDialog !== undefined ||
     mcp.approvalRequest !== undefined ||
     mcp.runtimeError !== undefined;
+
+  useLayoutEffect(() => {
+    const trigger = selectedCloseTrigger.current;
+    if (hasBlockingModal || !trigger) return;
+    selectedCloseTrigger.current = null;
+    if (view !== 'workspace' || !isOverviewOpen) return;
+    const target =
+      trigger.isConnected && !trigger.disabled
+        ? trigger
+        : document.querySelector<HTMLInputElement>('[data-session-overview] [role="combobox"]');
+    target?.focus({ preventScroll: true });
+  }, [hasBlockingModal, isOverviewOpen, view]);
 
   const openSettings = useCallback(
     (category?: SettingsCategoryId): void => {
@@ -174,6 +188,7 @@ export function App(): JSX.Element {
           hasUpdate={hasUpdate}
           isAllSessionsOpen={session.isAllSessionsOpen}
           isMac={isMac}
+          isOverviewOpen={isOverviewOpen}
           layout={session.layout}
           menuRef={menuRef}
           onCloseAllFromPopover={session.closeAllFromPopover}
@@ -184,6 +199,10 @@ export function App(): JSX.Element {
           onDismissAllSessions={session.closeTransientOverlays}
           onDismissContextMenu={session.dismissContextMenu}
           onOpenNewSession={session.openNewSessionModal}
+          onOpenOverview={() => {
+            session.closeTransientOverlays();
+            setIsOverviewOpen(true);
+          }}
           onOpenSessionMenu={session.openSessionMenu}
           onOpenSettings={() => openSettings()}
           onRenameFromContextMenu={session.openRenameFromContextMenu}
@@ -208,37 +227,61 @@ export function App(): JSX.Element {
           focusSignal={focusSignal}
           searchCommand={search.searchCommand}
         >
-          <SplitPaneLayout
-            api={api}
-            appearance={terminalAppearance.appearance}
-            busy={session.busy}
-            executions={mcp.executions}
-            focusSignal={focusSignal}
-            focusedPaneId={session.focusedPaneId}
-            isMac={isMac}
-            shortcutPreset={terminalAppearance.shortcutPreset}
-            isSearchOpen={search.isSearchOpen}
-            layout={session.layout}
-            onClosePane={session.requestClosePane}
-            onCloseSession={session.requestCloseConfirmation}
-            onFocusPane={session.focusPane}
-            onOpenNewSession={session.openNewSessionModal}
-            onRestartSession={session.restartSession}
-            onSearchClose={search.closeSearch}
-            onSearchQueryChange={search.setTerminalSearch}
-            onSearchResults={search.setSearchResults}
-            onSearchStep={search.triggerSearchStep}
-            onSplitPane={(direction) => void session.splitFocusedPane(direction)}
-            onSplitRatioChange={session.changeSplitRatio}
-            outputHistoryRef={outputHistoryRef}
-            searchCommand={search.searchCommand}
-            searchInputRef={terminalSearchInputRef}
-            searchQuery={search.terminalSearch}
-            searchResults={search.searchResults}
-            sessions={session.sessions}
-            themeState={themeState}
-            view={view}
-          />
+          <div className="session-workspace-content">
+            {isOverviewOpen && (
+              <SessionOverview
+                activeSessionId={session.activeSessionId}
+                onClose={() => {
+                  setIsOverviewOpen(false);
+                  requestTerminalFocus();
+                  if (session.sessions.length === 0) {
+                    document
+                      .querySelector<HTMLElement>('button[aria-label="快速新建终端会话"]')
+                      ?.focus({ preventScroll: true });
+                  }
+                }}
+                onOpenMenu={session.openSessionMenu}
+                onRequestCloseSelected={(ids, trigger) => {
+                  selectedCloseTrigger.current = trigger;
+                  session.requestCloseSelected(ids);
+                }}
+                onSelect={session.selectSession}
+                sessions={session.sessions}
+                sharedSessionIds={mcp.sharedSessionIds}
+                unseenSessionIds={session.unseenSessionIds}
+              />
+            )}
+            <SplitPaneLayout
+              api={api}
+              appearance={terminalAppearance.appearance}
+              busy={session.busy}
+              executions={mcp.executions}
+              focusSignal={focusSignal}
+              focusedPaneId={session.focusedPaneId}
+              isMac={isMac}
+              shortcutPreset={terminalAppearance.shortcutPreset}
+              isSearchOpen={search.isSearchOpen}
+              layout={session.layout}
+              onClosePane={session.requestClosePane}
+              onCloseSession={session.requestCloseConfirmation}
+              onFocusPane={session.focusPane}
+              onOpenNewSession={session.openNewSessionModal}
+              onRestartSession={session.restartSession}
+              onSearchClose={search.closeSearch}
+              onSearchQueryChange={search.setTerminalSearch}
+              onSearchResults={search.setSearchResults}
+              onSearchStep={search.triggerSearchStep}
+              onSplitPane={(direction) => void session.splitFocusedPane(direction)}
+              onSplitRatioChange={session.changeSplitRatio}
+              outputHistoryRef={outputHistoryRef}
+              searchInputRef={terminalSearchInputRef}
+              searchQuery={search.terminalSearch}
+              searchResults={search.searchResults}
+              sessions={session.sessions}
+              themeState={themeState}
+              view={view}
+            />
+          </div>
         </TerminalWorkspaceProvider>
         <WorkspaceDismissBackdrop
           onDismiss={session.closeTransientOverlays}
@@ -257,6 +300,7 @@ export function App(): JSX.Element {
         onSharedChanged={mcp.replaceSharedSessions}
         session={session}
         settingsCategory={settingsCategory}
+        terminalAppearance={terminalAppearance.appearance}
         themeScheme={themeState?.scheme}
         view={view}
       />
@@ -265,7 +309,7 @@ export function App(): JSX.Element {
           items={palette.items}
           onClose={() => palette.close()}
           onRun={(item) => {
-            palette.close({ focusTerminal: false });
+            palette.close({ restoreFocus: false });
             executeCommandPaletteItem(item);
           }}
         />

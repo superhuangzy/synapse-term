@@ -3,6 +3,9 @@ import type { TerminalBackend } from '@synapse-term/domain';
 import type { PtySpawnOptions, PtySpawner } from '../shell/pty-adapter.js';
 import { SessionActor, type SessionActorEvent } from './session-actor.js';
 
+// ConPTY 在首段输出前关闭时，node-pty 可能在进程退出后再等 1 秒才通知。
+const DEFAULT_TERMINATION_WAIT_MS = process.platform === 'win32' ? 2_000 : 1_000;
+
 export interface SessionCreateRequest {
   id: string;
   title: string;
@@ -39,7 +42,7 @@ export class SessionManager {
   constructor(spawner: PtySpawner, options: SessionManagerOptions = {}) {
     this.#spawner = spawner;
     this.#maxSessions = options.maxSessions ?? 20;
-    this.#terminationWaitMs = options.terminationWaitMs ?? 1_000;
+    this.#terminationWaitMs = options.terminationWaitMs ?? DEFAULT_TERMINATION_WAIT_MS;
     if (!Number.isInteger(this.#maxSessions) || this.#maxSessions < 1) {
       throw new RangeError('maxSessions must be a positive integer');
     }

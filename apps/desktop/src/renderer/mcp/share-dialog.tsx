@@ -1,8 +1,9 @@
 import { AlertTriangle, Check, Copy, Settings, Share2, Terminal, Unlink, X } from 'lucide-react';
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 
 import type { McpApprovalMode, McpRuntimeStatus } from '../../shared/contracts.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
+import { PendingButton } from '../feedback/pending-button.js';
 import { isImeKey } from '../workspace/ime.js';
 import { buildShareText } from './share-text.js';
 
@@ -13,6 +14,7 @@ const APPROVAL_MODE_LABELS: Record<McpApprovalMode, string> = {
 };
 
 export function ShareDialog({
+  active = true,
   mcpStatus,
   onClose,
   onOpenMcpSettings,
@@ -22,6 +24,7 @@ export function ShareDialog({
   terminalType,
   title,
 }: {
+  active?: boolean;
   mcpStatus: McpRuntimeStatus;
   onClose: () => void;
   onOpenMcpSettings?: () => void;
@@ -33,6 +36,11 @@ export function ShareDialog({
 }): JSX.Element {
   const [copied, setCopied] = useState<'share' | 'id' | undefined>();
   const shareText = buildShareText({ sessionId, terminalType, title });
+
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) closeButton.current?.focus();
+  }, [active]);
 
   const [mode, setMode] = useState<McpApprovalMode>();
   useEffect(() => {
@@ -88,7 +96,7 @@ export function ShareDialog({
           </div>
           <button
             aria-label="关闭共享信息窗口"
-            autoFocus
+            ref={closeButton}
             title="关闭窗口并保留共享（Esc）"
             className="share-dialog-close"
             onClick={onClose}
@@ -183,14 +191,15 @@ export function ShareDialog({
             {copied === 'id' ? '已复制裸 ID' : '仅复制裸 ID'}
           </button>
           {onUnshare !== undefined && (
-            <button
+            <PendingButton
+              busyLabel="取消共享中…"
               className="share-dialog-button is-danger"
-              onClick={() => void onUnshare()}
-              type="button"
+              onClick={onUnshare}
+              success={false}
             >
               <Unlink aria-hidden="true" size={15} />
               取消共享
-            </button>
+            </PendingButton>
           )}
         </footer>
       </section>

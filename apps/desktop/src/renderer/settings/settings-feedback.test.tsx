@@ -61,6 +61,76 @@ function button(label: string): HTMLButtonElement {
 }
 
 describe('设置页生效状态', () => {
+  it('同名共享项重排后按每行完整 ID 核对取消共享按钮', async () => {
+    const api = createMockDesktopApi();
+    const shared = ['b1234', 'a1234', 'xy'].map((id) => ({
+      id,
+      title: 'build',
+      sharedAt: '2026-08-25T00:00:00Z',
+    }));
+    vi.spyOn(api.mcp, 'listSharedSessions').mockResolvedValue(shared);
+    vi.spyOn(api.mcp, 'unshareSession').mockResolvedValue(shared.slice(0, 2).reverse());
+    await openSettings(api, 'mcp');
+    const checkRows = (ids: string[]): void => {
+      const rows = Array.from(container.querySelectorAll('.mcp-shared-row'));
+      expect(rows.map((row) => row.querySelector('code')?.textContent)).toEqual(ids);
+      expect(rows.map((row) => row.querySelector('button')?.getAttribute('aria-label'))).toEqual(
+        ids.map((id) => `取消共享 build（ID 后缀 ${id}）`),
+      );
+    };
+    checkRows(['b1234', 'a1234', 'xy']);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.mcp-shared-row:last-child button')!.click(),
+    );
+    checkRows(['a1234', 'b1234']);
+  });
+
+  it('取消共享成功后即使服务状态刷新失败，也移除已撤销的目标', async () => {
+    const api = createMockDesktopApi();
+    const session = await api.sessions.create({
+      title: 'build',
+      terminalType: 'bash',
+      executable: 'bash',
+      args: [],
+      cwd: '.',
+      env: {},
+    });
+    await api.mcp.shareSession(session.id);
+    await openSettings(api, 'mcp');
+    vi.spyOn(api.mcp, 'getStatus').mockRejectedValueOnce(new Error('暂时不可用'));
+    await act(async () => button('取消共享').click());
+    expect(await api.mcp.listSharedSessions()).toHaveLength(0);
+    expect(container.textContent).toContain('暂无共享 Session');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      '未能刷新 MCP 服务状态',
+    );
+    await act(async () => button('重新加载').click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('重新加载期间阻止撤销，避免迟到的共享清单覆盖撤销结果', async () => {
+    const api = createMockDesktopApi();
+    const shared = [{ id: 'one', title: 'build', sharedAt: '2026-08-25T00:00:00Z' }];
+    vi.spyOn(api.mcp, 'listSharedSessions').mockResolvedValue(shared);
+    const unshare = vi
+      .spyOn(api.mcp, 'unshareSession')
+      .mockRejectedValueOnce(new Error('暂时不可用'));
+    await openSettings(api, 'mcp');
+    await act(async () => button('取消共享').click());
+    let resume!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const status = await api.mcp.getStatus();
+    vi.spyOn(api.mcp, 'getStatus').mockReturnValueOnce(delayed.then(() => status));
+    await act(async () => button('重新加载').click());
+    await act(async () => button('取消共享').click());
+    await act(async () => resume());
+    expect(unshare).toHaveBeenCalledTimes(1);
+    await act(async () => button('取消共享').click());
+    expect(container.textContent).toContain('暂无共享 Session');
+  });
+
   it('状态读取失败后重试，不显示未生效的端口', async () => {
     const api = createMockDesktopApi();
     vi.spyOn(api.mcp, 'getStatus').mockRejectedValueOnce(new Error('暂时不可用'));
@@ -134,6 +204,34 @@ describe('设置页生效状态', () => {
     expect(button('重启并更新').disabled).toBe(false);
   });
 
+  it.each([
+    ['checking', null, []],
+    ['verifying', null, ['取消下载']],
+    ['ready', null, ['重启并更新']],
+    ['installing', null, []],
+    ['unsupported', null, []],
+    ['error', 'check', ['重试检查']],
+    ['error', 'download', ['检查更新', '重新下载']],
+    ['error', 'verify', ['检查更新', '重新下载']],
+    ['error', 'prepare', ['检查更新', '重新下载', '重启并更新']],
+    ['error', 'install', []],
+  ] as const)('软件更新处于 %s、失败阶段为 %s 时，只提供可用动作', async (phase, stage, labels) => {
+    const updates = createMockUpdates('available', () => [], vi.fn());
+    const state = await updates.getState();
+    vi.spyOn(updates, 'getState').mockResolvedValue({
+      ...state,
+      phase,
+      error: stage ? { stage, message: '更新失败' } : null,
+    });
+    await openSettings({ ...createMockDesktopApi(), updates }, 'general');
+    const section = container.querySelector('.update-settings');
+    expect(section).not.toBeNull();
+    expect(Array.from(section!.querySelectorAll('button'), (node) => node.textContent)).toEqual(
+      labels,
+    );
+    expect(Boolean(section!.querySelector('progress'))).toBe(phase === 'verifying');
+  });
+
   it('macOS 仅在保存成功后切换分屏预设，重新进入设置保留选择并可恢复默认', async () => {
     const api = { ...createMockDesktopApi(), platform: 'darwin' };
     const onSaved = vi.fn();
@@ -167,6 +265,36 @@ describe('设置页生效状态', () => {
     await openSettings({ ...createMockDesktopApi(), platform }, 'general');
     expect(container.textContent).toContain('终端显示');
     expect(container.textContent).not.toContain('iTerm2');
+  });
+
+  it('逐字输入配色时仅保存有效值，保存失败时保留草稿并继续预览已保存的颜色', async () => {
+    const api = createMockDesktopApi();
+    await openSettings(api, 'appearance');
+    await act(async () => input('启用自定义配色').click());
+    const save = vi
+      .spyOn(api.general, 'updateSettings')
+      .mockRejectedValueOnce(new Error('保存失败'));
+    const field = input('背景色 输入');
+    const preview = container.querySelector('figure');
+    const typeColor = async (value: string): Promise<void> => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          field,
+          value,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    await typeColor('#12');
+    expect(field.value).toBe('#12');
+    expect(save).not.toHaveBeenCalled();
+    await typeColor('#123456');
+    expect(field.value).toBe('#123456');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('未能保存');
+    expect(preview?.style.background).toBe('rgb(255, 255, 255)');
+    await typeColor('#abcdef');
+    expect(preview?.style.background).toBe('rgb(171, 205, 239)');
+    expect(input('背景色 选择器').value).toBe('#abcdef');
   });
 
   it('自定义配色关闭时 ANSI 输入、色块和预览都回到内置色，重新开启后恢复原值', async () => {

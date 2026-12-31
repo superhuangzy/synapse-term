@@ -57,6 +57,10 @@ export function PendingButton({
     void Promise.resolve()
       .then(() => onClick())
       .then(() => {
+        if (success === false) {
+          setInternalPhase('idle');
+          return;
+        }
         setInternalPhase('success');
         revertTimer.current = globalThis.setTimeout(() => {
           setInternalPhase('idle');

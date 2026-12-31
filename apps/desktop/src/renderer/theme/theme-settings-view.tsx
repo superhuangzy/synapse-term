@@ -1,27 +1,46 @@
-import { AlertTriangle, Check, ChevronRight, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
-import type { JSX } from 'react';
+import { AlertTriangle, Check, ChevronRight, Moon, RotateCcw, Sun, Terminal } from 'lucide-react';
+import { useEffect, useId, useState, type JSX } from 'react';
 
 import {
+  DEFAULT_TERMINAL_APPEARANCE,
   HEX_COLOR_PATTERN,
   type CustomThemePalette,
+  type TerminalAppearance,
   type TerminalTextPalette,
   type ThemeMode,
 } from '../../shared/contracts.js';
+import { TERMINAL_FONT_STACKS } from '../terminal/prototype-terminal.js';
 import {
   applyTerminalTextEdit,
   ANSI_TEXT_FIELDS,
   buildXtermTheme,
   getCustomThemeContrastIssues,
   resetCustomCoreColors,
+  resolveTerminalTextPalette,
   SCHEME_CORE_PALETTES,
   setCustomThemeEnabled,
 } from './theme-palette.js';
+import './theme-settings-view.css';
 
-const MODES: Array<{ value: ThemeMode; label: string; icon: typeof Sun }> = [
-  { value: 'light', label: '浅色', icon: Sun },
-  { value: 'dark', label: '深色', icon: Moon },
-  { value: 'system', label: '跟随系统', icon: Monitor },
+const MODES: Array<{ value: ThemeMode; label: string }> = [
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+  { value: 'system', label: '跟随系统' },
 ];
+
+function ThemeThumbnail({ mode }: { mode: ThemeMode }): JSX.Element {
+  return (
+    <span className="theme-thumbnail" data-mode={mode} aria-hidden="true">
+      <svg viewBox="0 0 104 60" fill="none" strokeLinecap="round" strokeWidth="3">
+        <path d="M0 13H104" stroke="currentColor" opacity="0.2" strokeWidth="1" />
+        <path d="M8 7h.1M14 7h.1M20 7h.1" stroke="currentColor" opacity="0.6" />
+        <path d="M10 24h15M10 44h7" stroke="var(--sample-prompt)" />
+        <path d="M32 24h26M24 44h4" stroke="var(--sample-command)" />
+        <path d="M10 34h28M45 34h24" stroke="currentColor" opacity="0.5" />
+      </svg>
+    </span>
+  );
+}
 
 const COLOR_FIELDS: Array<{
   key: keyof Pick<CustomThemePalette, 'background' | 'foreground' | 'accent'>;
@@ -78,10 +97,73 @@ const CONTRAST_ISSUE_LABELS = {
   'accent-background': '强调色与背景色',
 } as const;
 
+function ColorRow({
+  label,
+  slot,
+  value,
+  busy,
+  enabled,
+  onChange,
+}: {
+  label: string;
+  slot?: number;
+  value: string;
+  busy: boolean;
+  enabled: boolean;
+  onChange: (value: string) => void;
+}): JSX.Element {
+  const id = useId();
+  const name = slot === undefined ? label : `终端文字 ${label}`;
+  const [draft, setDraft] = useState(value);
+  const disabled = busy || !enabled;
+  // 切换配色来源时丢弃未保存的草稿，保存过程中的临时禁用则保留。
+  useEffect(() => setDraft(value), [value, enabled]);
+  const edit = (next: string): void => {
+    setDraft(next);
+    if (HEX_COLOR_PATTERN.test(next)) onChange(next);
+  };
+  return (
+    <div className="theme-color-row">
+      <label className="theme-color-label" htmlFor={id}>
+        {slot !== undefined && <span className="theme-color-slot">{slot}</span>}
+        {label}
+      </label>
+      <input
+        id={id}
+        aria-label={`${name} 输入`}
+        className="theme-color-input"
+        disabled={disabled}
+        onBlur={() => {
+          if (!HEX_COLOR_PATTERN.test(draft)) setDraft(value);
+        }}
+        onChange={(event) => edit(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && draft !== value) edit(draft);
+        }}
+        spellCheck={false}
+        type="text"
+        value={draft}
+      />
+      <input
+        aria-label={`${name} 选择器`}
+        className="theme-color-swatch"
+        disabled={disabled}
+        onChange={(event) => edit(event.target.value)}
+        type="color"
+        value={value}
+      />
+    </div>
+  );
+}
+
 export interface ThemeSettingsViewProps {
   busy: boolean;
   scheme: 'light' | 'dark';
-  settings: { themeMode: ThemeMode; customTheme: CustomThemePalette };
+  settings: {
+    themeMode: ThemeMode;
+    customTheme: CustomThemePalette;
+    terminalAppearance?: TerminalAppearance;
+  };
   onSetMode: (mode: ThemeMode) => void;
   onSetCustomTheme: (palette: CustomThemePalette) => void;
 }
@@ -93,12 +175,6 @@ export function ThemeSettingsView({
   onSetMode,
   onSetCustomTheme,
 }: ThemeSettingsViewProps): JSX.Element {
-  const updateColor = (key: keyof CustomThemePalette, value: string): void => {
-    // Reject malformed colors and keep the last valid value.
-    if (!HEX_COLOR_PATTERN.test(value)) return;
-    onSetCustomTheme({ ...settings.customTheme, [key]: value });
-  };
-
   const updateTerminalColor = (key: keyof TerminalTextPalette, value: string): void => {
     const result = applyTerminalTextEdit(settings.customTheme.terminalText, scheme, key, value);
     if (result.applied) {
@@ -115,39 +191,43 @@ export function ThemeSettingsView({
   };
 
   const terminalText = settings.customTheme.terminalText;
+  const { fontFamily, fontSize, cursorStyle } =
+    settings.terminalAppearance ?? DEFAULT_TERMINAL_APPEARANCE;
   const canEdit = !busy && settings.customTheme.enabled;
   const contrastIssues = settings.customTheme.enabled
     ? getCustomThemeContrastIssues(settings.customTheme)
     : [];
-  const preview = buildXtermTheme({
+  const theme = {
     mode: settings.themeMode,
     scheme,
     customTheme: settings.customTheme,
-  });
+  };
+  const preview = buildXtermTheme(theme);
+  const ansi = resolveTerminalTextPalette(theme);
 
   return (
     <section
       aria-labelledby="theme-settings-title"
-      className="mcp-settings-card theme-settings-card"
+      className="theme-settings-card"
       data-testid="theme-settings-section"
     >
       <div className="settings-page-heading">
         <h2 id="theme-settings-title">外观</h2>
+        <span className="theme-scheme">
+          {scheme === 'light' ? (
+            <Sun size={15} aria-hidden="true" />
+          ) : (
+            <Moon size={15} aria-hidden="true" />
+          )}
+          当前为{scheme === 'light' ? '浅色' : '深色'}
+        </span>
       </div>
-      <div className="theme-mode-heading">
-        <h3 id="theme-mode-label">主题模式</h3>
-        <div
-          aria-labelledby="theme-mode-label"
-          className="mcp-mode-options theme-mode-options"
-          role="radiogroup"
-        >
-          {MODES.map((mode) => {
-            const Icon = mode.icon;
-            return (
-              <label
-                className={`mcp-mode-option ${settings.themeMode === mode.value ? 'is-selected' : ''}`}
-                key={mode.value}
-              >
+      <div className="theme-overview">
+        <div className="settings-group theme-mode-heading">
+          <h3 id="theme-mode-label">主题模式</h3>
+          <div aria-labelledby="theme-mode-label" className="theme-mode-options" role="radiogroup">
+            {MODES.map((mode) => (
+              <label className="theme-mode-option" key={mode.value}>
                 <input
                   aria-label={mode.label}
                   checked={settings.themeMode === mode.value}
@@ -157,40 +237,54 @@ export function ThemeSettingsView({
                   type="radio"
                   value={mode.value}
                 />
-                <Icon aria-hidden="true" size={15} />
-                <span className="mcp-mode-title">{mode.label}</span>
+                <ThemeThumbnail mode={mode.value} />
+                <span>{mode.label}</span>
                 {settings.themeMode === mode.value && (
-                  <Check aria-hidden="true" className="mcp-mode-check" size={16} />
+                  <Check
+                    aria-hidden="true"
+                    className="theme-mode-check"
+                    size={20}
+                    strokeWidth={3}
+                  />
                 )}
               </label>
-            );
-          })}
+            ))}
+          </div>
         </div>
+
+        <figure
+          className="theme-preview"
+          aria-label="终端配色预览"
+          style={{ background: preview.background, color: preview.foreground }}
+        >
+          <figcaption>
+            <Terminal aria-hidden="true" size={16} />
+            终端预览
+            <span>
+              {fontFamily === 'system-mono' ? '系统等宽' : 'JetBrains Mono'} · {fontSize}px
+            </span>
+          </figcaption>
+          <pre style={{ fontFamily: TERMINAL_FONT_STACKS[fontFamily], fontSize }}>
+            <span style={{ color: preview.blue }}>~/synapse-term</span> {'$ git status -s\n'}
+            {' M src/app.ts'}
+            {'\n$ '}
+            <span
+              className="theme-preview-cursor"
+              data-style={cursorStyle}
+              style={{ background: preview.cursor }}
+              aria-hidden="true"
+            />
+          </pre>
+          <div className="theme-preview-swatches" aria-hidden="true">
+            {ANSI_TEXT_FIELDS.map((key) => (
+              <span key={key} style={{ background: preview[key] }} />
+            ))}
+          </div>
+        </figure>
       </div>
 
-      <figure
-        className="theme-preview"
-        aria-label="终端配色预览"
-        style={{ background: preview.background, color: preview.foreground }}
-      >
-        <figcaption>终端预览</figcaption>
-        <pre>
-          <span style={{ color: preview.green }}>synapse-term</span>{' '}
-          <span style={{ color: preview.blue }}>main</span>
-          {'\n$ git status --short\n'}
-          <span style={{ color: preview.green }}>M src/app.ts</span>
-          {'\n$ '}
-          <span className="theme-preview-cursor" aria-hidden="true" />
-        </pre>
-        <div className="theme-preview-swatches" aria-hidden="true">
-          {ANSI_TEXT_FIELDS.slice(0, 8).map((key) => (
-            <span key={key} style={{ background: preview[key] }} />
-          ))}
-        </div>
-      </figure>
-
-      <div className="theme-custom-block">
-        <div className="theme-custom-heading">
+      <div className="settings-group theme-custom-block">
+        <div className="settings-group-heading">
           <h3>自定义核心配色</h3>
           <div className="theme-custom-actions">
             <button
@@ -229,26 +323,16 @@ export function ThemeSettingsView({
               ? settings.customTheme[field.key]
               : SCHEME_CORE_PALETTES[scheme][field.key];
             return (
-              <label className="theme-color-row" key={field.key}>
-                <span className="theme-color-label">{field.label}</span>
-                <input
-                  aria-label={`${field.label} 输入`}
-                  className="theme-color-input"
-                  disabled={!canEdit}
-                  onChange={(event) => updateColor(field.key, event.target.value)}
-                  spellCheck={false}
-                  type="text"
-                  value={displayedValue}
-                />
-                <input
-                  aria-label={`${field.label} 选择器`}
-                  className="theme-color-swatch"
-                  disabled={!canEdit}
-                  onChange={(event) => updateColor(field.key, event.target.value)}
-                  type="color"
-                  value={displayedValue}
-                />
-              </label>
+              <ColorRow
+                key={field.key}
+                label={field.label}
+                value={displayedValue}
+                busy={busy}
+                enabled={settings.customTheme.enabled}
+                onChange={(value) =>
+                  onSetCustomTheme({ ...settings.customTheme, [field.key]: value })
+                }
+              />
             );
           })}
         </div>
@@ -290,34 +374,17 @@ export function ThemeSettingsView({
           )}
 
           <div className="theme-color-grid">
-            {ANSI_TEXT_FIELDS.map((key) => {
-              const value = preview[key];
-              return (
-                <label className="theme-color-row" key={key}>
-                  <span className="theme-color-label">
-                    <span className="theme-color-slot">{ANSI_SLOTS[key]}</span>
-                    {ANSI_LABELS[key]}
-                  </span>
-                  <input
-                    aria-label={`终端文字 ${ANSI_LABELS[key]} 输入`}
-                    className="theme-color-input"
-                    disabled={!canEdit}
-                    onChange={(event) => updateTerminalColor(key, event.target.value)}
-                    spellCheck={false}
-                    type="text"
-                    value={value}
-                  />
-                  <input
-                    aria-label={`终端文字 ${ANSI_LABELS[key]} 选择器`}
-                    className="theme-color-swatch"
-                    disabled={!canEdit}
-                    onChange={(event) => updateTerminalColor(key, event.target.value)}
-                    type="color"
-                    value={value}
-                  />
-                </label>
-              );
-            })}
+            {ANSI_TEXT_FIELDS.map((key) => (
+              <ColorRow
+                key={key}
+                label={ANSI_LABELS[key]}
+                slot={ANSI_SLOTS[key]}
+                value={ansi[key]}
+                busy={busy}
+                enabled={settings.customTheme.enabled}
+                onChange={(value) => updateTerminalColor(key, value)}
+              />
+            ))}
           </div>
         </details>
       </div>

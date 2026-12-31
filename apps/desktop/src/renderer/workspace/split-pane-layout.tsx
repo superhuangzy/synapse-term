@@ -19,7 +19,8 @@ import type {
   ThemeState,
 } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
-import type { TerminalSearchCommand, TerminalSearchResults } from '../terminal/terminal-view.js';
+import { hasOverlayFocus } from '../feedback/dialog-navigation.js';
+import type { TerminalSearchResults } from '../terminal/terminal-view.js';
 import { minimumPaneSize, splitRange } from './layout/pane-geometry.js';
 import type {
   LayoutNode,
@@ -59,7 +60,6 @@ interface PaneRenderContext {
   onSplitRatioChange: (path: SplitPath, ratio: number) => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
   requestFit: () => void;
-  searchCommand: TerminalSearchCommand | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -95,7 +95,6 @@ export function SplitPaneLayout({
   onSplitPane,
   onSplitRatioChange,
   outputHistoryRef,
-  searchCommand,
   searchInputRef,
   searchQuery,
   searchResults,
@@ -125,7 +124,6 @@ export function SplitPaneLayout({
   onSplitPane: (direction: PaneDirection) => void;
   onSplitRatioChange: (path: SplitPath, ratio: number) => void;
   outputHistoryRef: RefObject<Map<string, TerminalOutputEvent[]>>;
-  searchCommand: TerminalSearchCommand | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   searchResults: TerminalSearchResults;
@@ -186,7 +184,6 @@ export function SplitPaneLayout({
     onSplitRatioChange,
     outputHistoryRef,
     requestFit,
-    searchCommand,
     searchInputRef,
     searchQuery,
     searchResults,
@@ -282,14 +279,19 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
   const session = context.sessions.find((item) => item.id === leaf.sessionId);
   const isFocused = context.focusedPaneId === leaf.paneId;
   const execution = session === undefined ? undefined : context.executions.get(session.id);
+  const emptyPaneRef = useRef<HTMLElement>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
-  const canCollapse = isFocused && session === undefined && context.hasMultiplePanes;
+  const focusedEmpty = isFocused && session === undefined;
+  const canCollapse = focusedEmpty && context.hasMultiplePanes;
+  const singleEmpty = focusedEmpty && !context.hasMultiplePanes && context.sessions.length > 0;
   useLayoutEffect(() => {
-    if (!canCollapse || context.view !== 'workspace') return;
-    // 切入空窗格时，旧终端不能继续接收键盘输入。
-    if (document.activeElement?.closest('[aria-modal="true"]')) return;
-    collapseRef.current?.focus({ preventScroll: true });
-  }, [canCollapse, context.focusSignal, context.view]);
+    if (!focusedEmpty || context.view !== 'workspace' || hasOverlayFocus()) return;
+    // 切入分屏的空窗格要离开旧终端。单窗格只接管关闭后空出的焦点。
+    if (canCollapse) collapseRef.current?.focus({ preventScroll: true });
+    else if (document.activeElement === document.body) {
+      emptyPaneRef.current?.focus({ preventScroll: true });
+    }
+  }, [focusedEmpty, canCollapse, context.focusSignal, context.view]);
 
   return (
     <section
@@ -298,6 +300,8 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
       data-focused={isFocused ? 'true' : 'false'}
       data-pane-id={leaf.paneId}
       data-session-id={session?.id ?? ''}
+      ref={singleEmpty ? emptyPaneRef : undefined}
+      tabIndex={singleEmpty ? -1 : undefined}
       onFocusCapture={(event) => {
         // xterm 也可在非主键按下时自行获得焦点，只同步绑定，不再触发一次聚焦。
         if (!isFocused && event.target.classList.contains('xterm-helper-textarea')) {
@@ -369,7 +373,6 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
           busy={context.busy}
           execution={execution}
           fitSignal={context.fitSignal}
-          focusSignal={context.focusSignal}
           hasSessions={context.sessions.length > 0}
           isFocused={isFocused}
           isSearchOpen={context.isSearchOpen}
@@ -381,7 +384,6 @@ function PaneView({ context, leaf }: { context: PaneRenderContext; leaf: PaneLea
           onSearchResults={context.onSearchResults}
           onSearchStep={context.onSearchStep}
           outputHistoryRef={context.outputHistoryRef}
-          searchCommand={context.searchCommand}
           searchInputRef={context.searchInputRef}
           searchQuery={context.searchQuery}
           searchResults={context.searchResults}

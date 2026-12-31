@@ -123,6 +123,20 @@ it('关闭非活动标签后归还终端焦点，运行错误获取并释放焦�
   expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
 });
 
+it('关闭失败保留隐藏会话的新输出提示，重新打开工作区清除旧提示', async () => {
+  const selector = 'button[aria-label="全部会话"]';
+  const originalTitle = element(selector).title;
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭超时'));
+  await act(async () => api.terminal.write('session-2', '后台输出'));
+  await chooseFromMenu(1, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect(element('[aria-label="运行错误"]').textContent).toContain('关闭超时');
+  expect(element(selector).title).toContain('1 个会话有新输出');
+  await act(async () => root.render(<App key="reloaded" />));
+  expect(document.querySelectorAll('[role="tab"]')).toHaveLength(3);
+  expect(element(selector).title).toBe(originalTitle);
+});
+
 it('重命名时输入法确认与取消不提交或退出，合成后提交只重命名一次', async () => {
   const rename = vi.spyOn(api.sessions, 'rename');
   await press(element('[role="tab"]'), 'F2');
@@ -133,6 +147,52 @@ it('重命名时输入法确认与取消不提交或退出，合成后提交只�
     input.closest('form')?.requestSubmit();
   });
   expect(rename).toHaveBeenCalledExactlyOnceWith('session-1', 'session 1');
+});
+
+it.each(['escape', 'confirm', 'close'] as const)(
+  '重命名失败后以 %s 关闭错误提示，回到名称输入框',
+  async (dismiss) => {
+    vi.spyOn(api.sessions, 'rename').mockRejectedValueOnce(new Error('无法保存名称'));
+    const write = vi.spyOn(api.terminal, 'write');
+    await press(element('[role="tab"]'), 'F2');
+    const input = element('#session-rename-input');
+    await act(async () => input.closest('form')?.requestSubmit());
+    const error = element('[aria-label="运行错误"]');
+    expect(error.contains(document.activeElement)).toBe(true);
+    if (dismiss === 'escape') {
+      await press(document.activeElement!, 'Escape');
+    } else {
+      const button =
+        dismiss === 'close'
+          ? element('[aria-label="关闭错误提示"]')
+          : buttonWithText('[aria-label="运行错误"] button', '知道了');
+      await act(async () => button.click());
+    }
+    expect(error.isConnected).toBe(false);
+    expect(document.activeElement).toBe(input);
+    await press(document.activeElement!, 'x', { keyCode: 88 });
+    expect(write).not.toHaveBeenCalled();
+    await press(document.activeElement!, 'Escape');
+    expect(input.isConnected).toBe(false);
+    expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+  },
+);
+
+it('重命名失败后先处理待决审批，审批超时后回到名称输入框', async () => {
+  vi.spyOn(api.sessions, 'rename').mockRejectedValueOnce(new Error('无法保存名称'));
+  const write = vi.spyOn(api.terminal, 'write');
+  await press(element('[role="tab"]'), 'F2');
+  const input = element('#session-rename-input');
+  await act(async () => input.closest('form')?.requestSubmit());
+  const error = element('[aria-label="运行错误"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+  await act(async () => window.__synapseMockMcpTimeout?.());
+  expect(document.activeElement).toBe(input);
+  await press(document.activeElement!, 'x', { keyCode: 88 });
+  expect(write).not.toHaveBeenCalled();
 });
 
 it('新建会话在输入法选词期间不创建或关闭，选词后才接受正常提交', async () => {
@@ -204,6 +264,103 @@ it('关闭窗格时保留确认和原布局，直到会话实际关闭才折叠'
   expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
 });
 
+it('空窗格接管全部空间后，隐藏会话的状态更新不会触发初选', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await press(window, 'w', { ctrlKey: true });
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const emptyId = element('[data-focused="true"]').dataset.paneId;
+  await press(window, '1', { ctrlKey: true });
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  await act(async () => {
+    await api.sessions.rename('session-2', '后台任务');
+  });
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(1);
+  const pane = element('[data-focused="true"]');
+  expect(pane.dataset.paneId).toBe(emptyId);
+  expect(pane.dataset.sessionId).toBe('');
+  expect(document.activeElement).toBe(pane);
+  expect(element('[role="tab"]').textContent).toContain('后台任务');
+});
+
+async function searchDuringUnshare(closePane: boolean) {
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  if (closePane) {
+    await act(async () => element('[aria-label="关闭窗格"]').click());
+    await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  }
+  let complete!: () => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = () => resolve([]);
+    }),
+  );
+  await chooseFromMenu(closePane ? 0 : 1, '取消共享');
+  await press(window, 'o', { ctrlKey: true, shiftKey: true });
+  return { search: element('[aria-label="搜索会话"]'), complete };
+}
+
+it('空窗格中取消共享完成时保留全部会话的搜索焦点和候选', async () => {
+  const { search, complete } = await searchDuringUnshare(true);
+  await press(search, 'ArrowDown');
+  await act(async () => complete());
+  expect(document.activeElement).toBe(search);
+  await press(search, 'Enter');
+  expect(element('[data-focused="true"]').dataset.sessionId).toBe('session-3');
+});
+
+it.each([
+  [true, 'button[aria-label="全部会话"]'],
+  [false, '[role="tab"][aria-selected="true"]'],
+] as const)('取消共享完成时保留退出搜索后的焦点（关闭窗格 %s）', async (closePane, selector) => {
+  const { search, complete } = await searchDuringUnshare(closePane);
+  await press(search, 'Escape');
+  const trigger = element(selector);
+  expect(document.activeElement).toBe(trigger);
+  await act(async () => complete());
+  expect(document.activeElement).toBe(trigger);
+});
+
+it('关闭完成前焦点已转移到左侧时，折叠右下窗格保留左侧焦点', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await act(async () => element('[aria-label="向下拆分窗格"]').click());
+  const left = element('[data-pane-id] .xterm-helper-textarea');
+  const close = api.sessions.close;
+  vi.spyOn(api.sessions, 'close').mockImplementationOnce(async (id) => {
+    left.focus();
+    return close(id);
+  });
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(2);
+  expect(element('[data-focused="true"] .xterm-helper-textarea')).toBe(left);
+  expect(document.activeElement).toBe(left);
+});
+
+it('嵌套窗格关闭失败后保留布局和原输入焦点', async () => {
+  await act(async () => element('[aria-label="向右拆分窗格"]').click());
+  await act(async () => element('[aria-label="向下拆分窗格"]').click());
+  const bindings = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-pane-id]')].map(
+      (pane) => pane.dataset.sessionId,
+    );
+  const before = bindings();
+  expect(before).toHaveLength(3);
+  const focused = element('[data-focused="true"]');
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭超时'));
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('关闭超时');
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(error, 'Escape');
+  expect(error.isConnected).toBe(false);
+  expect(bindings()).toEqual(before);
+  expect(element('[data-focused="true"]')).toBe(focused);
+  expect(document.activeElement).toBe(focused.querySelector('.xterm-helper-textarea'));
+});
+
 it('先打开关闭确认再收到审批，审批超时不改变取消按钮焦点', async () => {
   await press(window, 'w', { ctrlKey: true });
   const cancel = buttonWithText('[role="alertdialog"] button', '取消');
@@ -219,6 +376,34 @@ it('先打开关闭确认再收到审批，审批超时不改变取消按钮焦�
   await press(cancel, 'Escape');
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
+});
+
+it.each([false, true])('关闭失败后按审批是否已超时（%s）归还焦点', async (timedOut) => {
+  const write = vi.spyOn(api.terminal, 'write');
+  const decide = vi.spyOn(api.mcp, 'decideApproval');
+  const terminal = element('.xterm-helper-textarea');
+  vi.spyOn(api.sessions, 'close').mockRejectedValueOnce(new Error('关闭失败'));
+  await act(async () => element('[aria-label="关闭窗格"]').click());
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const error = element('[aria-label="运行错误"]');
+  expect(error.contains(document.activeElement)).toBe(true);
+  if (timedOut) {
+    await act(async () => window.__synapseMockMcpTimeout?.());
+    expect(error.contains(document.activeElement)).toBe(true);
+  }
+  await press(document.activeElement!, 'Escape');
+  expect(error.isConnected).toBe(false);
+  if (!timedOut) {
+    const approval = element('[aria-label="MCP 审批"]');
+    expect(approval.contains(document.activeElement)).toBe(true);
+    await press(document.activeElement!, 'x', { keyCode: 88 });
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => window.__synapseMockMcpTimeout?.());
+  }
+  expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
+  expect(decide).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(terminal);
 });
 
 it.each(['取消', '关闭终端'])(
@@ -239,6 +424,38 @@ it.each(['取消', '关闭终端'])(
     expect(decide).not.toHaveBeenCalled();
   },
 );
+
+it('等待关闭期间取消共享失败，确认框结算后再显示错误和待决审批', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  let failUnshare!: (error: Error) => void;
+  let finishClose!: (closed: boolean) => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((_, reject) => {
+      failUnshare = reject;
+    }),
+  );
+  const close = vi.spyOn(api.sessions, 'close').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishClose = resolve;
+    }),
+  );
+  await chooseFromMenu(1, '取消共享');
+  await chooseFromMenu(2, '关闭当前');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  const confirm = element('[aria-label="操作确认"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => failUnshare(new Error('取消失败')));
+  expect(document.activeElement).toBe(confirm);
+  await press(confirm, 'Escape');
+  expect(close).toHaveBeenCalledExactlyOnceWith('session-3');
+  await act(async () => finishClose(true));
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('取消失败');
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+});
 
 it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再出现', async () => {
   let complete!: (closed: boolean) => void;
@@ -262,6 +479,52 @@ it('等待关闭时到达并超时的审批不会夺焦，关闭结算后不再�
   expect(dialog.isConnected).toBe(false);
   expect(document.querySelector('[aria-label="MCP 审批"]')).toBeNull();
   expect(decide).not.toHaveBeenCalled();
+});
+
+it('取消共享失败期间收到审批，消错后先处理审批再回到共享信息窗口', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  const write = vi.spyOn(api.terminal, 'write');
+  vi.spyOn(api.mcp, 'unshareSession').mockRejectedValueOnce(new Error('取消失败'));
+  await act(async () => buttonWithText('.share-dialog-actions button', '取消共享').click());
+  const error = element('[aria-label="运行错误"]');
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  expect(error.contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+  await press(document.activeElement!, 'Escape');
+  await press(document.activeElement!, 'x', { keyCode: 88 });
+  expect(write).not.toHaveBeenCalled();
+  await act(async () => window.__synapseMockMcpTimeout?.());
+  expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
+});
+
+it('取消共享失败遮挡已提交的审批，消错后仍只允许一次未结算的裁决', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  let failUnshare!: (error: Error) => void;
+  let finishDecision!: () => void;
+  vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(
+    new Promise((_, reject) => {
+      failUnshare = reject;
+    }),
+  );
+  const decide = vi.spyOn(api.mcp, 'decideApproval').mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishDecision = resolve;
+    }),
+  );
+  await act(async () => buttonWithText('.share-dialog-actions button', '取消共享').click());
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  await act(async () => element('[data-decision="denied"]').click());
+  await act(async () => failUnshare(new Error('取消失败')));
+  expect(element('[aria-label="运行错误"]').contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  const deny = element('[data-decision="denied"]');
+  expect(deny.matches(':disabled')).toBe(true);
+  await act(async () => deny.click());
+  expect(decide).toHaveBeenCalledOnce();
+  await act(async () => finishDecision());
+  expect(deny.isConnected).toBe(false);
+  expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
 });
 
 it('审批提交中不重复裁决，失败后保留卡片并允许重试', async () => {
@@ -348,6 +611,42 @@ it.each([
   },
 );
 
+it.each(['共享窗口', '设置'])('%s取消共享期间防连点，失败后保留共享并允许重试', async (entry) => {
+  await chooseFromMenu(1, '共享到 MCP');
+  if (entry === '设置') {
+    await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+    await act(async () => element('[aria-label="设置"]').click());
+    await act(async () => buttonWithText('.settings-nav button', 'MCP 服务').click());
+  }
+  let reject!: (error: Error) => void;
+  const pending = new Promise<never>((_, fail) => {
+    reject = fail;
+  });
+  const unshare = vi.spyOn(api.mcp, 'unshareSession').mockReturnValueOnce(pending);
+  const button = buttonWithText('button', '取消共享');
+  await act(async () => button.click());
+  await act(async () => button.click());
+  expect(unshare).toHaveBeenCalledExactlyOnceWith('session-2');
+  expect(button.hasAttribute('disabled')).toBe(true);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(button.textContent).toContain('取消共享中');
+
+  await act(async () => reject(new Error('取消失败')));
+  expect(element('[role="alert"]').textContent).toBeTruthy();
+  expect(button.hasAttribute('disabled')).toBe(false);
+  expect(button.textContent).toBe('取消共享');
+  expect(button.querySelector('.lucide-check')).toBeNull();
+  expect(await api.mcp.listSharedSessions()).toHaveLength(1);
+  if (entry === '共享窗口') {
+    await act(async () => element('[aria-label="关闭错误提示"]').click());
+    expect(document.activeElement).toBe(element('[aria-label="关闭共享信息窗口"]'));
+  }
+  await act(async () => button.click());
+  expect(unshare).toHaveBeenCalledTimes(2);
+  expect(await api.mcp.listSharedSessions()).toHaveLength(0);
+  expect(button.isConnected).toBe(false);
+});
+
 it('无法读取审批模式时仍显示已共享与未运行警告，Escape 只关信息窗口', async () => {
   vi.spyOn(api.mcp, 'getSettings').mockRejectedValueOnce(new Error('读取失败'));
   await chooseFromMenu(0, '共享到 MCP');
@@ -375,6 +674,336 @@ async function chooseFromMenu(index: number, action: string): Promise<void> {
   await press(tab, 'F10', { shiftKey: true });
   await act(async () => buttonWithText('[role="menuitem"]', action).click());
 }
+
+it('同名标签及关闭按钮显示对应 ID 后缀，关闭第二项后第一项恢复原名', async () => {
+  await act(async () => {
+    await api.sessions.rename('session-2', 'session 1');
+  });
+  const tabs = document.querySelectorAll('[role="tab"]');
+  expect(tabs[0]?.getAttribute('aria-label')).toBe('session 1（ID 后缀 on-1） Git Bash');
+  expect(tabs[1]?.getAttribute('aria-label')).toBe('session 1（ID 后缀 on-2） Git Bash');
+  expect(tabs[0]?.textContent).toContain('…on-1');
+  expect(tabs[1]?.textContent).toContain('…on-2');
+  await act(async () => element('[aria-label="关闭 session 1（ID 后缀 on-2）"]').click());
+  expect(element('[role="alertdialog"]').textContent).toContain('第 2 个标签');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭终端').click());
+  expect((await api.sessions.list()).map((session) => session.id)).toEqual([
+    'session-1',
+    'session-3',
+  ]);
+  expect(element('[role="tab"]').getAttribute('aria-label')).toBe('session 1 Git Bash');
+});
+
+async function createSameNameSession(): Promise<void> {
+  await act(async () => {
+    await api.sessions.create({
+      title: 'session 3',
+      terminalType: 'Git Bash',
+      executable: 'bash',
+      args: [],
+      cwd: '/home/mock',
+      env: {},
+    });
+  });
+}
+
+it.each([
+  ['关闭所有', '全部关闭', ['session-1', 'session-2', 'session-3']],
+  ['关闭右侧所有', '关闭所选', ['session-3']],
+] as const)('%s仅提交打开确认时的目标，保留后来新增的同名会话', async (action, label, ids) => {
+  const close = vi.spyOn(api.sessions, 'close');
+  await chooseFromMenu(1, action);
+  await createSameNameSession();
+  const dialog = element('[role="alertdialog"]');
+  expect(dialog.textContent).toContain(`清单中的 ${ids.length} 个终端会话`);
+  expect(dialog.textContent).not.toContain('右侧的所有');
+  expect([...dialog.querySelectorAll('code')].map((item) => item.textContent)).toEqual(ids);
+  await act(async () => buttonWithText('[role="alertdialog"] button', label).click());
+  expect(close.mock.calls.map(([id]) => id)).toEqual(ids);
+  expect(await api.sessions.list()).toContainEqual(
+    expect.objectContaining({ id: 'mock-session-4' }),
+  );
+});
+
+async function startDelayedRestart(): Promise<() => void> {
+  window.history.replaceState(null, '', '/?sessions=3&stale=1');
+  api = createMockDesktopApi();
+  window.synapseTerm = api;
+  await act(async () => root.render(<App key="restart" />));
+  const restart = api.sessions.restart;
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(api.sessions, 'restart').mockImplementationOnce(async (id, input) => {
+    await pending;
+    return restart(id, input);
+  });
+  await press(window, '1', { ctrlKey: true });
+  await act(async () => buttonWithText('button', '重新启动').click());
+  return finish;
+}
+
+it('关闭左侧所有仅提交打开确认时仍存续的目标，不关闭原位重启的同名会话和锚点', async () => {
+  const finish = await startDelayedRestart();
+  const close = vi.spyOn(api.sessions, 'close');
+  await chooseFromMenu(2, '关闭左侧所有');
+  await act(async () => finish());
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭所选').click());
+  expect(close.mock.calls).toEqual([['session-2']]);
+  expect((await api.sessions.list()).map(({ id }) => id)).toEqual(['mock-session-4', 'session-3']);
+});
+
+it('确认中唯一目标重启后清单为空，禁用提交且可取消', async () => {
+  const finish = await startDelayedRestart();
+  const close = vi.spyOn(api.sessions, 'close');
+  await chooseFromMenu(1, '关闭左侧所有');
+  const dialog = element('[role="alertdialog"]');
+  expect(dialog.textContent).toContain('终端已结束');
+  expect(dialog.textContent).toContain('启动或运行中 0 个');
+  await act(async () => finish());
+  const confirm = buttonWithText('[role="alertdialog"] button', '关闭所选');
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  expect(dialog.textContent).toContain('没有可关闭的会话');
+  expect(dialog.textContent).not.toContain('mock-session-4');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await act(async () => confirm.click());
+  await press(document.activeElement!, 'Escape');
+  expect(dialog.isConnected).toBe(false);
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('关闭全部确认可用键盘逐项核对身份、状态和共享，新增项不改变清单，取消保留所有会话', async () => {
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  const close = vi.spyOn(api.sessions, 'close');
+  const write = vi.spyOn(api.terminal, 'write');
+  await act(async () => element('[aria-label="全部会话"]').click());
+  await act(async () => element('[aria-label="关闭全部终端"]').click());
+  const dialog = element('[role="alertdialog"]');
+  expect(document.activeElement?.textContent).toBe('取消');
+  expect(dialog.textContent).toContain('工作区将回到空状态');
+  await act(async () => {
+    await api.sessions.rename('session-2', 'session 3');
+  });
+  await createSameNameSession();
+  const list = element('[role="alertdialog"] [aria-label="待关闭会话"]');
+  const rows = [...list.querySelectorAll('li')].map((row) => row.textContent);
+  expect(rows).toEqual([
+    expect.stringMatching(/session 1.*session-1.*终端运行中.*未共享/),
+    expect.stringMatching(/session 3.*session-2.*终端运行中.*已共享/),
+    expect.stringMatching(/session 3.*session-3.*终端运行中.*未共享/),
+  ]);
+  expect(dialog.textContent).toContain('3 个终端会话');
+  expect(dialog.textContent).toContain('启动或运行中 3 个');
+  expect(dialog.textContent).toContain('PTY 将被终止');
+  expect(dialog.textContent).toContain('共享将失效');
+  expect(dialog.textContent).toContain('保留窗格布局');
+  expect(dialog.textContent).not.toContain('工作区将回到空状态');
+  await press(document.activeElement!, 'Tab', { shiftKey: true });
+  expect(document.activeElement).toBe(list);
+  await press(list, 'PageDown');
+  await press(list, 'Tab');
+  expect(document.activeElement?.textContent).toBe('取消');
+  await press(document.activeElement!, 'Escape');
+  expect(close).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(await api.sessions.list()).toHaveLength(4);
+  expect(document.activeElement).toBe(element('.xterm-helper-textarea'));
+});
+
+async function selectInOverview(...numbers: number[]): Promise<HTMLElement> {
+  await act(async () => element('button[aria-label="全部会话"]').click());
+  await act(async () => buttonWithText('[role="dialog"] button', '打开会话总览').click());
+  await act(async () => buttonWithText('aside button', '多选').click());
+  for (const number of numbers) {
+    await act(async () =>
+      element(`[aria-label="勾选 session ${number} session-${number}"]`).click(),
+    );
+  }
+  return buttonWithText('aside button', '关闭已选');
+}
+
+it('关闭已选包含筛选隐藏项，取消后保留勾选和焦点，快捷键不穿透确认框', async () => {
+  await chooseFromMenu(0, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  const close = vi.spyOn(api.sessions, 'close');
+  const write = vi.spyOn(api.terminal, 'write');
+  const trigger = await selectInOverview(1, 3);
+  await act(async () => buttonWithText('aside button', '已共享 1').click());
+  expect(element('[aria-label="会话总览"]').textContent).toContain('已选 2（筛选隐藏 1）');
+  await act(async () => trigger.click());
+  const dialog = element('[role="alertdialog"]');
+  expect(document.activeElement?.textContent).toBe('取消');
+  expect([...dialog.querySelectorAll('li code')].map((node) => node.textContent)).toEqual([
+    'session-1',
+    'session-3',
+  ]);
+  expect(dialog.textContent).toContain('确认关闭');
+  await press(document.activeElement!, 'w', { ctrlKey: true });
+  await press(document.activeElement!, 'p', { ctrlKey: true, shiftKey: true });
+  await press(document.activeElement!, 'x');
+  expect(document.querySelectorAll('[role="alertdialog"], [role="dialog"]')).toHaveLength(1);
+  await press(document.activeElement!, 'Escape');
+  expect(dialog.isConnected).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(element('[aria-label="会话总览"]').textContent).toContain('已选 2（筛选隐藏 1）');
+  expect(close).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('关闭已选确认随退出通知更新状态、退出码、共享和运行数量', async () => {
+  const subscribe = vi.spyOn(api.sessions, 'onChanged');
+  await act(async () => root.render(<App key="status" />));
+  const notify = subscribe.mock.calls.at(-1)?.[0];
+  if (!notify) throw new Error('未订阅会话状态');
+  await chooseFromMenu(1, '共享到 MCP');
+  await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  const trigger = await selectInOverview(2);
+  await act(async () => trigger.click());
+  const dialog = element('[role="alertdialog"]');
+  expect(dialog.textContent).toContain('启动或运行中 1 个');
+  expect(dialog.textContent).toContain('已共享');
+  await act(async () => {
+    await api.mcp.unshareSession('session-2');
+    notify({
+      id: 'session-2',
+      title: '同名',
+      terminalType: 'Git Bash',
+      pty: 'failed',
+      exitCode: 7,
+    });
+  });
+  expect(dialog.textContent).toContain('启动或运行中 0 个');
+  expect(dialog.querySelector('li')?.textContent).toMatch(/同名.*session-2.*退出码 7.*未共享/);
+  expect(document.activeElement?.textContent).toBe('取消');
+});
+
+it('关闭已选的唯一目标被重启替换时，取消归焦查询框，不继承勾选', async () => {
+  const finish = await startDelayedRestart();
+  const trigger = await selectInOverview(1);
+  await act(async () => trigger.click());
+  await act(async () => finish());
+  expect(buttonWithText('[role="alertdialog"] button', '确认关闭').hasAttribute('disabled')).toBe(
+    true,
+  );
+  await act(async () => buttonWithText('[role="alertdialog"] button', '取消').click());
+  expect(document.activeElement).toBe(element('[aria-label="搜索总览会话"]'));
+  expect(document.querySelector('aside input:checked')).toBeNull();
+});
+
+it('关闭已选仅保留失败项，显示数量、完整 ID 和原因，再次确认只提交原失败 ID', async () => {
+  window.history.replaceState(null, '', '/?sessions=20');
+  api = createMockDesktopApi();
+  window.synapseTerm = api;
+  await act(async () => root.render(<App key="twenty" />));
+  await act(async () => element('[role="tab"][aria-label="session 11 Git Bash"]').click());
+  for (const index of [4, 14]) {
+    await chooseFromMenu(index, '共享到 MCP');
+    await press(element('[aria-label="关闭共享信息窗口"]'), 'Escape');
+  }
+  await act(async () => api.terminal.write('session-3', '保留后台输出'));
+  const write = vi.spyOn(api.terminal, 'write');
+  const closeSession = api.sessions.close;
+  const close = vi.spyOn(api.sessions, 'close').mockImplementation(async (id) => {
+    if (id !== 'session-5') return closeSession(id);
+    await api.mcp.unshareSession(id);
+    throw new Error('尚未确认终端退出');
+  });
+  const trigger = await selectInOverview(2, 5, 8);
+  await act(async () => trigger.click());
+  await act(async () => {
+    await api.sessions.rename('session-5', 'session 3');
+  });
+  await act(async () => buttonWithText('[role="alertdialog"] button', '确认关闭').click());
+  expect(close.mock.calls.map(([id]) => id)).toEqual(['session-2', 'session-5', 'session-8']);
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('已关闭 2 个');
+  expect(error.textContent).toContain('未完成 1 个');
+  expect(error.textContent).toContain('session 3');
+  expect(error.textContent).toContain('session-5');
+  expect(error.textContent).toContain('尚未确认终端退出');
+  await createSameNameSession();
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(trigger);
+  expect(
+    [...document.querySelectorAll('aside input:checked')].map((input) => input.ariaLabel),
+  ).toEqual(['勾选 session 3 session-5']);
+  expect(element('[data-focused="true"]').dataset.sessionId).toBe('session-11');
+  expect(element('aside [aria-description*="有新输出"]').ariaLabel).toContain('session 3');
+  expect(element('[aria-label="会话总览"]').textContent).toContain('已共享 1');
+  expect(close).toHaveBeenCalledTimes(3);
+  close.mockImplementation(closeSession);
+  await act(async () => trigger.click());
+  const list = element('[aria-label="待关闭会话"]');
+  expect(list.querySelectorAll('li')).toHaveLength(1);
+  expect(list.querySelector('code')?.textContent).toBe('session-5');
+  expect(list.textContent).toContain('未共享');
+  await act(async () => buttonWithText('[role="alertdialog"] button', '确认关闭').click());
+  expect(close.mock.calls.slice(3)).toEqual([['session-5']]);
+  expect(trigger.hasAttribute('disabled')).toBe(true);
+  expect(document.activeElement).toBe(element('[aria-label="搜索总览会话"]'));
+  expect((await api.mcp.listSharedSessions()).map(({ id }) => id)).toEqual(['session-15']);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('关闭已选等待中只发起一次，错误与审批依次接焦后回到剩余选择', async () => {
+  const trigger = await selectInOverview(2, 3);
+  let reject!: (reason: Error) => void;
+  const pending = new Promise<boolean>((_, fail) => {
+    reject = fail;
+  });
+  const close = vi.spyOn(api.sessions, 'close').mockReturnValueOnce(pending);
+  const write = vi.spyOn(api.terminal, 'write');
+  await act(async () => trigger.click());
+  const dialog = element('[role="alertdialog"]');
+  const confirm = buttonWithText('[role="alertdialog"] button', '确认关闭');
+  await act(async () => {
+    confirm.click();
+    confirm.click();
+  });
+  await act(async () => window.__synapseMockMcpApproval?.('example'));
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  expect(confirm.textContent).toContain('处理中');
+  expect(dialog.querySelector('button:enabled')).toBeNull();
+  expect(document.querySelectorAll('[role="tab"]')).toHaveLength(2);
+  expect(document.querySelector('[role="tab"][aria-label="session 3 Git Bash"]')).toBeNull();
+  await press(document.activeElement!, 'Tab');
+  await press(document.activeElement!, 'Escape');
+  await press(document.activeElement!, 'Enter');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  await act(async () => reject(new Error('超时')));
+  expect(close.mock.calls).toEqual([['session-2'], ['session-3']]);
+  expect(element('[aria-label="运行错误"]').contains(document.activeElement)).toBe(true);
+  await press(document.activeElement!, 'Escape');
+  expect(document.activeElement).toBe(element('.approval-card'));
+  await act(async () => window.__synapseMockMcpTimeout?.());
+  expect(document.activeElement).toBe(trigger);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('关闭右侧部分失败不波及锚点与新增会话，显示每个失败的 ID 和原因', async () => {
+  await createSameNameSession();
+  const close = vi
+    .spyOn(api.sessions, 'close')
+    .mockRejectedValueOnce(new Error('关闭超时'))
+    .mockRejectedValueOnce(new Error('会话忙碌'));
+  await chooseFromMenu(0, '关闭右侧所有');
+  await createSameNameSession();
+  await act(async () => buttonWithText('[role="alertdialog"] button', '关闭所选').click());
+  const error = element('[aria-label="运行错误"]');
+  expect(error.textContent).toContain('已关闭 1 个，未完成 2 个');
+  expect(error.textContent).toMatch(/session-2.*关闭超时/);
+  expect(error.textContent).toMatch(/session-3.*会话忙碌/);
+  expect(close.mock.calls).toEqual([['session-2'], ['session-3'], ['mock-session-4']]);
+  expect(element('[data-focused="true"]').dataset.sessionId).toBe('session-1');
+  expect((await api.sessions.list()).map(({ id }) => id)).toEqual([
+    'session-1',
+    'session-2',
+    'session-3',
+    'mock-session-5',
+  ]);
+});
 
 it.each([
   ['关闭当前', '关闭终端', ['session-2']],

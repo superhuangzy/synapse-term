@@ -159,6 +159,18 @@ describe('theme palette', () => {
     expect(variables['--ui-text-primary']).toBe(readableOn(customTheme.background));
   });
 
+  it('keeps search text and muted explanations readable on midtone custom surfaces', () => {
+    for (const background of ['#747474', '#757575', '#767676', '#777777']) {
+      const customTheme = { enabled: true, background, foreground: background, accent: background };
+      const variables = resolveThemeCssVariables({ ...lightState, customTheme });
+      expect(variables['--foreground']).toBe(background);
+      for (const name of ['--ui-text-primary', '--ui-text-muted']) {
+        const ratio = contrastRatioForTest(paletteValue(variables, name), background);
+        expect(ratio, `${name} on ${background}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('uses readable custom foreground and accent values when their pairs pass contrast checks', () => {
     const customTheme: CustomThemePalette = {
       enabled: true,

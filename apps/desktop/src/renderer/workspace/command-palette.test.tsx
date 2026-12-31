@@ -147,6 +147,7 @@ describe('CommandPalette', () => {
 
   it('Enter 执行当前选中的命令', async () => {
     await press('ArrowDown');
+    expect(container.textContent).toContain('Enter 执行');
     await press('Enter');
     expect(onRun).toHaveBeenCalledTimes(1);
     expect(onRun).toHaveBeenCalledWith(searchTerminal);
@@ -161,8 +162,12 @@ describe('CommandPalette', () => {
     await typeInto('不存在的命令');
     expect(options()).toHaveLength(0);
     expect(container.textContent).toContain('没有匹配的命令');
+    expect(container.textContent).not.toContain('Enter 执行');
     await press('Enter');
     expect(onRun).not.toHaveBeenCalled();
+
+    await typeInto('搜索');
+    expect(container.textContent).toContain('Enter 执行');
   });
 
   it('禁用命令显示原因且 Enter 不执行', async () => {
@@ -170,6 +175,7 @@ describe('CommandPalette', () => {
     expect(options()).toHaveLength(1);
     expect(options()[0]?.getAttribute('aria-disabled')).toBe('true');
     expect(options()[0]?.textContent).toContain('当前没有活动 Session');
+    expect(container.textContent).not.toContain('Enter 执行');
     await press('Enter');
     expect(onRun).not.toHaveBeenCalled();
   });

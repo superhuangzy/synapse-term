@@ -1,7 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-async function openWorkspace(page: Page, mode: 'light' | 'dark', options = ''): Promise<void> {
-  await page.goto(`/?sessions=5${options}`);
+async function openWorkspace(
+  page: Page,
+  mode: 'light' | 'dark',
+  options = '',
+  sessions = 5,
+): Promise<void> {
+  await page.goto(`/?sessions=${sessions}${options}`);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page
     .getByRole('navigation', { name: '设置分类' })
@@ -158,7 +163,81 @@ test('keeps approval navigation inside the card without sending Tab or text to t
   expect(await writes.jsonValue()).toEqual(['x']);
 });
 
+test('keeps command search and empty results readable on a custom background', async ({ page }) => {
+  await page.goto('/?sessions=1');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByTestId('settings-workspace').getByRole('button', { name: /外观/ }).click();
+  const theme = page.getByTestId('theme-settings-section');
+  await theme.getByRole('radio', { name: '浅色' }).check();
+  await theme.getByLabel('启用自定义配色').check();
+  await theme.getByLabel('背景色 输入').fill('#000000');
+  await theme.getByLabel('前景色 输入').fill('#ffffff');
+  await theme.getByLabel('强调色 输入').fill('#777777');
+  await expect(theme.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: '返回工作区' }).click();
+
+  await page.keyboard.press('Control+Shift+P');
+  const search = page.getByRole('combobox', { name: '搜索命令' });
+  await search.fill('没有这样的命令');
+  await expect(search).toHaveCSS('color', 'rgb(255, 255, 255)');
+  expect.soft((await readControl(search)).text).toBeGreaterThanOrEqual(4.5);
+  const empty = page.getByText('没有匹配的命令', { exact: true });
+  expect.soft((await readControl(empty)).text).toBeGreaterThanOrEqual(4.5);
+});
+
 for (const mode of ['light', 'dark'] as const) {
+  test(`keeps command selection and disabled reasons readable in ${mode}`, async ({ page }) => {
+    await openWorkspace(page, mode, '', 1);
+    await page.setViewportSize({ width: 360, height: 600 });
+    await page.keyboard.press('Control+Shift+P');
+    const palette = page.getByRole('dialog', { name: '命令面板' });
+    const search = palette.getByRole('combobox');
+    const selected = palette.getByRole('option', { selected: true });
+    const hint = palette.getByText('Enter 执行');
+    await search.press('ArrowUp');
+    await expect(selected).toContainText('重置字号');
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    expect.soft((await readControl(selected)).ring).toBeGreaterThanOrEqual(3);
+    await search.press('ArrowDown');
+    await expect(selected).toContainText('新建会话');
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    expect.soft((await readControl(hint)).text).toBeGreaterThanOrEqual(4.5);
+
+    await search.fill('没有这样的命令');
+    await expect(selected).toHaveCount(0);
+    await expect(hint).toBeHidden();
+    await search.press('Enter');
+    await expect(search).toBeFocused();
+
+    await search.fill('切换');
+    await expect(selected).toContainText('下一个会话');
+    const previous = palette.getByRole('option', { name: /上一个会话/ });
+    await expect(previous).toBeDisabled();
+    for (const previousSelected of [false, true]) {
+      if (previousSelected) await search.press('ArrowDown');
+      await expect(previous).toHaveAttribute('aria-selected', String(previousSelected));
+      await expect(previous).toHaveCSS('opacity', '1');
+      for (const text of ['上一个会话', '没有其他可切换的会话', 'Ctrl+Shift+Tab']) {
+        const part = previous.getByText(text, { exact: true });
+        await expect(part).toBeInViewport({ ratio: 1 });
+        expect.soft((await readControl(part)).text).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect.soft((await readControl(previous)).ring).toBeGreaterThanOrEqual(3);
+    await expect(hint).toBeHidden();
+    await search.press('Enter');
+    await expect(search).toBeFocused();
+    await palette.getByRole('option', { name: /全部会话/ }).hover();
+    await expect(selected).toContainText('全部会话');
+    await expect(search).toHaveAttribute(
+      'aria-activedescendant',
+      await selected.evaluate((el) => el.id),
+    );
+    await expect(hint).toBeVisible();
+    await search.press('Enter');
+    await expect(page.getByRole('combobox', { name: '搜索会话' })).toBeFocused();
+  });
+
   test(`distinguishes expanded, pressed and disabled toolbar controls in ${mode}`, async ({
     page,
   }) => {

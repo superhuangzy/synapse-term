@@ -6,6 +6,7 @@ import type {
   GeneralSettings,
   SharedMcpSession,
   SessionSummary,
+  TerminalAppearance,
 } from '../../preload/preload-api.js';
 import { cycleDialogFocus } from '../feedback/dialog-navigation.js';
 import { ConfirmDialog } from '../feedback/index.js';
@@ -14,6 +15,7 @@ import { ShareDialog } from '../mcp/share-dialog.js';
 import { AllSessionsPopover, NewSessionModal } from '../sessions/index.js';
 import { SessionPaneMenuItems } from '../sessions/session-pane-menu-items.js';
 import { SettingsWorkspace, type SettingsCategoryId } from '../settings/settings-workspace.js';
+import { BatchCloseDialog } from './batch-close-dialog.js';
 import { isImeKey } from './ime.js';
 import { findSessionPane, type LayoutNode, type PaneDirection } from './layout/pane-tree.js';
 import type { McpWorkspace } from './use-mcp-workspace.js';
@@ -28,6 +30,7 @@ export function SessionStripOverlays({
   activeSessionId,
   contextMenu,
   isAllSessionsOpen,
+  isOverviewOpen,
   layout,
   menuRef,
   onCloseAllFromPopover,
@@ -37,6 +40,7 @@ export function SessionStripOverlays({
   onCloseSession,
   onDismissAllSessions,
   onDismissContextMenu,
+  onOpenOverview,
   onRenameFromContextMenu,
   onSelectSession,
   onSessionQueryChange,
@@ -51,6 +55,7 @@ export function SessionStripOverlays({
   activeSessionId: string;
   contextMenu: ContextMenuState | undefined;
   isAllSessionsOpen: boolean;
+  isOverviewOpen?: boolean | undefined;
   layout: LayoutNode;
   menuRef: RefObject<HTMLDivElement | null>;
   onCloseAllFromPopover: () => void;
@@ -60,6 +65,7 @@ export function SessionStripOverlays({
   onCloseSession: (session: SessionSummary) => void;
   onDismissAllSessions: () => void;
   onDismissContextMenu: () => void;
+  onOpenOverview?: (() => void) | undefined;
   onRenameFromContextMenu: () => void;
   onSelectSession: (sessionId: string, options?: { focusTerminal?: boolean }) => void;
   onSessionQueryChange: (query: string) => void;
@@ -158,6 +164,7 @@ export function SessionStripOverlays({
         <AllSessionsPopover
           activeSessionId={activeSessionId}
           isShared={(sessionId) => sharedSessionIds.has(sessionId)}
+          isOverviewOpen={isOverviewOpen}
           onClose={(sessionId) => {
             const session = sessions.find((candidate) => candidate.id === sessionId);
             if (session !== undefined) {
@@ -166,6 +173,7 @@ export function SessionStripOverlays({
             }
           }}
           onCloseAll={onCloseAllFromPopover}
+          onOpenOverview={onOpenOverview}
           onQueryChange={onSessionQueryChange}
           onSelect={(session) => {
             onSelectSession(session.id);
@@ -207,6 +215,7 @@ export function WorkspaceOverlays({
   onSharedChanged,
   session,
   settingsCategory,
+  terminalAppearance,
   themeScheme,
   view,
 }: {
@@ -221,10 +230,12 @@ export function WorkspaceOverlays({
   onSharedChanged: (shared: readonly SharedMcpSession[]) => void;
   session: SessionWorkspace;
   settingsCategory: SettingsCategoryId;
+  terminalAppearance: TerminalAppearance;
   themeScheme: 'light' | 'dark' | undefined;
   view: ViewMode;
 }): JSX.Element {
   const composingRename = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const readApprovalMode = useCallback(
     async () => (await api.mcp.getSettings()).approvalMode,
     [api],
@@ -232,24 +243,18 @@ export function WorkspaceOverlays({
   const {
     approvalRequest,
     decideApproval,
-    dismissError,
+    dismissError: clearError,
     runtimeError,
     shareDialog,
     unshareSessionById,
   } = mcp;
   const {
     busy,
-    cancelCloseAllSessions,
-    cancelCloseRangeSessions,
     cancelCloseSession,
     cancelRename,
-    closeAllSessions,
     closeNewSessionModal,
-    closeRangeSessions,
     closeSession,
     confirmClose,
-    confirmCloseAll,
-    confirmCloseRange,
     createSession,
     environment,
     isNewSessionOpen,
@@ -258,10 +263,14 @@ export function WorkspaceOverlays({
     submitRename,
     updateRenameValue,
   } = session;
+  const dismissError = (): void => {
+    renameInputRef.current?.focus();
+    clearError();
+  };
 
-  // 关闭确认位于独立的顶层 Portal。审批保留在 Main 的队列中，原截止时间不变。
-  const confirmingClose =
-    confirmClose !== undefined || confirmCloseAll || confirmCloseRange !== undefined;
+  // 顶层关闭确认先结算，再处理运行错误、待决审批和共享信息窗口。
+  const confirmingClose = confirmClose !== undefined || session.batchConfirmation !== undefined;
+  const canShowApproval = !confirmingClose && runtimeError === undefined;
   const describeTab = (sessionId: string): string => {
     const index = sessions.findIndex((item) => item.id === sessionId);
     const target = sessions[index];
@@ -269,9 +278,13 @@ export function WorkspaceOverlays({
   };
   const closeEffect = (): string => {
     if (sessions.length === 1) return '工作区将回到空状态。';
-    if (session.layout.type !== 'split') return '工作区将显示其他会话。';
-    if (session.closingPane) return '该窗格将折叠。';
+    if (session.closingPane) {
+      return session.layout.type === 'split'
+        ? '该窗格将折叠。'
+        : '窗格将留空，可从标签中选择其他会话。';
+    }
     if (confirmClose && findSessionPane(session.layout, confirmClose.id)) {
+      if (session.layout.type === 'pane') return '工作区将显示其他会话。';
       return '保留窗格布局，其他窗格仍有会话时，此处将保留空窗格。';
     }
     return '当前窗格布局不变。';
@@ -288,6 +301,7 @@ export function WorkspaceOverlays({
           onGeneralSettingsChanged={onGeneralSettingsChanged}
           onSelectCategory={onSelectCategory}
           onSharedChanged={onSharedChanged}
+          terminalAppearance={terminalAppearance}
           themeScheme={themeScheme}
         />
       )}
@@ -344,6 +358,7 @@ export function WorkspaceOverlays({
               <input
                 autoFocus
                 id="session-rename-input"
+                ref={renameInputRef}
                 onChange={(event) => updateRenameValue(event.target.value)}
                 onCompositionStart={() => {
                   composingRename.current = true;
@@ -381,33 +396,20 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {confirmCloseAll && (
-        <ConfirmDialog
-          confirmLabel="全部关闭"
-          danger
-          description={`确定关闭全部 ${sessions.length} 个终端会话吗？所有 PTY 将被终止，工作区将回到空状态。`}
-          onCancel={cancelCloseAllSessions}
-          onConfirm={closeAllSessions}
-          open
-          title="关闭全部终端会话"
-        />
-      )}
-
-      {confirmCloseRange !== undefined && (
-        <ConfirmDialog
-          confirmLabel="关闭所选"
-          danger
-          description={`确定关闭${describeTab(confirmCloseRange.sessionId)}${confirmCloseRange.direction === 'left' ? '左侧' : '右侧'}的所有终端会话吗？这些会话的 PTY 将被终止，保留窗格布局。`}
-          onCancel={cancelCloseRangeSessions}
-          onConfirm={closeRangeSessions}
-          open
-          title={confirmCloseRange.direction === 'left' ? '关闭左侧终端会话' : '关闭右侧终端会话'}
+      {session.batchConfirmation !== undefined && (
+        <BatchCloseDialog
+          describeTab={describeTab}
+          confirmation={session.batchConfirmation}
+          sharedSessionIds={mcp.sharedSessionIds}
+          onCancel={session.cancelCloseBatch}
+          onConfirm={session.submitCloseBatch}
         />
       )}
 
       {shareDialog !== undefined && (
         <ShareDialog
           key={shareDialog.sessionId}
+          active={canShowApproval && approvalRequest === undefined}
           mcpStatus={shareDialog.mcpStatus}
           readApprovalMode={readApprovalMode}
           onClose={onCloseShareDialog}
@@ -419,9 +421,10 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {approvalRequest !== undefined && !confirmingClose && (
+      {approvalRequest !== undefined && (
         <ApprovalCard
           key={approvalRequest.id}
+          active={canShowApproval}
           onDecide={decideApproval}
           request={approvalRequest}
           sessionTitle={
@@ -430,7 +433,7 @@ export function WorkspaceOverlays({
         />
       )}
 
-      {runtimeError !== undefined && (
+      {runtimeError !== undefined && !confirmingClose && (
         <div className="runtime-error-backdrop" role="presentation">
           <section
             aria-label="运行错误"
@@ -457,7 +460,12 @@ export function WorkspaceOverlays({
                 <X size={16} />
               </button>
             </div>
-            <div className="runtime-error-message" role="alert">
+            <div
+              className="runtime-error-message"
+              role="alert"
+              style={{ maxHeight: '60vh', overflowY: 'auto', whiteSpace: 'pre-wrap' }}
+              tabIndex={runtimeError.includes('\n') ? 0 : undefined}
+            >
               {runtimeError}
             </div>
             <button

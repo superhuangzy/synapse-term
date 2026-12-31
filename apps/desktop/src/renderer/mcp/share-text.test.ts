@@ -13,13 +13,28 @@ describe('Share Text', () => {
     expect(text).toContain('Session Alias：系统监控');
     expect(text).toContain('sessionId：session-1');
     expect(text).toContain('启动 Shell 提示：Git Bash（仅供参考）');
-    expect(text).toContain('先调用 synapse_status');
-    expect(text).toContain('必须调用 synapse_observe');
-    expect(text).toContain('expectedContextId');
+    expect([
+      ...new Set(
+        text.match(
+          /synapse_(?:status|observe|execute|start_interactive)|executionContextId|expectedContextId/g,
+        ),
+      ),
+    ]).toEqual([
+      'synapse_status',
+      'synapse_observe',
+      'executionContextId',
+      'synapse_execute',
+      'expectedContextId',
+      'synapse_start_interactive',
+    ]);
     expect(text).toContain('tail: true');
     expect(text).toContain('nextCursor');
     expect(text).toContain('not_ready 时不要重复调用 synapse_status');
-    expect(text).toContain('远端 Shell 提示符就绪后直接调用 synapse_execute');
+    expect(text).toMatch(
+      /1\. [^\n]*等待 Shell 提示符稳定。\n2\. 首次执行前必须调用 synapse_observe[^\n]*只读核对到此为止。/,
+    );
+    expect(text).toContain('Synapse Term 在发送用户命令前运行环境 Probe');
+    expect(text).not.toContain('就绪后直接调用');
     expect(text).toContain('Probe 失败');
     expect(text).toContain('synapse_execute');
     expect(text).toContain('synapse_wait');
@@ -33,14 +48,20 @@ describe('Share Text', () => {
     expect(text).toContain('inputRequestId');
     expect(text).toContain('inputGrantId');
     expect(text).toContain('先 observe 看到程序回到 Shell');
+    expect(text).toMatch(
+      /3\. [^\n]*synapse_execute[^\n]*executionContextId 原样作为 expectedContextId/,
+    );
+    expect(text).toMatch(
+      /4\. [^\n]*synapse_start_interactive[^\n]*executionContextId 原样作为 expectedContextId/,
+    );
+    expect(text).toMatch(
+      /EXECUTION_CONTEXT_REQUIRED 或 EXECUTION_CONTEXT_STALE[^\n]*重新调用 synapse_observe/,
+    );
     expect(text).toContain('最近一次 observe 的 nextCursor 作为 observedCursor');
     expect(text).toContain('只返回规范化长度、键名、输出和游标，不回显 text 原文');
     expect(text).toContain('不保证密码不会出现在 PTY 回显、终端 UI、Sharing 输出历史或审批卡片');
     expect(text).toContain(
       '可用工具：synapse_execute、synapse_start_interactive、synapse_input、synapse_finish_interactive、synapse_observe、synapse_wait、synapse_interrupt、synapse_status',
-    );
-    expect(text.indexOf('必须调用 synapse_observe')).toBeLessThan(
-      text.indexOf('synapse_start_interactive -> synapse_input'),
     );
     expect(text).not.toContain('仅提供五个');
     expect(text).not.toContain('不要直接发送 PowerShell cmdlet');

@@ -167,17 +167,14 @@ describe('工作区入口', () => {
         else workspace.requestCloseConfirmation(primary);
       });
       if (target === 'range') await act(async () => workspace.closeRangeFromContextMenu('left'));
-      const isOpen = () =>
-        Boolean(workspace.confirmClose || workspace.confirmCloseAll || workspace.confirmCloseRange);
+      const isOpen = () => Boolean(workspace.confirmClose || workspace.batchConfirmation);
       expect(isOpen()).toBe(true);
       let close!: Promise<void>;
       await act(async () => {
         close =
-          target === 'all'
-            ? workspace.closeAllSessions()
-            : target === 'range'
-              ? workspace.closeRangeSessions()
-              : workspace.closeSession(primary.id);
+          target === 'all' || target === 'range'
+            ? workspace.submitCloseBatch()
+            : workspace.closeSession(primary.id);
       });
       expect(isOpen()).toBe(true);
       expect(workspace.closingPane).toBe(target === 'pane');
@@ -191,6 +188,20 @@ describe('工作区入口', () => {
       expect(options.refreshSharedSessions).toHaveBeenCalledTimes(1);
     },
   );
+  it('未打开批量确认或已经取消时不得关闭任何会话', async () => {
+    const target = { id: 'kept', title: '保留', terminalType: 'Zsh', pty: 'running' as const };
+    vi.spyOn(api.sessions, 'list').mockResolvedValue([target]);
+    const close = vi.spyOn(api.sessions, 'close');
+    await mount();
+    await act(async () => workspace.submitCloseBatch());
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => workspace.openCloseAllConfirmation());
+    await act(async () => workspace.cancelCloseBatch());
+    await act(async () => workspace.submitCloseBatch());
+    expect(close).not.toHaveBeenCalled();
+    expect(workspace.sessions).toEqual([target]);
+  });
+
   it('关闭后迟到的退出状态不得重新加回已关闭 Session', async () => {
     const target = {
       id: 'late',
@@ -203,7 +214,8 @@ describe('工作区入口', () => {
     await mount();
     const listener = changed.mock.calls.at(-1)?.[0];
     if (!listener) throw new Error('找不到 Session 状态监听器');
-    await act(async () => workspace.closeAllSessions());
+    await act(async () => workspace.openCloseAllConfirmation());
+    await act(async () => workspace.submitCloseBatch());
     expect(workspace.sessions).toEqual([]);
     await act(async () => listener({ ...target, pty: 'failed' }));
     expect(workspace.sessions).toEqual([]);
@@ -240,7 +252,8 @@ describe('工作区入口', () => {
     await mount();
     vi.spyOn(api.sessions, 'close').mockImplementation(async (id) => id === healthy.id);
     vi.spyOn(api.sessions, 'restart').mockRejectedValue(new Error('目标会话已移除或正在处理中。'));
-    await act(async () => workspace.closeAllSessions());
+    await act(async () => workspace.openCloseAllConfirmation());
+    await act(async () => workspace.submitCloseBatch());
     expect(api.sessions.close).toHaveBeenCalledTimes(2);
     expect(workspace.sessions).toEqual([]);
     expect(workspace.layout.type).toBe('pane');

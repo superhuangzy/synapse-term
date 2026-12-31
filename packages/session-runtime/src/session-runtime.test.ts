@@ -46,7 +46,7 @@ const launch = {
 };
 
 describe('SessionRuntime', () => {
-  it.each([0, 500, 1_500, null])(
+  it.each([0, 500, 1_500, 2_500, null])(
     'revokes Sharing on close and waits for exit evidence (delay %s ms)',
     async (delay) => {
       vi.useFakeTimers();
@@ -63,21 +63,22 @@ describe('SessionRuntime', () => {
           else if (delay !== null) setTimeout(() => backend.emitExit(0), delay);
         });
 
+        const timeoutMs = process.platform === 'win32' ? 2_000 : 1_000;
         const closing = host.closeSession(id);
         const result =
-          delay !== null && delay <= 1_000
+          delay !== null && delay <= timeoutMs
             ? expect(closing).resolves.toBe(true)
             : expect(closing).rejects.toThrow('会话关闭超时');
         expect.soft(source.get(id)).toBeUndefined();
         expect.soft(removed.mock.calls).toEqual([[id]]);
-        await Promise.all([result, vi.advanceTimersByTimeAsync(1_000)]);
-        if (delay === null || delay > 1_000) {
+        await Promise.all([result, vi.advanceTimersByTimeAsync(timeoutMs)]);
+        if (delay === null || delay > timeoutMs) {
           expect(host.listSessions()).toMatchObject([{ id, pty: 'running' }]);
           expect(source.get(id)).toBeUndefined();
           if (delay === null) {
             terminate.mockImplementation(() => backend.emitExit(0));
           } else {
-            await vi.advanceTimersByTimeAsync(delay - 1_000);
+            await vi.advanceTimersByTimeAsync(delay - timeoutMs);
             expect(host.listSessions()).toMatchObject([{ id, pty: 'exited' }]);
           }
           expect(await host.closeSession(id)).toBe(true);
@@ -189,11 +190,42 @@ describe('SessionRuntime', () => {
     const left = await host.createSession(launch);
     const middle = await host.createSession(launch);
     const right = await host.createSession(launch);
-    const actor = host.getSessionSource().get(middle.id)!;
-    spawner.spawned[1]!.emitExit(1);
+    const source = host.getSessionSource();
+    const actor = source.get(middle.id)!;
+    const changed = vi.fn();
+    host.onSessionChanged(changed);
+    spawner.spawned[1]!.emitExit(7);
+    spawner.spawned[1]!.emitExit(23);
     await actor.waitForExit(1_000);
+    const failed = { ...middle, pty: 'failed', exitCode: 7 };
+    expect(changed).toHaveBeenCalledExactlyOnceWith(failed);
+    expect(source.get(middle.id)).toBeUndefined();
+    expect(host.listSessions()).toEqual([left, failed, right]);
+    const renamed = { ...failed, title: '日志' };
+    await expect(host.renameSession(middle.id, renamed.title)).resolves.toEqual(renamed);
+    vi.spyOn(spawner, 'spawn').mockImplementationOnce(() => {
+      throw new Error('启动失败');
+    });
+    await expect(host.restartSession(middle.id, launch)).rejects.toThrow('启动失败');
+    expect(host.listSessions()).toEqual([left, renamed, right]);
     const replacement = await host.restartSession(middle.id, launch);
+    expect(replacement).not.toHaveProperty('exitCode');
     expect(host.listSessions()).toEqual([left, replacement, right]);
+    await host.shutdown();
+  });
+
+  it.each([
+    [0, 15],
+    [7, 15],
+    [Number.NaN, 0],
+  ])('omits unreliable PTY exit codes (%s, signal %s)', async (code, signal) => {
+    const spawner = new FakePtySpawner();
+    const host = createRuntime(spawner);
+    const { id } = await host.createSession(launch);
+    const actor = host.getSessionSource().get(id)!;
+    spawner.spawned[0]!.emitExit(code, signal);
+    await actor.waitForExit(1_000);
+    expect(host.listSessions()[0]).not.toHaveProperty('exitCode');
     await host.shutdown();
   });
 

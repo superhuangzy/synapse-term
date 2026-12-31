@@ -62,7 +62,6 @@ export interface McpControllerOptions {
 
 interface SharedSession {
   id: string;
-  title: string;
   sharedAt: string;
   pipeline: ExternalToolPipeline;
   history: SharingOutputHistory;
@@ -260,7 +259,6 @@ export class McpController {
     });
     const shared: SharedSession = {
       id: sessionId,
-      title: this.#sessions.titleOf(sessionId),
       sharedAt,
       history,
       removeOutputListener,
@@ -298,7 +296,11 @@ export class McpController {
   }
 
   listShared(): SharedMcpSession[] {
-    return [...this.#shared.values()].map(({ id, title, sharedAt }) => ({ id, title, sharedAt }));
+    return [...this.#shared.values()].map(({ id, sharedAt }) => ({
+      id,
+      title: this.#sessions.titleOf(id),
+      sharedAt,
+    }));
   }
 
   getPendingApproval(): VisibleApprovalRequest | undefined {

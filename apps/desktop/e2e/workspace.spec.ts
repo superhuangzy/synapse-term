@@ -110,15 +110,24 @@ test('creates a session from the new session modal', async ({ page }) => {
   await expect(page.getByLabel('终端 1 终端')).toBeVisible();
 });
 
-test('creates a session from the quick-add empty state', async ({ page }) => {
+test('creates a session from the quick-add empty state after a fresh Enter press', async ({
+  page,
+}) => {
   await page.goto('/');
   const quickAdd = page.getByRole('button', { name: '快速新建终端会话', exact: true });
   await expect(quickAdd).toBeVisible();
-  await quickAdd.click();
+  await quickAdd.focus();
+  await page.keyboard.down('Enter');
 
   const dialog = page.getByRole('dialog', { name: '新建终端会话' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: '创建会话', exact: true }).click();
+  const alias = dialog.getByRole('textbox', { name: 'Session Alias' });
+  await expect(alias).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(alias).toBeFocused();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.keyboard.press('Enter');
 
   await expect(page.getByRole('tab', { name: '终端 1 Zsh', exact: true })).toBeVisible();
   await expect(page.getByLabel('终端 1 终端')).toBeVisible();

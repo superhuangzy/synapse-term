@@ -1,0 +1,192 @@
+.session-tabs-viewport,
+.session-tab-list {
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+}
+
+.session-tabs-viewport {
+  display: flex;
+  gap: 2px;
+}
+
+.session-tab-strip.is-empty .session-tabs-viewport {
+  visibility: hidden;
+}
+
+.session-tab-list {
+  display: grid;
+  grid-auto-flow: column;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.session-tab-scroll {
+  display: grid;
+  flex: 0 0 28px;
+  height: 36px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ui-text-secondary);
+  background: var(--glass-surface-soft);
+}
+
+.session-tab-scroll:enabled:hover {
+  background: var(--glass-highlight);
+}
+
+.session-tab-scroll:enabled:active {
+  background: color-mix(in srgb, var(--ui-text-primary) 16%, transparent);
+}
+
+.session-tab-scroll:disabled {
+  opacity: 0.4;
+}
+
+.session-tab {
+  --tab-title: var(--ui-text-secondary);
+  --tab-detail: var(--ui-text-muted);
+  --tab-focus: var(--ui-focus-ring);
+  position: relative;
+  min-width: 0;
+  height: 44px;
+  margin: 0 2px;
+  border-radius: 9px;
+  background: var(--ui-surface-base);
+}
+
+.session-tab:not(:hover, .is-active) + .session-tab:not(:hover, .is-active)::before {
+  position: absolute;
+  inset: 9px auto 9px -2px;
+  width: 1px;
+  content: '';
+  background: var(--glass-border);
+}
+
+.session-tab:hover {
+  --tab-title: var(--text-body);
+  --tab-detail: var(--text-subtle);
+  --tab-focus: var(--text-body);
+  background: var(--surface-button);
+}
+
+.session-tab.is-active {
+  --tab-title: var(--text-body);
+  --tab-detail: var(--ui-status-info-fg);
+  --tab-focus: var(--ui-status-info-fg);
+  background: color-mix(in srgb, var(--ui-status-info-bg) 75%, var(--surface-button));
+  box-shadow: inset 0 -2px var(--tab-focus);
+}
+
+.session-tab-select {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 1px;
+  padding: 0 6px 1px 9px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--tab-title);
+  text-align: left;
+  font: inherit;
+}
+
+.session-tab-title,
+.session-tab-type,
+.session-tab-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tab-title {
+  margin-right: 25px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 17px;
+}
+
+.session-tab.is-active .session-tab-title {
+  font-weight: 650;
+}
+
+.session-tab-details {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tab-detail);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.session-tab-details:has(.session-execution-indicator) {
+  gap: 3px;
+}
+
+.session-tab-id {
+  flex: none;
+  max-width: 42%;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--tab-title);
+}
+
+.session-tab .session-status-dot.is-muted {
+  background: var(--tab-detail);
+}
+
+.session-tab .session-status-dot.is-ready {
+  box-shadow: 0 0 0 1px var(--ui-status-success-bg);
+}
+
+.session-tab .session-status-dot.is-error {
+  box-shadow: 0 0 0 1px var(--ui-status-danger-bg);
+}
+
+.session-tab .session-status-dot.is-busy {
+  box-shadow: 0 0 0 1px var(--ui-status-execution-bg);
+}
+
+.session-shared-indicator,
+.session-tab .session-unseen-output {
+  flex: none;
+  color: var(--ui-status-info-fg);
+  border-radius: 3px;
+  background: var(--ui-status-info-bg);
+}
+
+.session-execution-indicator {
+  flex: none;
+  color: var(--ui-status-execution-fg);
+  border-radius: 3px;
+  background: var(--ui-status-execution-bg);
+}
+
+.session-tab-close {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  display: grid;
+  width: 26px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: var(--tab-detail);
+  background: transparent;
+}
+
+.session-tab-close:hover {
+  color: var(--ui-status-danger-fg);
+  background: var(--ui-status-danger-bg);
+}
+
+.session-tab-scroll:focus-visible,
+.session-tab-select:focus-visible,
+.session-tab-close:focus-visible {
+  outline: 2px solid var(--tab-focus, var(--ui-focus-ring));
+  outline-offset: -2px;
+}

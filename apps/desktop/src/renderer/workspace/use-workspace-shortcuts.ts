@@ -1,12 +1,20 @@
-import { useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import type { SessionSummary } from '../../preload/preload-api.js';
 import type { ShortcutPreset } from '../../shared/contracts.js';
+import { adjacentSession } from '../session-selection.js';
 import { isImeKey } from './ime.js';
 import { getSplitShortcuts } from './shortcuts.js';
 import type { PaneFocusDirection } from './layout/pane-focus.js';
 import type { PaneDirection } from './layout/pane-tree.js';
 import type { ViewMode } from './types.js';
+
+const paneDirections = new Map<string, PaneFocusDirection>([
+  ['ArrowLeft', 'left'],
+  ['ArrowRight', 'right'],
+  ['ArrowUp', 'up'],
+  ['ArrowDown', 'down'],
+]);
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -82,13 +90,32 @@ export function useWorkspaceShortcuts({
   zoomIn: () => void;
   zoomOut: () => void;
 }): void {
-  useEffect(() => {
+  const heldByUi = useRef({ Escape: false, Enter: false });
+  // 弹层在布局阶段接焦，首个按键也要按同一版界面分派。
+  useLayoutEffect(() => {
+    const overlayOpen =
+      hasBlockingModal || isCommandPaletteOpen || isSessionMenuOpen || isAllSessionsOpen;
     const handleGlobalShortcuts = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || isImeKey(event) || hasBlockingModal) return;
+      if (event.defaultPrevented || isImeKey(event)) return;
+      const escape = event.key === 'Escape';
+      const inOverview =
+        view === 'workspace' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('[data-session-overview]') !== null;
+      if (event.key === 'Escape' || event.key === 'Enter') {
+        // 弹层关闭或按钮激活会转移焦点，按住同一个键时不能把重复事件交给新目标。
+        if (event.repeat && heldByUi.current[event.key]) return consume(event);
+        heldByUi.current[event.key] =
+          overlayOpen ||
+          inOverview ||
+          (escape
+            ? view === 'workspace' && isSearchOpen
+            : event.target instanceof HTMLButtonElement);
+      }
+      if (hasBlockingModal) return;
       const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       const key = event.key.toLowerCase();
       const primary = mod && !event.altKey && !event.shiftKey;
-      const escape = event.key === 'Escape';
       const shifted = mod && event.shiftKey && !event.altKey;
       const paletteKey = shifted && key === 'p';
       const allSessionsKey = shifted && key === 'o';
@@ -135,71 +162,57 @@ export function useWorkspaceShortcuts({
         if (!event.repeat) toggleAllSessions();
         return;
       }
+      if (inOverview) return;
       if (escape && isSearchOpen) {
         consume(event);
         closeSearch();
         return;
       }
       if (isEditableElement(event.target)) return;
-      if (primary && key === 'f') {
-        consume(event);
-        openSearch();
-        return;
-      }
+      handleWorkspaceKey(event, key, mod);
+    };
 
-      if (mod && event.altKey && !event.shiftKey) {
-        const direction =
-          event.key === 'ArrowLeft'
-            ? 'left'
-            : event.key === 'ArrowRight'
-              ? 'right'
-              : event.key === 'ArrowUp'
-                ? 'up'
-                : event.key === 'ArrowDown'
-                  ? 'down'
-                  : undefined;
-        if (direction !== undefined) {
-          consume(event);
-          onMovePaneFocus(direction);
-          return;
-        }
-      }
+    const { splitRight, splitDown } = getSplitShortcuts(isMac, shortcutPreset);
+    const primaryActions = new Map<string, () => void>([
+      ['f', openSearch],
+      ['t', openNewSessionModal],
+      ['=', zoomIn],
+      ['+', zoomIn],
+      ['-', zoomOut],
+      ['0', resetFontSize],
+    ]);
+    if (activeSession) primaryActions.set('w', () => requestCloseConfirmation(activeSession));
 
-      if (mod && !event.altKey) {
-        const { splitRight, splitDown } = getSplitShortcuts(isMac, shortcutPreset);
-        const right = key === splitRight.key && event.shiftKey === splitRight.shift;
-        const down = key === splitDown.key && event.shiftKey === splitDown.shift;
-        if (right || down) {
-          consume(event);
-          if (!event.repeat && !busy) onSplitPane(right ? 'row' : 'column');
-          return;
-        }
-      }
-
-      if (primary && key === 't') {
-        consume(event);
-        openNewSessionModal();
-        return;
-      }
-
-      if (primary && key === 'w' && activeSession !== undefined) {
-        consume(event);
-        requestCloseConfirmation(activeSession);
-        return;
-      }
-
+    function handleWorkspaceKey(event: KeyboardEvent, key: string, mod: boolean): void {
+      // macOS 也使用 Ctrl+Tab 切换会话，先于平台修饰键判断。
       if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
         consume(event);
-        if (sessions.length < 2) return;
-        const currentIndex = sessions.findIndex((item) => item.id === activeSession?.id);
-        const delta = event.shiftKey ? -1 : 1;
-        const nextIndex = (currentIndex + delta + sessions.length) % sessions.length;
-        const next = sessions[nextIndex];
+        const next = adjacentSession(sessions, activeSession, event.shiftKey ? -1 : 1);
         if (next !== undefined) selectSession(next.id);
         return;
       }
 
-      if (primary && /^[1-9]$/.test(key)) {
+      if (!mod) return;
+      if (event.altKey) {
+        const direction = paneDirections.get(event.key);
+        if (!event.shiftKey && direction !== undefined) {
+          consume(event);
+          onMovePaneFocus(direction);
+        }
+        return;
+      }
+
+      const right = key === splitRight.key && event.shiftKey === splitRight.shift;
+      const down = key === splitDown.key && event.shiftKey === splitDown.shift;
+      if (right || down) {
+        consume(event);
+        if (!event.repeat && !busy) onSplitPane(right ? 'row' : 'column');
+        return;
+      }
+
+      // 部分键盘布局需要 Shift 才能输入加号。
+      if (event.shiftKey && key !== '+') return;
+      if (/^[1-9]$/.test(key)) {
         // 没有对应标签时也保留该快捷键，避免 Ctrl+4 等成为 Shell 控制字节。
         consume(event);
         const target = sessions[Number(key) - 1];
@@ -207,17 +220,13 @@ export function useWorkspaceShortcuts({
         return;
       }
 
-      if ((primary && key === '=') || (mod && !event.altKey && key === '+')) {
+      const action = primaryActions.get(key);
+      if (action) {
         consume(event);
-        zoomIn();
-      } else if (primary && key === '-') {
-        consume(event);
-        zoomOut();
-      } else if (primary && key === '0') {
-        consume(event);
-        resetFontSize();
+        action();
       }
-    };
+    }
+
     window.addEventListener('keydown', handleGlobalShortcuts, true);
     return () => window.removeEventListener('keydown', handleGlobalShortcuts, true);
   }, [

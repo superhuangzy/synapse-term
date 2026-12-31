@@ -154,15 +154,49 @@ Electron Renderer MUST 在 sandbox 与 context isolation 下运行，并且 SHAL
 - **THEN** 请求只能通过经过校验的 preload API 和 Electron Main 转发
 
 ### Requirement: Terminal Failure States
-桌面端 MUST 明确展示 Session 创建失败、PTY 退出、输出中断和会话中断状态。当当前活动 Session 处于 `exited`、`interrupted` 或 `failed` 终态时，终端区 MUST 显示内联状态提示条，并提供「重新启动」与「关闭」操作；「全部会话」列表 MUST 允许切换到非运行中的 Session 以查看其最后输出或错误信息。
+桌面端 MUST 明确展示 Session 创建失败、PTY 退出、输出中断和会话中断状态。当活动 Session 处于 `exited`、`interrupted` 或 `failed` 终态时，终端区 MUST 显示内联状态提示条，并提供「重新启动」与「关闭」操作；「全部会话」列表 MUST 允许切换到非运行中的 Session 以查看其当前窗口保留的最后输出或错误信息。有可靠的本地 PTY 非零退出码时，桌面端 MUST 展示退出事实和数值，并允许按这段文字筛选。
 
 #### Scenario: PTY exits unexpectedly
 - **WHEN** 某个 Session 的 PTY 进程退出
-- **THEN** UI MUST 将 Session 标记为 `exited` 或 `interrupted`，不得显示为仍连接，并在终端区展示退出状态提示条与重新启动/关闭入口
+- **THEN** UI MUST 将 Session 按实际结果标记为 `exited`、`failed` 或 `interrupted`，不得显示为仍连接，并在终端区展示退出状态提示条与重新启动/关闭入口
 
 #### Scenario: Inspect an exited or failed session from all sessions list
 - **WHEN** 用户打开「全部会话」并点击一个处于 `failed` 或 `exited` 状态的 Session
-- **THEN** 工作区 MUST 切换到该 Session 以展示其最后输出与状态提示条
+- **THEN** 工作区 MUST 切换到该 Session 以展示当前窗口仍保留的最后输出与状态提示条
+
+#### Scenario: 已运行的终端以非零值退出
+
+- **WHEN** 用户看到本地 Shell 提示符并执行 `exit 7`，PTY 报告退出码 7
+- **THEN** 标签的状态说明、全部会话的可见状态及无障碍说明和终态提示条均表明已退出并包含「退出码 7」，失败状态点为红色
+- **AND** 界面不得误报启动失败、推断远端任务结果或向已退出的 PTY 发送输入
+
+#### Scenario: 检索同名项的退出码
+
+- **WHEN** 两个同名 Session 分别以 7、23 退出，另有运行中的同名项，用户在「全部会话」输入「退出码 7」
+- **THEN** 在其余字段均无匹配时只列出退出码为 7 的目标，确认前保持当前选择，按 Enter 后切换到目标
+- **AND** 搜索「失败」或 ` FAILED ` 均能找到两个失败项，搜索「已退出」也包含两者，状态不匹配「启动失败」
+
+#### Scenario: 缺少有效非零退出码
+
+- **WHEN** PTY 零退出、因信号终止，或已有终态摘要缺少可信的非零退出码
+- **THEN** 界面按已知状态提示已退出、已中断或已结束，省略数值，不得将其解释成启动失败
+
+#### Scenario: 区分创建请求失败
+
+- **WHEN** 本地 Shell 无法创建，创建请求被拒绝
+- **THEN** 用户可以看到创建错误，列表不增加退出项，已有 Session 的状态与退出码仍对应原 ID
+
+#### Scenario: 在当前应用进程中重新查看终态
+
+- **WHEN** 带非零退出码的 Session 被重命名，或用户在另一个 Session 仍运行时关闭并重开窗口
+- **THEN** 只要原项仍在列表，退出码和状态与首次退出通知一致，重开窗口不回放旧输出
+- **AND** 重复退出通知不得覆盖首次结果，退出即撤销原 Sharing
+
+#### Scenario: 重新启动或移除已退出项
+
+- **WHEN** 用户对带退出码的目标选择「重新启动」或「关闭」
+- **THEN** 启动失败时保留原 ID、退出信息和当前窗口可读输出，成功时仅替换该项，新 ID 不继承旧退出码或 Sharing
+- **AND** 成功关闭后原项从标签和列表移除
 
 ### Requirement: Workspace Overlays, Narrow Layout, and Keyboard Ergonomics
 切换视图或打开模态框时 MUST 关闭「全部会话」弹层与右键菜单；模态框 MUST 始终渲染在顶栏与弹层之上；「全部会话」弹层 MUST 使用不透明语义表面。标签栏溢出时 MUST 隐藏系统原生横向滚动条并在 360–420px 窄窗保持可读。新建 Session 弹窗 MUST 支持表单回车、`Escape` 关闭、下拉箭头与「创建会话」按钮；右键菜单 MUST 禁用无目标范围关闭项。工作区 MUST 支持高频快捷键；Windows 窗口 MUST 使用 `titleBarOverlay` 融合单顶栏并同步主题配色。
@@ -293,15 +327,49 @@ Renderer MUST 在顶层提供错误边界。任一工作区组件在渲染或生
 - **THEN** 候选滚入可见区域并可被辅助技术识别，提交前不改变活动 Session，提交后仅选择目标 ID
 - **AND** 结果为空或候选被移除时不得选择错误项
 
+### Requirement: Identify and filter Sessions in quick switch
+
+「全部会话」MUST 支持按名称、终端类型、PTY 状态原值或界面文字、完整 Session ID 或至少 4 个字符的 ID 片段进行忽略大小写的包含匹配。首尾空白忽略，空查询显示全部，结果按原顺序排列。同名项 MUST 在可见内容、选择和关闭控件的无障碍名称中提供可区分的 ID 后缀。筛选和浏览不得触发 Sharing、剪贴板操作或 PTY 输入。
+
+#### Scenario: Recognize duplicate names after filtering
+
+- **WHEN** 两个同名 Session 的 ID 末 4 位相同，用户打开「全部会话」再筛选到其中一个
+- **THEN** 两项的后缀延长至可区分，筛选前后目标后缀相同，列表中名称唯一的项省略后缀
+- **AND** 在窄窗口中仍能读到区分部分，行关闭按钮仅打开对应 Session 的关闭确认
+
+#### Scenario: Find a Session by its ID
+
+- **WHEN** 用户粘贴含首尾空白的完整 ID 或输入大小写不同的末 4 位
+- **THEN** 列表包含对应 Session，Enter 仅选择当前候选所指的完整 ID
+- **AND** 少于 4 个字符的非完整 ID 片段仅按其他字段匹配
+
+#### Scenario: Find an ended Session by visible status
+
+- **WHEN** 用户分别搜索「已退出」、`EXITED`、终端类型或名称，并清空搜索框
+- **THEN** 对应的终态项可按这些字段找到，清空后恢复原顺序，提交前保留当前 Session
+- **AND** 当候选因状态变化不再匹配时，直接按 Enter 不得选择替代项
+
 ### Requirement: Hidden Session output indication
 
-未绑定到窗格的已知 Session 首次收到实时输出时，标签与全部会话列表 MUST 显示独立、可访问的“有新输出”标记。标记不得改变 PTY 状态、Sharing 或焦点，不对输出作成功或失败判断。
+未绑定到窗格的已知 Session 首次收到实时输出时，标签与全部会话列表 MUST 显示独立、可访问的“有新输出”标记。标记不得改变 PTY 状态、Sharing 或焦点，不对输出作成功或失败判断。固定的「全部会话」按钮 MUST 在有标记时显示可见提示，悬停和无障碍描述均提供带标记的隐藏会话数。按钮的无障碍名称仍为「全部会话」，原数字始终表示 Session 总数。
 
 #### Scenario: Coalesce activity without stealing focus
 
 - **WHEN** A 和 B 同时可见，隐藏的 C 连续收到一千段输出
 - **THEN** 仅 C 的提示从无到有一次，A、B 的输出均不触发提示，历史初始化不触发提示
 - **AND** C 显示、被移除或当前界面重载后，原标记消失
+
+#### Scenario: Discover output beyond the visible tabs
+
+- **WHEN** 420×640 窗口有 20 个 Session，只有屏幕外的第 20 项连续收到实时输出
+- **THEN** 无需滚动或打开列表即可在固定入口看到提示，悬停和无障碍描述均表明 1 个会话有新输出，总数为 20
+- **AND** 浏览、筛选或取消选择均保留提示，按钮可操作，当前 Session 不变
+
+#### Scenario: Clear each marked Session independently
+
+- **WHEN** 两个隐藏会话有新输出，用户查看其中一个
+- **THEN** 按钮仍提示另 1 个会话有新输出
+- **AND** 查看或移除最后一个带标记的会话，或重载当前界面后，按钮清除该提示及数量说明
 
 ### Requirement: Single destination for workspace keyboard input
 
@@ -322,3 +390,181 @@ Renderer MUST 在顶层提供错误边界。任一工作区组件在渲染或生
 
 - **WHEN** 用户先用鼠标选择标签，再聚焦标签栏并用方向键切换标签
 - **THEN** 已绑定和未绑定的目标都保持键盘焦点在目标标签，旧的聚焦请求不得把后续按键送入终端
+
+### Requirement: Cycle Sessions from an empty pane
+
+在工作区显式切换 Session 时，`Ctrl+Tab` 和 `Ctrl+Shift+Tab` MUST 按标签顺序向后和向前循环。焦点窗格为空时，下一项 MUST 从首项开始，上一项 MUST 从末项开始。切换按键不得写入 PTY。
+
+#### Scenario: 从空窗格选择首尾
+
+- **WHEN** 标签依次为 A、B、C，A 显示在左侧，焦点在右侧空窗格
+- **THEN** 按 `Ctrl+Tab` 聚焦左侧 A，右侧仍为空
+- **AND** 从同一初态按 `Ctrl+Shift+Tab` 将隐藏的 C 显示在右侧，选中 C 的标签，随后一次普通输入只写入运行中的 C 一次
+
+#### Scenario: 仅有一个目标
+
+- **WHEN** 焦点在空窗格，标签列表只有 A，用户按上述任一切换键
+- **THEN** 选中 A，若 A 已显示则聚焦原窗格，若 A 已结束则只显示其输出和终态
+
+#### Scenario: 没有其他可选目标
+
+- **WHEN** 标签列表为空或唯一一项已是活动 Session，用户按上述任一切换键
+- **THEN** 当前布局、选中项和焦点保持原状，终端未收到输入
+
+### Requirement: Optional Session Overview
+
+工作区 MUST 提供由用户显式打开的会话总览。新 Renderer 默认关闭总览，保留现有顶部标签与「全部会话」快速切换。打开后明确切换 Session 不关闭总览，关闭总览不改变 Session、Sharing、窗格绑定或保留的终端内容。总览状态只存在于当前 Renderer 内存，关闭后重开恢复空查询和全部条件。
+
+#### Scenario: 默认工作区与打开入口
+
+- **WHEN** 新窗口打开，用户进入「全部会话」并选择打开会话总览
+- **THEN** 原顶部导航保持可用，显式操作前总览不占终端空间，操作后总览获得查询焦点，且不创建、关闭、重启或 Sharing 任何 Session
+
+#### Scenario: 持续查看并切换
+
+- **WHEN** 总览已打开，用户明确选择一个 Session
+- **THEN** 总览仍保持打开，已显示的目标只聚焦其窗格，隐藏目标按现有规则绑定焦点窗格，其他 Session 的运行与终端内容保持
+
+#### Scenario: 关闭及重新打开
+
+- **WHEN** 用户关闭总览，再次从已有入口打开
+- **THEN** 关闭时释放总览空间并归还当前终端或空工作区的有效操作目标，重新打开时显示全部和空查询，不恢复已关闭视图的条件
+
+### Requirement: Session Overview Filtering
+
+总览 MUST 按创建顺序提供全部、新输出、已共享、运行中、已结束条件，并与现有名称、类型、状态和 ID 查询共同生效。运行中仅对应 PTY `running`，已结束对应 `exited`、`interrupted`、`failed`。数量 MUST 源自当前摘要及已有提示集合，筛选只改变总览结果，不改变标签、Session、Sharing 或快捷键顺序。
+
+#### Scenario: 连续处理隐藏会话的新输出
+
+- **WHEN** A 可见，隐藏的 B、C 收到输出，用户在总览选择新输出条件并明确显示 B
+- **THEN** 初始列出 B、C，显示 B 后只清除 B 的提示，C 仍在结果中，总览不关闭
+- **AND** 浏览、输入查询、打开菜单或取消操作均不清除提示，可见但未获焦窗格的输出不产生隐藏会话提示
+
+#### Scenario: 元数据与查询组合
+
+- **WHEN** 用户选择已共享条件并输入某个名称或至少四位 ID 片段
+- **THEN** 只显示同时匹配 Sharing 和文本条件的目标，同名项提供可区分后缀，清空查询不清除已选条件，切回全部保留原创建顺序
+
+#### Scenario: 运行中与终态实时变化
+
+- **WHEN** Session 退出、重命名、重启、取消 Sharing 或被移除
+- **THEN** 总览按最新 ID、状态、退出码和提示集合更新结果与数量，所有标签仍可见且原活动 Session 不因筛选自动切换，不将 PTY 状态解释成远端命令结果
+
+#### Scenario: 无会话与无匹配结果
+
+- **WHEN** 没有 Session 或当前查询和条件没有匹配结果
+- **THEN** 总览显示对应的可识别空态，已有新建入口仍可达，无匹配时提供重置查询及条件的操作，不隐式新建或选择 Session
+
+### Requirement: Session Overview Targeted Interaction
+
+总览的选择与行操作 MUST 分离，操作始终绑定完整 `sessionId` 并复用既有会话菜单与确认。查询和候选浏览不切换 Session 或写入 PTY。宽窗使用可关闭侧边区域，窄窗使用有限高度上方区域并保留终端宽度。浅深色与自定义主题 MUST 保持可读，当前 Session 与键盘候选可分别辨认。
+
+#### Scenario: 操作非活动同名目标
+
+- **WHEN** 用户打开非活动同名项的菜单，选择重命名、Sharing、并排或关闭
+- **THEN** 菜单与既有确认指向该完整 ID，不先切换活动 Session，取消或失败保持其他 Session、Sharing 及原绑定，筛选不改变既有全部及左右范围关闭的含义
+
+#### Scenario: 键盘确认与输入法
+
+- **WHEN** 用户在查询框输入、用上下键移动候选，或处于输入法组合期间
+- **THEN** 这些操作不切换 Session、不发送 PTY 输入，只有非组合态 Enter 才选择当前有效候选，选择后首个普通字符仅进入目标一次，长按 Enter 的重复事件不进入终端
+
+#### Scenario: 候选因实时变化失效
+
+- **WHEN** 高亮候选被移除或不再匹配当前条件，用户直接按 Enter
+- **THEN** 保留无有效候选的状态，不自动选择同一位置或相邻目标，用户可重新浏览候选后明确选择
+
+#### Scenario: 关闭与覆盖层焦点
+
+- **WHEN** 焦点在总览内时按 Escape，或其会话操作打开确认、重命名、错误或审批卡片
+- **THEN** Escape 关闭总览并归焦，覆盖层仍按原优先级接收输入，覆盖层内输入零写入后台终端；焦点在终端时 Escape 不关闭总览，原终端查找语义保持
+
+#### Scenario: 响应式与视图连续性
+
+- **WHEN** 1280×720 工作区打开总览，随后缩至 420×640 或 360×600，进入设置后返回，再关闭总览
+- **THEN** 总览和终端均有可操作区域，窄窗总览位于终端上方且内容可滚动，控件不横向溢出，Session、分屏绑定与终端保留内容一致，关闭后恢复原布局空间
+
+### Requirement: Explicit selection in Session Overview
+
+用户 MUST 能在会话总览中主动进入多选，按完整 Session ID 勾选非连续目标。勾选、查看当前 Session、键盘候选和行菜单是独立操作。
+
+#### Scenario: 选择多个目标
+
+- **WHEN** 用户在 20 项中的已结束条件下进入多选，用鼠标或键盘勾选第 2、5、8 项
+- **THEN** 已选数量为 3，复选框可按名称与 ID 辨认，未勾选时关闭已选不可用，勾选不切换当前 Session、清除新输出、改变 Sharing 或向 PTY 写入
+
+#### Scenario: 隐藏选择与失效目标
+
+- **WHEN** 用户改变查询或条件，目标改名、退出、被移除或重启为新 ID
+- **THEN** 保持仍存在的勾选并提示已选总数和其中被筛选隐藏的数量，丢弃已移除的 ID，新建或替换的 Session 不继承勾选
+
+#### Scenario: 清空与退出
+
+- **WHEN** 用户清空勾选、退出多选或关闭总览后重新打开
+- **THEN** 选择清空，无关闭请求，正常切换、行菜单、查询和 Escape 仍遵循已有约定
+
+### Requirement: Fixed batch close targets
+
+关闭已选、全部或左侧及右侧范围 MUST 在打开确认时固定目标 ID 集合。原范围按完整创建顺序计算并排除左右锚点，不受筛选影响。确认前后均不得通过位置或名称替换 ID。
+
+#### Scenario: 核对清单
+
+- **WHEN** 用户请求批量关闭，其中有同名、运行、结束、已共享或被筛选隐藏的项
+- **THEN** 确认列出每项目标名称、可读取的完整 ID、当前状态及 Sharing，说明总数、启动或运行数量、终止 PTY、Sharing 失效与布局后果，初始聚焦取消
+
+#### Scenario: 确认期间列表更新
+
+- **WHEN** 确认期间有新增项、同名替换项，或已有目标的名称、PTY 状态、Sharing 变化
+- **THEN** 保持原集合上限，按最新摘要显示存续目标，排除消失项，目标为空不得提交。新增项和替换项不接收关闭请求
+
+#### Scenario: 窄窗键盘与取消
+
+- **WHEN** 在 360×600、420×640 或 1280×720 的浅深色工作区中核对长清单，按 Tab、Shift+Tab 并取消
+- **THEN** 可用键盘滚动阅读且操作始终可达，焦点保持在确认内。取消不关闭任何项，多选保持原勾选并在没有更高优先级覆盖层时归焦总览操作
+
+#### Scenario: 只提交一次
+
+- **WHEN** 提交后请求尚未结算，用户重复确认、按 Escape 或有审批卡片到达
+- **THEN** 确认保持在前，显示忙碌且禁用重复提交与取消，后台终端零误写，审批超时与优先级沿用原规则
+
+### Requirement: Selected close recovery
+
+关闭已选 MUST 逐项结算，成功项移除，未完成项可辨认且不自动重试。用户只能经再次明确确认后重试剩余项。
+
+#### Scenario: 一次确认清理三项
+
+- **WHEN** 只选第 2、5、8 项并确认，三项成功关闭
+- **THEN** 保留其余 17 项，包括结束项 3、当前项 11 和已共享项 15，未选项仍保有输出与窗格绑定，已关闭项不再勾选
+
+#### Scenario: 部分失败后再次确认
+
+- **WHEN** 第 5 项关闭失败，其他两项成功，随后新建一个同名 Session
+- **THEN** 显示成功和未完成数量及可辨认的失败目标和原因，按真实状态刷新 Sharing，不恢复已撤销的 Sharing。仍勾选的只有第 5 项，重新发起关闭已选时只确认该 ID，已成功项和新项均不重放
+
+### Requirement: Distinguishable Session tabs
+
+标签 MUST 分层呈现名称和终端类型，保留 PTY 状态与独立的新输出、Sharing 和外部执行提示。当前项、悬停和键盘焦点 MUST 能分别辨认。
+
+#### Scenario: 同名和长名
+
+- **WHEN** 多个 Session 同名或名称过长
+- **THEN** 同名标签显示可区分的 ID 后缀，标签及关闭按钮的无障碍名称能辨认目标，完整名称可经悬停和辅助技术读取，操作只针对原 ID
+
+#### Scenario: 从设置返回
+
+- **WHEN** 用户从设置返回已有多个 Session 的工作区并切换至另一同名项
+- **THEN** 返回时原活动项、窗格、输出与焦点保留，切换后的首行输入只到达新目标一次
+
+### Requirement: Scroll by complete Session tabs
+
+标签栏箭头 MUST 按完整标签滚动，是否溢出由当前可用空间决定。原有手动滚动、键盘切换、固定工具和自动显露活动项行为保持。
+
+#### Scenario: 桌面和窄窗浏览
+
+- **WHEN** 在默认桌面浏览器 1280×720 查看 5 或 20 项，或在 360×600 和 420×640 反复点击滚动箭头
+- **THEN** 桌面至少 5 项、窄窗至少 1 项可完整显示名称区域、类型和关闭操作，滚动不切换 Session、不消除新输出且不写入 PTY
+
+#### Scenario: 缩放与键盘
+
+- **WHEN** 从大窗和小窗分别调整到同一尺寸，再使用方向键、Home 或 End
+- **THEN** 箭头显示条件一致，首尾正确禁用，键盘切换后目标和关闭操作完整可见，固定工具不随列表移动

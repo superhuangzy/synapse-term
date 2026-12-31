@@ -330,7 +330,7 @@ export class ExternalToolPipeline {
           : {
               readinessReason: '当前 PTY environment 尚未验证。',
               guidance:
-                'synapse_status 是只读快照，不会触发 Probe；远端 Shell 提示符就绪后请直接调用 synapse_execute 或 synapse_start_interactive，执行前会运行固定明文 Probe。Probe 失败时不要盲目重试或循环查询 status。',
+                'synapse_status 是只读快照，不会触发 Probe。请勿轮询。确认已回到 Shell 后，先调用 synapse_observe 核对当前输出。只读核对到此为止。若要执行，将返回的执行上下文 ID 原样作为 expectedContextId 传给 synapse_execute 或 synapse_start_interactive。执行管线会运行固定明文 Probe，失败时请按提示检查后再决定是否提交。',
             }),
         ...(activeTransactionId === undefined ? {} : { activeTransactionId }),
         ...(activeTransactionKind === undefined ? {} : { activeTransactionKind }),
