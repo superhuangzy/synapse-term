@@ -7,6 +7,8 @@ import type {
   TerminalSubscription,
 } from '@synapse-term/domain';
 
+import { POSIX_FORCE_KILL_DELAY_MS } from './pty-termination.js';
+
 export interface NativePtyProcess {
   readonly pid: number;
   write(data: string): void;
@@ -148,5 +150,5 @@ function forceKillPosixProcessTree(pid: number): void {
     } catch {
       // Already exited.
     }
-  }, 2_000);
+  }, POSIX_FORCE_KILL_DELAY_MS);
 }

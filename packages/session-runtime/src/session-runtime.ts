@@ -202,7 +202,10 @@ export class SessionRuntime {
 
   async shutdown(): Promise<void> {
     const results = await Promise.allSettled(
-      this.#manager.list().map((actor) => this.closeSession(actor.snapshot.id)),
+      this.#manager.list().map((actor) => {
+        this.#removeFromSource(actor);
+        return this.#manager.close(actor.snapshot.id, 'shutdown');
+      }),
     );
     const failures = results.filter((result) => result.status === 'rejected');
     if (failures.length > 0) {

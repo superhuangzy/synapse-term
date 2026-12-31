@@ -1,10 +1,8 @@
 import type { TerminalBackend } from '@synapse-term/domain';
 
 import type { PtySpawnOptions, PtySpawner } from '../shell/pty-adapter.js';
+import { DEFAULT_TERMINATION_WAIT_MS, SHUTDOWN_GRACE_MS } from '../shell/pty-termination.js';
 import { SessionActor, type SessionActorEvent } from './session-actor.js';
-
-// ConPTY 在首段输出前关闭时，node-pty 可能在进程退出后再等 1 秒才通知。
-const DEFAULT_TERMINATION_WAIT_MS = process.platform === 'win32' ? 2_000 : 1_000;
 
 export interface SessionCreateRequest {
   id: string;
@@ -18,6 +16,12 @@ export interface SessionCreateRequest {
 export interface SessionManagerOptions {
   maxSessions?: number;
   terminationWaitMs?: number;
+}
+
+interface PendingClose {
+  termination: Promise<void>;
+  session?: Promise<boolean>;
+  shutdown?: Promise<boolean>;
 }
 
 export class SessionResourceError extends Error {
@@ -35,7 +39,7 @@ export class SessionManager {
   readonly #maxSessions: number;
   readonly #terminationWaitMs: number;
   #sessions = new Map<string, SessionActor>();
-  readonly #closing = new Map<string, Promise<boolean>>();
+  readonly #closing = new Map<string, PendingClose>();
   readonly #reservedIds = new Set<string>();
   readonly #restarting = new Set<string>();
 
@@ -129,26 +133,37 @@ export class SessionManager {
     return [...this.#sessions.values()];
   }
 
-  async close(id: string): Promise<boolean> {
+  async close(id: string, reason: 'session' | 'shutdown' = 'session'): Promise<boolean> {
     if (this.#restarting.has(id)) throw new Error('会话正在重新启动，请稍后重试。');
-    const pending = this.#closing.get(id);
-    if (pending) return pending;
+    const key = SHUTDOWN_GRACE_MS === 0 ? 'session' : reason;
+    let pending = this.#closing.get(id);
+    if (pending?.[key]) return pending[key];
     const actor = this.#sessions.get(id);
     if (actor === undefined) return false;
-    const closing = this.#closeActor(id, actor);
-    this.#closing.set(id, closing);
+    // 关闭与退出应用可重叠，沿用同一次终止请求，各自按对应期限等待。
+    if (!pending) {
+      pending = { termination: actor.terminate() };
+      this.#closing.set(id, pending);
+    }
+    const waitMs = this.#terminationWaitMs + (key === 'shutdown' ? SHUTDOWN_GRACE_MS : 0);
+    pending[key] = this.#closeActor(id, actor, pending.termination, waitMs);
     try {
-      return await closing;
+      return await pending[key];
     } finally {
-      this.#closing.delete(id);
+      delete pending[key];
+      if (!pending.session && !pending.shutdown) this.#closing.delete(id);
     }
   }
 
-  async #closeActor(id: string, actor: SessionActor): Promise<boolean> {
-    await actor.terminate();
-    await actor.waitForExit(this.#terminationWaitMs);
-    this.#sessions.delete(id);
-    actor.dispose();
+  async #closeActor(
+    id: string,
+    actor: SessionActor,
+    termination: Promise<void>,
+    waitMs: number,
+  ): Promise<boolean> {
+    await termination;
+    await actor.waitForExit(waitMs);
+    if (this.#sessions.delete(id)) actor.dispose();
     return true;
   }
 }

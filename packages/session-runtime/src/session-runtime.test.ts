@@ -115,6 +115,69 @@ describe('SessionRuntime', () => {
     expect(changed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id, pty: 'exited' }));
   });
 
+  it.skipIf(process.platform === 'win32').each([false, true])(
+    'waits for POSIX exit evidence after escalation during shutdown (pending close: %s)',
+    async (pendingClose) => {
+      vi.useFakeTimers();
+      try {
+        const spawner = new FakePtySpawner();
+        const host = createRuntime(spawner);
+        const { id } = await host.createSession(launch);
+        const backend = spawner.spawned[0]!;
+        const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {});
+        const removed = vi.fn();
+        host.getSessionSource().onRemoved(removed);
+        const close = pendingClose
+          ? expect(host.closeSession(id)).rejects.toThrow('会话关闭超时')
+          : undefined;
+        await vi.advanceTimersByTimeAsync(200);
+        const settled = vi.fn();
+        const shutdown = host.shutdown();
+        void shutdown.then(settled, settled);
+
+        await vi.advanceTimersByTimeAsync(800);
+        await close;
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(settled).not.toHaveBeenCalled();
+        expect(host.getSessionSource().get(id)).toBeUndefined();
+        backend.emitExit(0, 9);
+        await expect(shutdown).resolves.toBeUndefined();
+        expect(terminate).toHaveBeenCalledTimes(1);
+        expect(removed).toHaveBeenCalledExactlyOnceWith(id);
+        expect(host.listSessions()).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('rejects shutdown at the platform deadline when no PTY exit is confirmed', async () => {
+    vi.useFakeTimers();
+    try {
+      const spawner = new FakePtySpawner();
+      const host = createRuntime(spawner);
+      const session = await host.createSession(launch);
+      const backend = spawner.spawned[0]!;
+      const terminate = vi.spyOn(backend, 'terminate').mockImplementation(() => {});
+      const settled = vi.fn();
+      const shutdown = host.shutdown();
+      void shutdown.then(settled, settled);
+      const deadline = process.platform === 'win32' ? 2_000 : 3_000;
+      await vi.advanceTimersByTimeAsync(deadline - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(shutdown).rejects.toThrow('1 个会话未确认退出');
+      expect(host.listSessions()).toEqual([session]);
+
+      backend.emitExit(0);
+      await host.shutdown();
+      expect(host.listSessions()).toEqual([]);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('waits for other Sessions to settle when one termination fails during shutdown', async () => {
     vi.useFakeTimers();
     try {
