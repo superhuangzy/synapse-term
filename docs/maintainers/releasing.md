@@ -19,10 +19,16 @@
 
 ## 发布
 
-1. 确认要发布的 SHA 对应 `master` 上已通过 CI 的合并结果。在该提交上创建稳定标签 `git tag -a vX.Y.Z <已验证的SHA> -m "Synapse Term vX.Y.Z"`，只推送该标签 `git push origin refs/tags/vX.Y.Z`。
+1. 确认目标 SHA 对应 `master` 上已通过 CI 的合并结果。另建标签消息临时文件，首行写 `Synapse Term vX.Y.Z`，空一行后原样附上以 `# Synapse Term vX.Y.Z` 开头的已审发布说明。将版本和 SHA 换成实际值后创建并推送该标签。
+
+   ```bash
+   git tag -a --cleanup=verbatim -F "<标签消息临时文件路径>" vX.Y.Z <已验证的SHA>
+   git push origin refs/tags/vX.Y.Z
+   ```
+
 2. `release.yml` 验证版本和生产密钥，在 Windows x64 与 macOS arm64 环境构建并检查包内版本、公钥、清单、摘要和 DMG 签名。
-3. 工作流创建草稿，上传完整资产后发布为 Latest。当前更新链只接受稳定版本标签。
-4. 用临时文件覆盖自动生成的占位说明：
+3. 工作流核对标签指向当前检出的提交，创建草稿并上传完整资产。附注标签首行和正文标题均匹配时，工作流在发布为 Latest 时写入已审正文。当前更新链只接受稳定版本标签。
+4. 旧式单行标签、轻量标签或标题不匹配时，工作流保留自动生成的占位说明。此时用发布说明临时文件补齐正文。
 
    ```bash
    gh release edit vX.Y.Z --notes-file "<发布说明临时文件路径>"

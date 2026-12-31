@@ -204,8 +204,24 @@ jobs:
             echo 'A release already exists. Inspect a failed draft or publish a higher version; assets must not be overwritten.' >&2
             exit 1
           fi
+          tag_ref=refs/release/notes
+          git fetch --depth=1 --no-tags origin "$GITHUB_REF:$tag_ref"
+          if [[ $(git rev-parse "$tag_ref^{commit}") != "$(git rev-parse HEAD)" ]]; then
+            echo 'Release tag does not match the checked-out commit.' >&2
+            exit 1
+          fi
+          title="Synapse Term $GITHUB_REF_NAME"
+          notes_args=()
+          if [[ $(git cat-file -t "$tag_ref") == tag && $(git for-each-ref --format='%(subject)' "$tag_ref") == "$title" ]]; then
+            notes="$RUNNER_TEMP/release-notes.md"
+            # 仅去掉 for-each-ref 追加的记录分隔符，保留正文原有换行。
+            git for-each-ref --format='%(contents:body)' "$tag_ref" | head -c -1 > "$notes"
+            if [[ $(head -n 1 "$notes") == "# $title" ]]; then
+              notes_args=(--notes-file "$notes")
+            fi
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "Synapse Term $GITHUB_REF_NAME" --generate-notes
+            --title "$title" --generate-notes
           gh release upload "$GITHUB_REF_NAME" release-assets/* --repo "$GITHUB_REPOSITORY"
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest "${notes_args[@]}"
