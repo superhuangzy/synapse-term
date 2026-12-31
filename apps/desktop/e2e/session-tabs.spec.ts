@@ -392,14 +392,17 @@ function observeTerminalWrites(page: Page) {
   });
 }
 
-for (const panel of ['全部会话', '会话操作菜单']) {
-  test(`打开${panel}后直接切标签，查找按键与查询词不写入终端`, async ({ page }) => {
+for (const { role, name } of [
+  { role: 'dialog', name: '全部会话' },
+  { role: 'menu', name: '会话操作菜单' },
+] as const) {
+  test(`打开${name}后直接切标签，查找按键与查询词不写入终端`, async ({ page }) => {
     await page.goto('/?sessions=3');
     const tabs = page.getByRole('tab');
     const writes = await observeTerminalWrites(page);
-    if (panel === '全部会话') await page.getByRole('button', { name: panel }).click();
+    if (role === 'dialog') await page.getByRole('button', { name }).click();
     else await tabs.last().click({ button: 'right' });
-    const overlay = page.getByRole(panel === '全部会话' ? 'dialog' : 'menu', { name: panel });
+    const overlay = page.getByRole(role, { name });
     await expect(overlay).toBeVisible();
 
     await tabs.nth(1).click();
