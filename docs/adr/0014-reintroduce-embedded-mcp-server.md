@@ -17,3 +17,9 @@
 ## 影响
 
 MCP Server 为 Electron Main 的可选模块，仅监听回环地址、默认关闭；会话共享仍为两段式手动复制，不提供对外枚举。
+
+## 历史注记：Sharing 流程的后续澄清
+
+上文“两段式手动复制”保留当时的接入流程描述，不是当前 Sharing 的生效条件。已归档的[工作区可靠性变更规格](../../openspec/changes/archive/2026-12-15-improve-terminal-workspace-reliability/specs/mcp-session-sharing/spec.md#requirement-sharing-dialog-explains-first-observation)明确：Escape 或关闭信息窗口后仍保持 Sharing，关闭信息窗口不等于取消共享。
+
+按现行[外部 Session 寻址与 Sharing 规格](../../openspec/specs/mcp-access/spec.md#requirement-external-session-addressing-and-sharing)，用户选择「共享到 MCP」并成功登记后，指定 Session 即对获准的外部客户端开放；复制 Share Text 或裸 ID 是后续可选动作。本注记仅补充已批准的流程演进，不改变本 ADR 的原始决策或 Sharing 边界。
