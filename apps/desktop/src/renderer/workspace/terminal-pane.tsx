@@ -92,6 +92,8 @@ export function TerminalPane({
   }
 
   const interactive = isInteractiveSession(session);
+  const showExecution =
+    execution?.execution.phase === 'started' || execution?.interruptError !== undefined;
   const availability = getSessionAvailability(session);
   const reportWriteError = (error: unknown) =>
     setWriteError({ id: session.id, message: errorMessageZh(error) });
@@ -99,7 +101,7 @@ export function TerminalPane({
   return (
     <div className="pane-terminal-body flex min-h-0 flex-1 flex-col">
       <div className="external-execution-slot">
-        {paneLabel && interactive && !execution && writeError?.id !== session.id && (
+        {paneLabel && interactive && !showExecution && writeError?.id !== session.id && (
           <div className="pane-session-label" title={paneLabel.name}>
             <span className="pane-session-title">{session.title}</span>
             {paneLabel.suffix && <span className="pane-session-id">…{paneLabel.suffix}</span>}
@@ -114,14 +116,7 @@ export function TerminalPane({
             </button>
           </div>
         )}
-        {execution !== undefined && interactive && (
-          <ExternalExecutionStatus
-            execution={execution}
-            interruptError={execution.interruptError}
-            interruptPending={execution.interruptPending}
-            onInterrupt={execution.interrupt}
-          />
-        )}
+        {showExecution && interactive && <ExternalExecutionStatus {...execution} />}
         {!interactive && availability !== undefined && (
           <aside
             aria-label="会话终态提示"

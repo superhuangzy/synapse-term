@@ -1,4 +1,4 @@
-import { OctagonX, Radio } from 'lucide-react';
+import { OctagonX, Radio, X } from 'lucide-react';
 import type { JSX } from 'react';
 
 import type { McpExecutionEvent } from '../../shared/contracts.js';
@@ -8,16 +8,40 @@ export function ExternalExecutionStatus({
   execution,
   interruptError,
   interruptPending,
+  onDismissInterruptError,
   onInterrupt,
 }: {
   execution: McpExecutionEvent;
   interruptError?: string | undefined;
   interruptPending?: boolean;
+  onDismissInterruptError?: () => void;
   onInterrupt?: () => void | Promise<void>;
 }): JSX.Element | null {
-  if (execution.phase === 'finished') return null;
   const source = `来源：${execution.source}`;
   const failure = interruptError === undefined ? undefined : `中断未确认：${interruptError}`;
+  const alert = failure !== undefined && (
+    <span className="external-execution-error" role="alert" tabIndex={0} title={failure}>
+      {failure}
+    </span>
+  );
+  if (execution.phase === 'finished') {
+    if (!alert) return null;
+    return (
+      <div className="interrupt-notice">
+        {alert}
+        {onDismissInterruptError && (
+          <button
+            aria-label="关闭中断提示"
+            title="关闭中断提示"
+            onClick={onDismissInterruptError}
+            type="button"
+          >
+            <X aria-hidden="true" size={14} />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <aside
@@ -30,11 +54,7 @@ export function ExternalExecutionStatus({
         <span>外部执行中</span>
       </div>
       <div className="external-execution-details">
-        {failure !== undefined && (
-          <span className="external-execution-error" role="alert" tabIndex={0} title={failure}>
-            {failure}
-          </span>
-        )}
+        {alert}
         <code
           aria-label={`外部执行命令：${execution.command}`}
           aria-description={source}

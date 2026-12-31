@@ -114,6 +114,30 @@
   background: var(--ui-status-danger-bg);
 }
 
+.interrupt-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--status-height);
+  padding-inline: 8px var(--pane-tools-width);
+  color: var(--ui-status-danger-fg);
+  background: var(--ui-status-danger-bg);
+}
+
+.interrupt-notice button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--pane-tools-size);
+  height: var(--pane-tools-size);
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.interrupt-notice button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
 .external-execution-error:focus,
 .external-execution-command:focus {
   max-height: 2.8em;
@@ -126,7 +150,7 @@
   scrollbar-width: thin;
 }
 
-.external-execution-error:focus,
+.external-execution-details .external-execution-error:focus,
 .external-execution-error + .external-execution-command:focus {
   max-height: 1.4em;
 }
@@ -683,15 +707,28 @@
     gap: 6px;
   }
 
-  .external-execution-error {
+  .external-execution-details .external-execution-error {
     flex: none;
     max-width: 65%;
+  }
+
+  .interrupt-notice {
+    flex-direction: column-reverse;
+    align-items: start;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
+  .interrupt-notice .external-execution-error {
+    max-width: 100%;
   }
 
   .external-execution-interrupt {
     justify-self: start;
   }
 
+  .external-execution-error:focus,
   .external-execution-command:focus {
     max-height: 1.4em;
   }
@@ -700,6 +737,10 @@
 @container (max-width: 232px) {
   .external-execution-slot {
     --status-height: calc(var(--pane-tools-clearance) + 36px);
+  }
+
+  .interrupt-notice .external-execution-error:focus {
+    max-height: 2.8em;
   }
 
   .external-execution-banner {

@@ -1,13 +1,14 @@
 import { ChevronDown, Ellipsis, List, Plus, Settings } from 'lucide-react';
 import type { JSX, RefObject } from 'react';
 
-import type { McpExecutionEvent, SessionSummary } from '../../preload/preload-api.js';
+import type { SessionSummary } from '../../preload/preload-api.js';
 import synapseTermLogoUrl from '../assets/synapse-term-logo.svg';
 import { SessionTabList } from '../sessions/session-tab-list.js';
 import type { LayoutNode, PaneDirection } from './layout/pane-tree.js';
 import { getShortcutLabel } from './shortcuts.js';
 import { SessionStripOverlays } from './workspace-overlays.js';
 import type { CloseRangeDirection, ContextMenuState } from './types.js';
+import type { WorkspaceExecution } from './use-mcp-workspace.js';
 
 /**
  * 工作区头部：品牌、会话标签、标签工具按钮、设置入口与标签条内浮层。
@@ -51,7 +52,7 @@ export function WorkspaceHeader({
   activeSession: SessionSummary | undefined;
   activeSessionId: string;
   contextMenu: ContextMenuState | undefined;
-  executions: Map<string, McpExecutionEvent>;
+  executions: Map<string, WorkspaceExecution>;
   hasUpdate: boolean;
   isAllSessionsOpen: boolean;
   isMac: boolean;
@@ -105,7 +106,7 @@ export function WorkspaceHeader({
       >
         <SessionTabList
           activeSessionId={activeSessionId}
-          isExecuting={(sessionId) => executions.has(sessionId)}
+          isExecuting={(sessionId) => executions.get(sessionId)?.execution.phase === 'started'}
           isShared={(sessionId) => sharedSessionIds.has(sessionId)}
           onClose={onCloseSession}
           onOpenMenu={onOpenSessionMenu}
