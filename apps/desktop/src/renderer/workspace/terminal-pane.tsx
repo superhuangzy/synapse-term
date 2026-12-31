@@ -4,7 +4,6 @@ import { errorMessageZh } from '../i18n/zh-cn.js';
 
 import type {
   DesktopApi,
-  McpExecutionEvent,
   SessionSummary,
   TerminalAppearance,
   TerminalOutputEvent,
@@ -17,6 +16,7 @@ import { getSessionAvailability } from '../session-status.js';
 import { TerminalView, type TerminalSearchResults } from '../terminal/terminal-view.js';
 import { isImeKey } from './ime.js';
 import type { ViewMode } from './types.js';
+import type { WorkspaceExecution } from './use-mcp-workspace.js';
 
 const EMPTY_OUTPUT_EVENTS: readonly TerminalOutputEvent[] = [];
 
@@ -64,7 +64,7 @@ export function TerminalPane({
   api: DesktopApi;
   appearance: TerminalAppearance;
   busy: boolean;
-  execution: McpExecutionEvent | undefined;
+  execution: WorkspaceExecution | undefined;
   fitSignal: number;
   hasSessions: boolean;
   isFocused: boolean;
@@ -117,7 +117,9 @@ export function TerminalPane({
         {execution !== undefined && interactive && (
           <ExternalExecutionStatus
             execution={execution}
-            onInterrupt={() => void api.terminal.write(session.id, '\x03').catch(reportWriteError)}
+            interruptError={execution.interruptError}
+            interruptPending={execution.interruptPending}
+            onInterrupt={execution.interrupt}
           />
         )}
         {!interactive && availability !== undefined && (

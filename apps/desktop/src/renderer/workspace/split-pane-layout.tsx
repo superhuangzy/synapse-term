@@ -12,7 +12,6 @@ import {
 
 import type {
   DesktopApi,
-  McpExecutionEvent,
   SessionSummary,
   TerminalAppearance,
   TerminalOutputEvent,
@@ -33,6 +32,7 @@ import type {
 import { getShortcutLabel } from './shortcuts.js';
 import { TerminalPane } from './terminal-pane.js';
 import type { ViewMode } from './types.js';
+import type { WorkspaceExecution } from './use-mcp-workspace.js';
 
 const RATIO_STEP = 0.05;
 
@@ -40,7 +40,7 @@ interface PaneRenderContext {
   api: DesktopApi;
   appearance: TerminalAppearance;
   busy: boolean;
-  executions: Map<string, McpExecutionEvent>;
+  executions: Map<string, WorkspaceExecution>;
   fitSignal: number;
   focusSignal: number;
   focusedPaneId: string;
@@ -108,7 +108,7 @@ export function SplitPaneLayout({
   api: DesktopApi;
   appearance: TerminalAppearance;
   busy: boolean;
-  executions: Map<string, McpExecutionEvent>;
+  executions: Map<string, WorkspaceExecution>;
   focusSignal: number;
   focusedPaneId: string;
   isMac?: boolean;

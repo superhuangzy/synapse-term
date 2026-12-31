@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { McpExecutionEvent, SessionSummary } from '../../preload/preload-api.js';
+import type { SessionSummary } from '../../preload/preload-api.js';
 import { DEFAULT_TERMINAL_APPEARANCE } from '../../shared/contracts.js';
 import { createMockDesktopApi } from '../mock-api.js';
 import { createPaneLeaf, type LayoutNode, type PaneDirection } from './layout/pane-tree.js';
@@ -75,7 +75,7 @@ async function renderLayout(
     api: createMockDesktopApi(),
     appearance: DEFAULT_TERMINAL_APPEARANCE,
     busy: false,
-    executions: new Map<string, McpExecutionEvent>(),
+    executions: new Map(),
     focusSignal: 0,
     focusedPaneId: 'pane-1',
     isSearchOpen: false,

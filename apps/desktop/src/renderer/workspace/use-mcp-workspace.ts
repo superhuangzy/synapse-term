@@ -12,12 +12,18 @@ import { errorMessageZh } from '../i18n/zh-cn.js';
 import { clearApprovalIfCurrent } from '../mcp/approval-handoff.js';
 import type { ShareDialogState } from './types.js';
 
+export interface WorkspaceExecution extends McpExecutionEvent {
+  interrupt: () => Promise<void>;
+  interruptError: string | undefined;
+  interruptPending: boolean;
+}
+
 export interface McpWorkspace {
   approvalRequest: McpApprovalRequest | undefined;
   decideApproval: (decision: McpApprovalDecision) => Promise<void>;
   dismissError: () => void;
   dismissShareDialog: () => void;
-  executions: Map<string, McpExecutionEvent>;
+  executions: Map<string, WorkspaceExecution>;
   loadPendingApproval: () => void;
   openShareDialog: (session: SessionSummary) => Promise<void>;
   pruneSharedSessions: (closedIds: readonly string[]) => void;
@@ -37,7 +43,7 @@ export interface McpWorkspace {
  */
 export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => void): McpWorkspace {
   const [approvalRequest, setApprovalRequest] = useState<McpApprovalRequest | undefined>();
-  const [executions, setExecutions] = useState(new Map<string, McpExecutionEvent>());
+  const [executions, setExecutions] = useState(new Map<string, WorkspaceExecution>());
   const [sharedSessionIds, setSharedSessionIds] = useState<Set<string>>(() => new Set());
   const [shareDialog, setShareDialog] = useState<ShareDialogState | undefined>();
   // 从发起共享到窗口关闭，只有当前请求可以展示 Share Text。
@@ -81,23 +87,48 @@ export function useMcpWorkspace(api: DesktopApi, requestTerminalFocus: () => voi
     [api],
   );
 
-  useEffect(
-    () =>
-      api.mcp.onExecution((event) => {
-        setExecutions((current) => {
-          if (
-            event.phase === 'finished' &&
-            current.get(event.sessionId)?.transactionId !== event.transactionId
-          )
-            return current;
-          const next = new Map(current);
-          if (event.phase === 'finished') next.delete(event.sessionId);
-          else next.set(event.sessionId, event);
-          return next;
+  useEffect(() => {
+    // 窗格换绑时保留原执行的中断状态，重绘前的连续点击也只接受一次。
+    const active = new Map<string, WorkspaceExecution>();
+    function update(execution: WorkspaceExecution) {
+      active.set(execution.sessionId, execution);
+      setExecutions(new Map(active));
+    }
+
+    async function interrupt({ sessionId, transactionId }: McpExecutionEvent) {
+      const current = active.get(sessionId);
+      if (current?.transactionId !== transactionId || current.interruptPending) return;
+      const pending = { ...current, interruptPending: true, interruptError: undefined };
+      update(pending);
+      let interruptError: string | undefined;
+      try {
+        await api.terminal.write(sessionId, '\x03');
+      } catch (error) {
+        interruptError = errorMessageZh(error);
+      }
+      if (active.get(sessionId) === pending) update({ ...current, interruptError });
+    }
+
+    const unsubscribe = api.mcp.onExecution((event) => {
+      const current = active.get(event.sessionId);
+      if (event.phase === 'finished') {
+        if (current?.transactionId !== event.transactionId) return;
+        active.delete(event.sessionId);
+        setExecutions(new Map(active));
+      } else if (current?.transactionId !== event.transactionId) {
+        update({
+          ...event,
+          interrupt: () => interrupt(event),
+          interruptError: undefined,
+          interruptPending: false,
         });
-      }),
-    [api],
-  );
+      }
+    });
+    return () => {
+      unsubscribe();
+      active.clear();
+    };
+  }, [api]);
 
   const reportError = useCallback((message: string): void => {
     setRuntimeError(message);

@@ -90,8 +90,15 @@
   flex: 0 0 auto;
 }
 
-.external-execution-command {
+.external-execution-details {
   grid-area: command;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.external-execution-error,
+.external-execution-command {
   min-width: 0;
   overflow: hidden;
   color: inherit;
@@ -102,6 +109,12 @@
   white-space: nowrap;
 }
 
+.external-execution-error {
+  color: var(--ui-status-danger-fg);
+  background: var(--ui-status-danger-bg);
+}
+
+.external-execution-error:focus,
 .external-execution-command:focus {
   max-height: 2.8em;
   overflow: auto;
@@ -111,6 +124,11 @@
   text-overflow: clip;
   white-space: pre-wrap;
   scrollbar-width: thin;
+}
+
+.external-execution-error:focus,
+.external-execution-error + .external-execution-command:focus {
+  max-height: 1.4em;
 }
 
 .external-execution-source {
@@ -200,13 +218,18 @@
   flex: none;
 }
 
-.external-execution-interrupt:hover,
+.external-execution-interrupt:enabled:hover,
 .external-execution-interrupt:focus-visible {
   background: color-mix(in srgb, var(--ui-status-execution-fg) 8%, var(--ui-status-execution-bg));
 }
 
-.external-execution-interrupt:active {
+.external-execution-interrupt:enabled:active {
   background: color-mix(in srgb, var(--ui-status-execution-fg) 16%, var(--ui-status-execution-bg));
+}
+
+.external-execution-interrupt:disabled {
+  border-style: dashed;
+  cursor: wait;
 }
 
 .session-ended-banner {
@@ -597,6 +620,16 @@
 }
 
 @container (max-width: 440px) {
+  .external-execution-status-label svg,
+  .external-execution-interrupt svg,
+  .external-execution-source-prefix {
+    display: none;
+  }
+
+  .external-execution-interrupt {
+    padding-inline: 3px;
+  }
+
   .split-pane .session-ended-banner {
     gap: 6px;
     padding: var(--pane-tools-clearance) 8px 6px;
@@ -645,15 +678,18 @@
     column-gap: 4px;
   }
 
-  .external-execution-status-label svg,
-  .external-execution-interrupt svg,
-  .external-execution-source-prefix {
-    display: none;
+  .external-execution-details {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .external-execution-error {
+    flex: none;
+    max-width: 65%;
   }
 
   .external-execution-interrupt {
     justify-self: start;
-    padding-inline: 3px;
   }
 
   .external-execution-command:focus {
@@ -678,6 +714,11 @@
 
   .external-execution-status-label {
     font-size: 10px;
+  }
+
+  .external-execution-interrupt:disabled {
+    padding-inline: 1px;
+    font-size: 11px;
   }
 }
 

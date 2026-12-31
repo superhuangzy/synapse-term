@@ -114,7 +114,18 @@ async function verifyExecutionLayout(
   await expect(command).toHaveAttribute('title', commandText);
   await expect.poll(async () => terminalMetrics(pane)).toEqual(before);
   await expect.poll(async () => paneResizeEvents(page, pane)).toHaveLength(initialResizes.length);
-  const writes = await observeWrites(page);
+  const interruptWrite = await page.evaluateHandle(() => {
+    const writes: [string, string][] = [];
+    let settle!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    window.__synapseMockTerminalWrite = (id, data) => {
+      writes.push([id, data]);
+      if (data === '\x03') return pending;
+    };
+    return { writes, settle };
+  });
   await command.focus();
   await expect
     .poll(async () => command.evaluate((element) => element.scrollHeight > element.clientHeight))
@@ -132,11 +143,25 @@ async function verifyExecutionLayout(
   const sessionId = await pane.getAttribute('data-session-id');
   if (sessionId === null) throw new Error('Terminal pane has no Session ID');
   await page.keyboard.press('Enter');
-  expect(await writes.jsonValue()).toEqual([[sessionId, '\x03']]);
+  await expect(interrupt).toBeDisabled();
+  await expect(interrupt).toHaveAttribute('aria-busy', 'true');
+  await expect(interrupt).toHaveText('发送中');
+  await expectCenterHit(interrupt);
+  const buttonBox = await interrupt.boundingBox();
+  const tools = await pane.locator('.pane-toolbar').boundingBox();
+  if (!buttonBox || !tools) throw new Error('中断按钮或窗格工具栏不可见');
+  expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(tools.x);
+  await page.keyboard.press('Enter');
+  expect(await interruptWrite.evaluate(({ writes }) => writes)).toEqual([[sessionId, '\x03']]);
+  expect(await terminalMetrics(pane)).toEqual(before);
   await page.keyboard.press('Control+f');
   await expectCenterHit(pane.getByLabel('搜索终端输出'));
   await expectCenterHit(pane.getByRole('button', { name: '关闭搜索' }));
   await page.keyboard.press('Escape');
+  await expect(pane.locator('.xterm-helper-textarea')).toBeFocused();
+  await interruptWrite.evaluate(({ settle }) => settle());
+  await expect(interrupt).toBeEnabled();
+  await expect(interrupt).toHaveText('中断');
   await expect(pane.locator('.xterm-helper-textarea')).toBeFocused();
   await finishMockExecution(page);
   await expect(banner).toHaveCount(0);
@@ -241,6 +266,7 @@ test('外部执行前后保留终端内容区高度、Surface 高度和行数', 
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 520, height: 640 },
+    { width: 360, height: 640 },
   ]) {
     await page.setViewportSize(viewport);
     await verifyExecutionLayout(page, pane, LONG_EXTERNAL_COMMAND);
