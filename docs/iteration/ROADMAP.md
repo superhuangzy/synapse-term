@@ -22,9 +22,9 @@
 
 ## 更大的既有能力
 
-[文件传输与环境快照](../../openspec/changes/add-terminal-file-transfer-and-status/proposal.md)仍是较大功能方向，当前任务 0/49。其设计要求先验证固定协议、三平台普通用户部署、多跳、取消与失同步、路径约束和无覆盖发布。后续按完整用户流程评估可交付范围，协议试验和 Mock 界面不单独算作用户功能完成。当前 Linux 环境可推进其 Linux 证据，Windows/macOS 实机要求保持明确。
+[文件传输与环境快照](../../openspec/changes/add-terminal-file-transfer-and-status/proposal.md)当前任务 1/49，仅完成 1.1 的固定候选源码研究；来源、许可、归档摘要、F01–F15 适配结论及有限文件层实验见[验证记录](../../openspec/changes/add-terminal-file-transfer-and-status/validation.md)。生产组件尚未选定，其余 48 项保持未完成。三平台普通用户部署、多跳、取消与失同步、路径约束、无覆盖发布和压力预算仍需实际验证；协议研究和有限实验不单独算作用户功能完成。当前 Linux 环境可推进其 Linux 证据，Windows/macOS 实机要求保持明确。
 
-[应用更新](../../openspec/changes/add-github-app-updates/tasks.md)已完成 15/17，余项依赖 macOS arm64 和生产签名配置。保留外部验收状态，不用当前 Linux 运行结果替代。
+[应用更新](../../openspec/changes/add-github-app-updates/tasks.md)已完成 15/17；生产更新签名密钥曾使用成功，密钥备份与保管、受保护配置完整性及真实 macOS arm64 A→B 更新链仍未知。保留外部验收状态，不用当前 Linux 运行结果替代。
 
 ## fix 与技术债去向
 
